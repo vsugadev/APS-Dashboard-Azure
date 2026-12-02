@@ -1,10 +1,10 @@
 {
-  "copiedAt": "2026-12-02T16:14:24.667Z",
-  "from": "APS-Classroom-Dashboard (release r144 = r143 + Head Master & Vice Principal Access)",
+  "copiedAt": "2026-12-02T17:55:09.000Z",
+  "from": "APS-Classroom-Dashboard (release r145 = r144 + tables owned by Azure SQL with the Sheet as live backup)",
   "files": {
     "Code.gs": {
-      "bytes": 2057997,
-      "md5": "561a60c1eda7531015566196eab3d789"
+      "bytes": 2059863,
+      "md5": "fe6b91f310255e5290cfbb947ef53858"
     },
     "Dashboard.html": {
       "bytes": 1471429,
@@ -23,8 +23,8 @@
       "md5": "b6a5417adbb0a22730b0c4c8700266f2"
     },
     "AzureBridge.gs": {
-      "bytes": 54245,
-      "md5": "c2ff816752b760da954eaf7d9c1f00af"
+      "bytes": 67712,
+      "md5": "a33124d21f9b00d41ccbfc7cd8608644"
     }
   }
 }

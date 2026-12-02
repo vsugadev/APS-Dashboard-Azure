@@ -77,12 +77,14 @@ export function gasSettings(cfg: AppConfig): Record<string, string> {
 /** Runs copied Code.gs code for one request (src/gas/run.ts): read-only snapshot, sheets loaded on demand.
  *  `session` = the session Azure already checked (for copied endpoints that call requireValidSession_ / apsRequireTabForToken_). */
 export async function gasRun<T>(ctx: AppContext, session: { email: string; role: string } | null, fn: (S: any) => T | Promise<T>,
-  extra: { writable?: string[]; capture?: (books: Record<string, any>) => void; key?: string } = {}): Promise<T> {
+  extra: { writable?: string[]; capture?: (books: Record<string, any>) => void; key?: string;
+    writableSheets?: { main?: string[]; attendance?: string[] }; captureMain?: (books: { main: any; attendance: any }, props: Record<string, string | null>) => void } = {}): Promise<T> {
   const [ov, courses, hmvp] = await Promise.all([ctx.data.readAccessOverrides(), ctx.data.readCourses(), hmvpRows(ctx.data)]);
   const hidden = hiddenStaffSet(ctx.cfg, hmvp);
   const json = JSON.stringify(courses);
   return runGas(ctx, {
     preload: { main: MAIN_SHEETS, attendance: ATTENDANCE_SHEETS }, writable: extra.writable, capture: extra.capture, key: extra.key,
+    writableSheets: extra.writableSheets, captureMain: extra.captureMain,
     deps: {
       settings: gasSettings(ctx.cfg), session, courses: () => JSON.parse(json), liveProps: await ctx.live.get(),
       tabAllowedForSession: (key: string) => !!session && apsTabAllowed(session.role, key, ov),

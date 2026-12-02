@@ -7,6 +7,10 @@ import type { DataSource, SheetGrid, SheetSnapshot, WorkbookKey, ValuesRequest, 
 import { TITLES_ROW, describeDbError, type SheetStore, type OwnedStore, type OwnedSheet } from './sheetStore';
 import { dateToSerial } from '../gas/runtime';
 import { requestEmail } from '../app/requestContext';
+import { parseUserRoleRows } from '../data/sources';
+import type { TablesOwner } from './tablesOwner';
+
+const USER_ROLE_SHEET = 'Dashboard_User_Roles'; // Code.gs USER_ROLE_SHEET_NAME
 
 export class DbBackedDataSource implements DataSource {
   book = '';                       // 'id:<spreadsheet id>' — set once the copied code's own ID function is known
@@ -42,7 +46,14 @@ export class DbBackedDataSource implements DataSource {
     private now: () => number = Date.now, private log: (m: string) => void = console.warn) {}
 
   readCourses(): Promise<Course[]> { return this.inner.readCourses(); }
-  readConfiguredUserRoles(): Promise<Record<string, string>> { return this.inner.readConfiguredUserRoles(); }
+  readConfiguredUserRoles(): Promise<Record<string, string>> {
+    // v0.27.0: User Roles owned by Azure SQL → the same parsing over Azure's grid (always current, no Sheets call)
+    const t = this.tables;
+    if (t && t.serves('main', USER_ROLE_SHEET)) { const g = t.gridOf('main', USER_ROLE_SHEET); return Promise.resolve(parseUserRoleRows((g ? g.values.slice(1) : []).map((r) => (r || []).slice(0, 5).map((v) => (v === true ? 'TRUE' : v === false ? 'FALSE' : String(v === null || v === undefined ? '' : v)))))); }
+    return this.inner.readConfiguredUserRoles();
+  }
+  /** v0.27.0: tables owned by Azure SQL (TABLES_OWNER) — their sheets are answered from Azure SQL (src/db/tablesOwner.ts). */
+  tables: TablesOwner | null = null;
   readHmVpAssignments(): Promise<HmVpAssignment[]> { return this.inner.readHmVpAssignments ? this.inner.readHmVpAssignments() : Promise.resolve([]); } // v0.26.0
   readAccessOverrides(): Promise<AccessOverrides> { return this.inner.readAccessOverrides(); }
   /** v0.23.4: Sheets.Values.batchGet (UNFORMATTED_VALUE + SERIAL_NUMBER, the only form Code.gs uses — attendance week sheets)
@@ -94,6 +105,21 @@ export class DbBackedDataSource implements DataSource {
   }
 
   async readSheets(book: WorkbookKey, names: string[]): Promise<SheetSnapshot> {
+    const t = this.tables;
+    const ownedHere = t ? t.ownedSheets(book) : [];
+    if (!ownedHere.length) return this.readSheetsBase(book, names);
+    // v0.27.0: owned table sheets from Azure SQL; the rest as before. The sheet list follows Azure SQL for EVERY owned sheet
+    // of this book (also the ones not asked for), so Code.gs opening one later loads it from Azure SQL — never "create it".
+    const own = names.filter((n) => ownedHere.indexOf(n) > -1);
+    const base = await this.readSheetsBase(book, names.filter((n) => own.indexOf(n) < 0));
+    const sheets: Record<string, SheetGrid | null> = { ...base.sheets };
+    const titles = (base.titles || []).filter((n) => ownedHere.indexOf(n) < 0);
+    for (const n of ownedHere) if (t!.gridOf(book, n)) titles.push(n);
+    for (const n of own) { const g = t!.gridOf(book, n); sheets[n] = g ? { values: g.values } : null; }
+    return { timeZone: base.timeZone, sheets, titles };
+  }
+
+  private async readSheetsBase(book: WorkbookKey, names: string[]): Promise<SheetSnapshot> {
     if (this.owned.size && this.book && book === this.book) return this.readWithOwned(book, names);
     const c = this.copies.get(book);
     if (c) {

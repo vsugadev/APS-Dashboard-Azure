@@ -1,5 +1,5 @@
 /**
- * AzureBridge.gs — APS Classroom Dashboard r122 (r127: + the r123 Teacher Copy / Send to Student settings in the export list; r131: heartbeat action; r132: write-through of Admin settings saves; r133: read-through of the remaining read screens; r134: teacher class-card write-through + the REVERSE bridge for Special Classes owned by Azure SQL; r135: every remaining dashboard action + Promise results + large uploads; r136: chat owned by Azure SQL; r137: live Google Meet class status for Azure + jobs run on Azure's timetable; r138: + classMeetEndedMarkMap in the export list; r139: email jobs sent by Azure — action mailJob + SPECIAL_CLASS_COURSE_IDS / CLASSROOM_TYPE_OVERRIDES in the export list; r140: shadow comparison — the read screens Azure compares with this project during the parallel run; r141: the fixed-time daily / weekly jobs on Azure's timetable; r142: + the Tamil Thadam / quiz material / daily summary spreadsheet IDs in the export list; r143: + School Leave admin, Temp Teacher, Examination announcement / publish and letter actions in the call / read lists). A separate file of the SAME Dashboard Apps Script project (globals are
+ * AzureBridge.gs — APS Classroom Dashboard r122 (r127: + the r123 Teacher Copy / Send to Student settings in the export list; r131: heartbeat action; r132: write-through of Admin settings saves; r133: read-through of the remaining read screens; r134: teacher class-card write-through + the REVERSE bridge for Special Classes owned by Azure SQL; r135: every remaining dashboard action + Promise results + large uploads; r136: chat owned by Azure SQL; r137: live Google Meet class status for Azure + jobs run on Azure's timetable; r138: + classMeetEndedMarkMap in the export list; r139: email jobs sent by Azure — action mailJob + SPECIAL_CLASS_COURSE_IDS / CLASSROOM_TYPE_OVERRIDES in the export list; r140: shadow comparison — the read screens Azure compares with this project during the parallel run; r141: the fixed-time daily / weekly jobs on Azure's timetable; r142: + the Tamil Thadam / quiz material / daily summary spreadsheet IDs in the export list; r143: + School Leave admin, Temp Teacher, Examination announcement / publish and letter actions in the call / read lists; r144: + Head Master & Vice Principal saves; r145: tables owned by Azure SQL with the Google Sheet kept as the live backup — actions mirror / mirrorStatus / mirrorRead + apsTablesForward_). A separate file of the SAME Dashboard Apps Script project (globals are
  * shared across .gs files; it reuses the Parent Portal bridge helpers portalErr_ / portalHex_ and zhSafeErr_).
  * Kept out of Code.gs so adding / removing the Azure bridge never touches the main file.
  */
@@ -151,6 +151,9 @@ function azureBridgeDoPost_(body) {
     else if (req.action === 'jobSchedule') out = { ok: true, result: azureBridgeJobSchedule_() }; // r141
     else if (req.action === 'mailJob') out = { ok: true, result: azureBridgeMailJob_(req) }; // r139: email jobs sent by Azure
     else if (req.action === 'chatChanged') { chatChanged_(); out = { ok: true, result: { changed: true } }; } // r136: a message was posted on Azure
+    else if (req.action === 'mirror') out = { ok: true, result: azureBridgeMirror_(req) };             // r145: tables owned by Azure SQL
+    else if (req.action === 'mirrorStatus') out = { ok: true, result: azureBridgeMirrorStatus_(req) };
+    else if (req.action === 'mirrorRead') out = { ok: true, result: azureBridgeMirrorRead_(req) };
     else throw portalErr_('BAD_REQUEST', 'Unknown action.');
   } catch (err) {
     out = { ok: false, code: err && err.portalCode || 'ERROR', message: err && err.portalCode ? String(err.message) : 'The APS Dashboard could not complete this request.' };
@@ -175,7 +178,7 @@ function azureBridgeVerify_(body) {
   cache.put(AZURE_BRIDGE_NONCE_PREFIX_ + nonce, '1', 600);
   var req = JSON.parse(p);
   if (!req || typeof req.action !== 'string') throw portalErr_('BAD_REQUEST', 'Malformed request.');
-  if (req.action !== 'call' && p.length > AZURE_BRIDGE_MAX_P_) throw portalErr_('BAD_REQUEST', 'Malformed request.'); // r135: only a call may be large
+  if (req.action !== 'call' && req.action !== 'mirror' && p.length > AZURE_BRIDGE_MAX_P_) throw portalErr_('BAD_REQUEST', 'Malformed request.'); // r135: only a call may be large; r145: and a whole-sheet mirror
   return req;
 }
 
@@ -645,5 +648,198 @@ function azureBridgeMailJob_(req) {
     console.log('[AzureMailJobs] ' + id + ' ' + period + ' recorded (' + (sent ? 'sent' : 'failed') + ' by Azure)');
     return { recorded: true };
   } finally { lock.releaseLock(); }
+}
+
+/* ==========================================================================
+ *  r145 — TABLES OWNED BY AZURE SQL, THE GOOGLE SHEET KEPT AS THE LIVE BACKUP (Azure v0.27.0, Phase 5 step 2)
+ * --------------------------------------------------------------------------
+ *  Switch: Script Property TABLES_OWNER = all, or a comma list of userRoles, userCountry, availability, meetLinks —
+ *  together with the Azure app setting of the same name. Unset → nothing here changes behaviour.
+ *   - Azure runs these saves itself (the same Code.gs functions) and stores them in Azure SQL. Every change is then
+ *     MIRRORED into the Sheet below (signed action "mirror": the changed rows, or the whole sheet after a delete), so this
+ *     project keeps reading its own Sheets — the Apps Script dashboard and every job work exactly as before.
+ *   - Saves made on THIS dashboard for an owned table are sent to Azure (apsTablesForward_, reverse bridge). If Azure
+ *     cannot be reached (or says it is not the owner / not ready), the save is made here in the Sheet as before — Code.gs
+ *     is the backup — and Azure copies it into Azure SQL at its next check.
+ *   - Each sheet keeps the version it holds (APS_TBL_V_<sheet>) and a fingerprint of its content after the last mirror
+ *     (APS_TBL_H_<sheet>, SHA-256 of the normalised cells — no data). "mirrorStatus" tells Azure whether the Sheet changed
+ *     since (a job such as the Meet link auto-map, a save here while Azure was away, a manual edit): Azure then reads it
+ *     ("mirrorRead") and adopts or merges it. A mirror never overwrites such a change: it is refused (outsideChange)
+ *     until Azure has taken the change in.
+ *   - Script lock around every write; only the sheets listed below; the bridge signature / freshness / single-use checks.
+ * ========================================================================== */
+var APS_TABLES_OWNER_PROP_ = 'TABLES_OWNER';
+// Same as Azure src/db/tablesOwner.ts TABLES (sheet names = the Code.gs constants).
+var APS_TABLES_ = {
+  userRoles: { book: 'main', sheets: ['Dashboard_User_Roles'], fns: ['saveDashboardUserRole', 'deleteDashboardUserRole'] },
+  userCountry: { book: 'main', sheets: ['USER_COUNTRY', 'USER_COUNTRY_AUDIT'], fns: ['recordViewerCountry', 'setMyDefaultCountry', 'setUserCountryByAdmin'] },
+  availability: { book: 'main', sheets: ['Teacher_Weekly_Availability'], fns: ['setTeacherAvailabilityStatus'], props: ['teacherAvailabilityRealtimeMap'] },
+  meetLinks: { book: 'attendance', sheets: ['Course_Meet_Link_Map'], fns: ['saveCourseMeetLinkMapping'] }
+};
+var APS_TBL_V_ = 'APS_TBL_V_', APS_TBL_H_ = 'APS_TBL_H_';
+
+/** The table keys this project says Azure owns (TABLES_OWNER). */
+function apsTablesOwned_() {
+  var raw = '';
+  try { raw = String(PropertiesService.getScriptProperties().getProperty(APS_TABLES_OWNER_PROP_) || ''); } catch (e) { return []; }
+  var parts = raw.split(',').map(function (x) { return x.trim(); }).filter(String);
+  if (parts.some(function (x) { return x.toLowerCase() === 'all'; })) return Object.keys(APS_TABLES_);
+  return Object.keys(APS_TABLES_).filter(function (k) { return parts.indexOf(k) > -1; });
+}
+function apsTableOfFn_(fn) { var key = null; Object.keys(APS_TABLES_).forEach(function (k) { if (APS_TABLES_[k].fns.indexOf(fn) > -1) key = k; }); return key; }
+function apsTableOfSheet_(name) { var key = null; Object.keys(APS_TABLES_).forEach(function (k) { if (APS_TABLES_[k].sheets.indexOf(name) > -1) key = k; }); return key; }
+function apsTblSheet_(name, create) {
+  var t = APS_TABLES_[apsTableOfSheet_(name)];
+  var ss = t.book === 'attendance' ? getAttendanceWorkbook_() : getWorkbook_();
+  return ss.getSheetByName(name) || (create ? ss.insertSheet(name) : null);
+}
+function apsTblGrid_(sh) {
+  if (!sh) return [];
+  var r = sh.getLastRow(), c = sh.getLastColumn();
+  return r && c ? sh.getRange(1, 1, r, c).getValues() : [];
+}
+/** Same normalisation as Azure normCell (dates as ISO text, TRUE / FALSE, '' for empty, trailing blanks dropped). */
+function apsTblNorm_(values) {
+  var out = (values || []).map(function (row) {
+    var r = (row || []).map(function (v) {
+      if (v === null || v === undefined) return '';
+      if (v instanceof Date) return isNaN(v.getTime()) ? '' : v.toISOString();
+      if (typeof v === 'boolean') return v ? 'TRUE' : 'FALSE';
+      return String(v);
+    });
+    while (r.length && r[r.length - 1] === '') r.pop();
+    return r;
+  });
+  while (out.length && !out[out.length - 1].length) out.pop();
+  return out;
+}
+function apsTblHash_(values) { return portalHex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, JSON.stringify(apsTblNorm_(values)), Utilities.Charset.UTF_8)); }
+function apsTblEncode_(values) { return JSON.stringify(values, function (k, v) { var raw = this[k]; return raw instanceof Date ? { $d: raw.toISOString() } : v; }); }
+function apsTblState_(name) {
+  var p = PropertiesService.getScriptProperties();
+  return { v: Number(p.getProperty(APS_TBL_V_ + name) || 0) || 0, h: String(p.getProperty(APS_TBL_H_ + name) || '') };
+}
+/** This project's own caches of a sheet, after Azure changed it. */
+function apsTblInvalidate_(name) {
+  try {
+    if (name === 'Dashboard_User_Roles') CacheService.getScriptCache().remove(USER_ROLE_CACHE_KEY);
+    if (name === 'USER_COUNTRY') ucInvalidate_();
+    if (name === 'Course_Meet_Link_Map') classMeetLinksInvalidate_();
+  } catch (e) { /* the caches expire by themselves */ }
+}
+/** Azure's entries of an allow-listed Script Property map, merged into this project's (e.g. the availability realtime map). */
+function apsTblApplyProps_(key, props) {
+  if (!props || key !== 'availability' || !props.teacherAvailabilityRealtimeMap) return;
+  var entries = props.teacherAvailabilityRealtimeMap, map = apsAvailRealtimePrune_(getRealtimeAvailabilityMap_(), getCurrentWeekId_()), n = 0;
+  Object.keys(entries).slice(0, 500).forEach(function (k) {
+    var e = entries[k];
+    if (!/^[^|]{1,40}\|[^|]{1,80}$/.test(k) || !e || typeof e !== 'object') return;
+    map[k] = { weekId: String(e.weekId || ''), courseId: String(e.courseId || ''), status: String(e.status || ''), alternative: String(e.alternative || ''),
+      updatedAt: String(e.updatedAt || ''), updatedByName: String(e.updatedByName || '').slice(0, 120) };
+    n++;
+  });
+  if (n) PropertiesService.getScriptProperties().setProperty(TEACHER_AVAILABILITY_REALTIME_PROP_KEY, JSON.stringify(map));
+}
+
+/** Signed action "mirror": { sheet, book, version, mode: full | delta | ack, base?, baseHash?, grid? | rows?, props? }. */
+function azureBridgeMirror_(req) {
+  var name = String(req.sheet || ''), key = apsTableOfSheet_(name);
+  if (!key || (req.book && String(req.book) !== APS_TABLES_[key].book)) throw portalErr_('BAD_REQUEST', 'Not an owned table sheet.');
+  var mode = String(req.mode || ''); if (['full', 'delta', 'ack'].indexOf(mode) === -1) throw portalErr_('BAD_REQUEST', 'Unknown mirror mode.');
+  var version = Math.floor(Number(req.version) || 0);
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) throw portalErr_('BUSY', 'Another update is running.');
+  try {
+    var st = apsTblState_(name), props = PropertiesService.getScriptProperties();
+    if (mode !== 'ack' && version <= st.v) { // already has this version (a retry) — only the realtime entries, if any
+      apsTblApplyProps_(key, req.props);
+      return { version: st.v, hash: st.h, skipped: true };
+    }
+    var sh = apsTblSheet_(name, mode !== 'ack');
+    var curHash = apsTblHash_(apsTblGrid_(sh));
+    var baseOk = req.baseHash ? curHash === String(req.baseHash) : (!st.h || curHash === st.h);
+    if (!baseOk) return { version: st.v, outsideChange: true, stale: true }; // the Sheet changed outside Azure — never overwritten
+    if (mode === 'ack') {
+      if (version >= st.v) props.setProperties((function () { var o = {}; o[APS_TBL_V_ + name] = String(version); o[APS_TBL_H_ + name] = curHash; return o; })());
+      return { version: Math.max(version, st.v), hash: curHash };
+    }
+    if (mode === 'delta') {
+      if (Math.floor(Number(req.base) || 0) !== st.v) return { version: st.v, needFull: true };
+      var rows = scAzureDecode_(String(req.rows || '[]'));
+      if (!Array.isArray(rows) || rows.length > 1000) throw portalErr_('BAD_REQUEST', 'Malformed rows.');
+      rows.forEach(function (x) {
+        var r = Math.floor(Number(x && x[0]) || 0), vals = x && x[1];
+        if (r >= 1 && Array.isArray(vals) && vals.length) {
+          if (sh.getMaxColumns() < vals.length) sh.insertColumnsAfter(sh.getMaxColumns(), vals.length - sh.getMaxColumns());
+          sh.getRange(r, 1, 1, vals.length).setValues([vals]);
+        }
+      });
+    } else {
+      var g = scAzureDecode_(String(req.grid || '[]'));
+      if (!Array.isArray(g)) throw portalErr_('BAD_REQUEST', 'Malformed grid.');
+      var width = g.reduce(function (m, row) { return Math.max(m, (row || []).length); }, 0);
+      g = g.map(function (row) { var x = (row || []).slice(); while (x.length < width) x.push(''); return x; });
+      sh.clearContents();
+      if (g.length && width) {
+        if (sh.getMaxColumns() < width) sh.insertColumnsAfter(sh.getMaxColumns(), width - sh.getMaxColumns());
+        if (sh.getMaxRows() < g.length) sh.insertRowsAfter(sh.getMaxRows(), g.length - sh.getMaxRows());
+        sh.getRange(1, 1, g.length, width).setValues(g);
+      }
+    }
+    apsTblApplyProps_(key, req.props);
+    var newHash = apsTblHash_(apsTblGrid_(sh));
+    props.setProperties((function () { var o = {}; o[APS_TBL_V_ + name] = String(version); o[APS_TBL_H_ + name] = newHash; return o; })());
+    apsTblInvalidate_(name);
+    return { version: version, hash: newHash };
+  } finally { lock.releaseLock(); }
+}
+/** Signed action "mirrorStatus": { sheets: [{ sheet, book }] } → { sheets: { name: { version, hash, exists, changed } } }. */
+function azureBridgeMirrorStatus_(req) {
+  var out = {};
+  (Array.isArray(req.sheets) ? req.sheets : []).slice(0, 20).forEach(function (x) {
+    var name = String(x && x.sheet || '');
+    if (!apsTableOfSheet_(name)) return;
+    var sh = apsTblSheet_(name, false), st = apsTblState_(name), h = apsTblHash_(apsTblGrid_(sh));
+    out[name] = { version: st.v, hash: h, exists: !!sh, changed: !st.h || h !== st.h };
+  });
+  return { sheets: out };
+}
+/** Signed action "mirrorRead": { sheet, book } → the Sheet now (Azure adopts / merges a change made outside it). */
+function azureBridgeMirrorRead_(req) {
+  var name = String(req.sheet || '');
+  if (!apsTableOfSheet_(name)) throw portalErr_('BAD_REQUEST', 'Not an owned table sheet.');
+  var sh = apsTblSheet_(name, false), values = apsTblGrid_(sh), st = apsTblState_(name);
+  return { grid: apsTblEncode_(values), version: st.v, hash: apsTblHash_(values), exists: !!sh };
+}
+
+/**
+ * Called first by the owned-table save functions in Code.gs. When Azure owns the table, the save is made by Azure (the same
+ * Code.gs function) and its answer returned here ({ value }). null = save it here in the Sheet as before: the table is not
+ * owned, the request came FROM Azure (its database was not ready), or Azure could not be reached — Azure then copies the
+ * change into Azure SQL at its next check. Code.gs's own messages from Azure (validation, permissions) are thrown unchanged.
+ */
+function apsTablesForward_(fn, sessionToken, args) {
+  var key = apsTableOfFn_(fn);
+  if (!key || apsTablesOwned_().indexOf(key) === -1) return null;
+  if (scSessionViaAzure_(sessionToken)) return null;
+  var s = requireValidSession_(sessionToken), r;
+  try { r = azureReverseCall_({ action: 'call', v: 1, fn: fn, args: Array.prototype.slice.call(args || [], 1), email: s.email }); }
+  catch (e) { console.warn('[Tables] ' + fn + ': Azure did not take it (not reachable, or TABLES_OWNER not set there) — saved in the Sheet here; Azure copies it at its next check.'); return null; }
+  if (r && typeof r.error === 'string') throw new Error(r.error);
+  return { value: r ? r.value : null };
+}
+
+/** Owner only (editor): each owned sheet's version, whether it changed since the last mirror, and the switch. Shows no data. */
+function ONE_TIME_tablesStatus() {
+  apsRequireOwnerOrTrigger_(null);
+  var owned = apsTablesOwned_(), lines = ['TABLES_OWNER here: ' + (owned.join(', ') || '(not set — Apps Script owns every table)')];
+  Object.keys(APS_TABLES_).forEach(function (k) {
+    APS_TABLES_[k].sheets.forEach(function (name) {
+      var sh = apsTblSheet_(name, false), st = apsTblState_(name), h = apsTblHash_(apsTblGrid_(sh));
+      lines.push(k + ' / ' + name + ': ' + (sh ? (sh.getLastRow() + ' rows') : 'no sheet') + ', mirrored version ' + st.v + (st.h ? (h === st.h ? ', unchanged since the last mirror' : ', CHANGED here since the last mirror (Azure adopts it at its next check)') : ', never mirrored'));
+    });
+  });
+  console.log(lines.join('\n'));
+  return lines;
 }
 

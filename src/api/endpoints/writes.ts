@@ -18,6 +18,17 @@ import { requireSession } from '../../app/context';
 import { bridgeCall, bridgeUsable, type FetchLike } from '../../live/liveSource';
 import { SC_OWNED_FNS, scOwnedByAzure, runOwnedSave } from '../../db/scOwner';
 import { ownedChatList, ownedChatPost } from '../../db/chatOwner';
+import { TABLES_NOT_READY } from '../../db/tablesOwner';
+import { runTableSave } from '../../db/tablesSave';
+
+/** v0.27.0: an owned-table save that Azure cannot run itself is passed to Apps Script (Code.gs = the backup) — never a
+ *  technical message for the person. Code.gs's own messages (validation, permissions) are shown unchanged. */
+export function tableFallbackReason(e: unknown): string | null {
+  const m = String((e as Error)?.message || e);
+  if (m === TABLES_NOT_READY) return 'Azure SQL not ready';
+  if (/^READ_ONLY|^Azure runtime:/.test(m)) return m.slice(0, 120);
+  return null;
+}
 
 export const WRITE_THROUGH: string[] = [
   // v0.10.0 Admin settings; v0.13.0 teacher class-card actions + Special Classes; v0.14.0 every remaining dashboard action
@@ -84,6 +95,14 @@ export function registerWrites(reg: Registry, fetchImpl?: FetchLike, sleep: (ms:
 function registerThrough(reg: Registry, name: string, isWrite: boolean, fetchImpl: FetchLike | undefined, sleep: (ms: number) => Promise<void>, now: () => number): void {
   reg.register(name, async (ctx, args) => {
     const s = await requireSession(ctx, args[0]);
+    if (isWrite && ctx.tables && ctx.tables.tableForFn(name)) { // v0.27.0: tables owned by Azure SQL (TABLES_OWNER)
+      try { const v = await runTableSave(ctx, s, String(args[0]), name, args.slice(1)); responseCache.clear(); return v; }
+      catch (e) {
+        const why = tableFallbackReason(e); if (!why) throw e;
+        ctx.tables.stats.fallbacks++;
+        console.warn('[Tables] ' + name + ' passed to Apps Script (' + why + ') — the next check copies the change into Azure SQL.');
+      }
+    }
     if (isWrite && SC_OWNED_FNS.indexOf(name) > -1 && scOwnedByAzure(ctx)) return runOwnedSave(ctx, s, String(args[0]), name, args.slice(1)); // stage 3
     if (ctx.cfg.chatOwner === 'azure' && name === 'getChatMessages') return ownedChatList(ctx, s); // v0.16.0: chat owned by Azure SQL
     if (ctx.cfg.chatOwner === 'azure' && name === 'postChatMessage') return ownedChatPost(ctx, s, args[1]);

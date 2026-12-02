@@ -36,6 +36,8 @@ export interface OwnedStore {
   /** Writes one owned sheet. expectedVersion 0 = must not exist yet (import / first audit row). Throws Error('CONFLICT')
    *  when someone else changed it meanwhile. Returns the new version. */
   putOwned(book: string, sheet: string, values: unknown[][], timeZone: string, expectedVersion: number, by: string): Promise<number>;
+  /** v0.27.0: only the version of each owned sheet of a book (cheap — tells another instance's saves apart). */
+  getOwnedVersions?(book: string): Promise<Record<string, number>>;
 }
 
 export const TITLES_ROW = '__titles__'; // the spreadsheet's sheet list (so a "does this sheet exist" check is right too)
@@ -71,7 +73,14 @@ export class MemorySheetStore implements SheetStore, OwnedStore {
     for (const n of names) { const r = this.owned.get(book + '\u0000' + n); out[n] = r ? { values: decodeGrid(r.grid), timeZone: r.tz, version: r.v, updatedAt: r.at, updatedBy: r.by } : null; }
     return out;
   }
+  async getOwnedVersions(book: string): Promise<Record<string, number>> {
+    if (this.failNext) { this.failNext = false; throw new Error('memory store failure'); }
+    const out: Record<string, number> = {};
+    for (const [k, r] of this.owned) { const [b, n] = k.split('\u0000'); if (b === book) out[n] = r.v; }
+    return out;
+  }
   async putOwned(book: string, sheet: string, values: unknown[][], timeZone: string, expectedVersion: number, by: string): Promise<number> {
+    if (this.failNext) { this.failNext = false; throw new Error('memory store failure'); }
     const k = book + '\u0000' + sheet, cur = this.owned.get(k);
     if ((cur ? cur.v : 0) !== expectedVersion) throw new Error('CONFLICT');
     this.owned.set(k, { grid: encodeGrid(values), tz: timeZone, v: expectedVersion + 1, at: this.now(), by });
@@ -133,12 +142,21 @@ export class MssqlSheetStore implements SheetStore, OwnedStore {
   }
   async getOwned(book: string, names: string[]): Promise<Record<string, OwnedSheet | null>> {
     const pool = await this.connect();
-    const r = await pool.request().input('book', this.sql.NVarChar(200), book)
-      .query('SELECT sheet, time_zone, grid, version, updated_at, updated_by FROM dbo.owned_sheet WHERE book = @book;');
+    const req = pool.request().input('book', this.sql.NVarChar(200), book);
+    // v0.27.0: only the sheets asked for (a book can now hold several owned tables)
+    const list = names.slice(0, 50).map((n, i) => { req.input('s' + i, this.sql.NVarChar(200), n); return '@s' + i; });
+    const r = await req.query('SELECT sheet, time_zone, grid, version, updated_at, updated_by FROM dbo.owned_sheet WHERE book = @book' + (list.length ? ' AND sheet IN (' + list.join(', ') + ')' : '') + ';');
     const by: Record<string, any> = {};
     for (const row of (r.recordset || []) as any[]) by[String(row.sheet)] = row;
     const out: Record<string, OwnedSheet | null> = {};
     for (const n of names) { const row = by[n]; out[n] = row ? { values: decodeGrid(String(row.grid)), timeZone: String(row.time_zone), version: Number(row.version), updatedAt: new Date(row.updated_at).getTime(), updatedBy: String(row.updated_by) } : null; }
+    return out;
+  }
+  async getOwnedVersions(book: string): Promise<Record<string, number>> {
+    const pool = await this.connect();
+    const r = await pool.request().input('book', this.sql.NVarChar(200), book).query('SELECT sheet, version FROM dbo.owned_sheet WHERE book = @book;');
+    const out: Record<string, number> = {};
+    for (const row of (r.recordset || []) as any[]) out[String(row.sheet)] = Number(row.version);
     return out;
   }
   async putOwned(book: string, sheet: string, values: unknown[][], timeZone: string, expectedVersion: number, by: string): Promise<number> {

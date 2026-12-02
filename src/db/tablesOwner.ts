@@ -1,0 +1,339 @@
+/**
+ * v0.27.0 (Phase 5 step 2) — tables OWNED by Azure SQL, with the Google Sheet kept as a live backup copy.
+ *
+ * TABLES_OWNER (app setting; Apps Script Script Property of the same name) lists the tables:
+ *   userRoles    Dashboard_User_Roles                     saveDashboardUserRole, deleteDashboardUserRole
+ *   userCountry  USER_COUNTRY + USER_COUNTRY_AUDIT        recordViewerCountry, setMyDefaultCountry, setUserCountryByAdmin
+ *   availability Teacher_Weekly_Availability              setTeacherAvailabilityStatus (+ Apps Script's realtime map)
+ *   meetLinks    Course_Meet_Link_Map (attendance book)   saveCourseMeetLinkMapping
+ *
+ * A save runs HERE: the Code.gs function itself (same checks, messages, audit rows), against writable copies of ONLY its
+ * own sheets (every other sheet stays read-only — a save that would change anything else is refused). The changed sheets
+ * are stored in dbo.owned_sheet with an optimistic version check (another instance saved first → reload and run again,
+ * up to 3 times). The page gets its answer as soon as Azure SQL has it — no round trip to Apps Script.
+ *
+ * Then the change is MIRRORED to the Google Sheet through Apps Script (forward bridge action "mirror", AzureBridge.gs r145):
+ * only the changed rows (or the whole sheet after a delete), in the background, retried until it lands. Apps Script keeps
+ * reading its Sheet as before, so the Apps Script dashboard and every Code.gs job keep working — Code.gs stays the backup.
+ *
+ * Changes made in the Sheet itself (an Apps Script job such as the Meet link auto-map, a save made on the Apps Script
+ * dashboard while Azure could not be reached, a manual edit) are found by the regular check (every TABLES_CHECK_SECONDS:
+ * Apps Script reports each sheet's version and whether it changed since the last mirror). The Sheet's version is then
+ * ADOPTED into Azure SQL when Azure has not changed meanwhile; otherwise the two are MERGED row by row (key columns,
+ * newer "Updated At" wins; audit logs keep every row) and the result is mirrored back. Nothing is ever silently dropped.
+ *
+ * Database not ready / not reachable → the save is passed to Apps Script exactly as before v0.27.0 (writes.ts) and the
+ * next check adopts it.
+ */
+import type { OwnedStore, OwnedSheet } from './sheetStore';
+import { encodeGrid, decodeGrid, describeDbError } from './sheetStore';
+import type { SheetSnapshot, WorkbookKey } from '../data/types';
+
+export interface SheetDef { name: string; keyCols: number[] | null; atCol: number }  // keyCols null = append-only log
+export interface TableDef { key: string; book: 'main' | 'attendance'; sheets: SheetDef[]; fns: string[]; props?: string[] }
+
+/** Sheet names = the Code.gs constants (test/tables.test.ts checks them against Code.gs). */
+export const TABLES: TableDef[] = [
+  { key: 'userRoles', book: 'main', sheets: [{ name: 'Dashboard_User_Roles', keyCols: [0], atCol: 3 }], fns: ['saveDashboardUserRole', 'deleteDashboardUserRole'] },
+  { key: 'userCountry', book: 'main', sheets: [{ name: 'USER_COUNTRY', keyCols: [0], atCol: 8 }, { name: 'USER_COUNTRY_AUDIT', keyCols: null, atCol: 0 }],
+    fns: ['recordViewerCountry', 'setMyDefaultCountry', 'setUserCountryByAdmin'] },
+  { key: 'availability', book: 'main', sheets: [{ name: 'Teacher_Weekly_Availability', keyCols: [0, 3], atCol: 8 }], fns: ['setTeacherAvailabilityStatus'], props: ['teacherAvailabilityRealtimeMap'] },
+  { key: 'meetLinks', book: 'attendance', sheets: [{ name: 'Course_Meet_Link_Map', keyCols: [0], atCol: 3 }], fns: ['saveCourseMeetLinkMapping'] },
+];
+export const TABLE_FNS = TABLES.reduce((a, t) => a.concat(t.fns), [] as string[]);
+export const TABLES_NOT_READY = 'TABLES_NOT_READY';
+export const MIRROR_MAX_DELTA_ROWS = 300;
+const MAX_TRIES = 3;
+
+/* ---------------- grids: normalise, compare, diff, merge ---------------- */
+export function normCell(v: unknown): string {
+  if (v === null || v === undefined) return '';
+  if (v instanceof Date) return isNaN(v.getTime()) ? '' : v.toISOString();
+  if (typeof v === 'boolean') return v ? 'TRUE' : 'FALSE';
+  return String(v);
+}
+export function normRow(r: unknown[] | undefined): string[] {
+  const out = (r || []).map(normCell);
+  while (out.length && out[out.length - 1] === '') out.pop();
+  return out;
+}
+export function normGrid(g: unknown[][]): string[][] {
+  const out = (g || []).map(normRow);
+  while (out.length && !out[out.length - 1].length) out.pop();
+  return out;
+}
+export function sameGrid(a: unknown[][], b: unknown[][]): boolean { return JSON.stringify(normGrid(a)) === JSON.stringify(normGrid(b)); }
+
+/** Changed rows from `before` to `after` as [rowNumber (1-based), row]; null = send the whole sheet (rows removed, or many). */
+export function rowDelta(before: unknown[][], after: unknown[][], max = MIRROR_MAX_DELTA_ROWS): [number, unknown[]][] | null {
+  const b = normGrid(before), a = normGrid(after);
+  if (a.length < b.length) return null;
+  const out: [number, unknown[]][] = [];
+  for (let i = 0; i < a.length; i++) {
+    if (JSON.stringify(a[i]) === JSON.stringify(b[i] || [])) continue;
+    const width = Math.max((after[i] || []).length, (before[i] || []).length);
+    const row = (after[i] || []).slice(); while (row.length < width) row.push('');
+    out.push([i + 1, row]);
+    if (out.length > max) return null;
+  }
+  return out;
+}
+
+/** Row-by-row merge when BOTH Azure SQL and the Sheet changed: Azure's rows, plus the Sheet's rows that Azure does not have
+ *  (by key), and the Sheet's version of a row when its "Updated At" is newer. Append-only logs: every row of both. */
+export function mergeGrids(sql: unknown[][], sheet: unknown[][], def: SheetDef): { grid: unknown[][]; added: number; replaced: number } {
+  const out = sql.map((r) => (r || []).slice());
+  if (!out.length) return { grid: sheet.map((r) => (r || []).slice()), added: Math.max(0, sheet.length - 1), replaced: 0 };
+  let added = 0, replaced = 0;
+  if (!def.keyCols) {
+    const have = new Set(out.slice(1).map((r) => JSON.stringify(normRow(r))));
+    for (const r of sheet.slice(1)) { const k = JSON.stringify(normRow(r)); if (!normRow(r).length || have.has(k)) continue; have.add(k); out.push((r || []).slice()); added++; }
+    return { grid: out, added, replaced };
+  }
+  const keyOf = (r: unknown[]) => def.keyCols!.map((c) => normCell((r || [])[c]).trim().toLowerCase()).join('|');
+  const at = new Map<string, number>();
+  out.forEach((r, i) => { if (i > 0) { const k = keyOf(r); if (k.replace(/\|/g, '')) at.set(k, i); } });
+  for (const r of sheet.slice(1)) {
+    const k = keyOf(r); if (!k.replace(/\|/g, '')) continue;
+    const i = at.get(k);
+    if (i === undefined) { at.set(k, out.length); out.push((r || []).slice()); added++; continue; }
+    const mine = normCell(out[i][def.atCol]), theirs = normCell((r || [])[def.atCol]);
+    if (theirs > mine && JSON.stringify(normRow(r)) !== JSON.stringify(normRow(out[i]))) { out[i] = (r || []).slice(); replaced++; }
+  }
+  return { grid: out, added, replaced };
+}
+
+/* ---------------- the Apps Script side (AzureBridge.gs r145) ---------------- */
+export interface MirrorAnswer { version: number; hash?: string; skipped?: boolean; needFull?: boolean; outsideChange?: boolean; stale?: boolean }
+export interface MirrorRequest {
+  sheet: string; book: 'main' | 'attendance'; version: number; mode: 'full' | 'delta' | 'ack';
+  base?: number; baseHash?: string; grid?: string; rows?: string; props?: Record<string, Record<string, unknown>>;
+}
+export interface SheetStatus { version: number; changed: boolean; exists: boolean; hash: string }
+export interface MirrorPort {
+  send(req: MirrorRequest): Promise<MirrorAnswer>;
+  status(sheets: { sheet: string; book: string }[]): Promise<Record<string, SheetStatus>>;
+  read(sheet: string, book: string): Promise<{ grid: unknown[][]; version: number; hash: string; exists: boolean }>;
+}
+
+/** What one save run produced (src/db/tablesSave.ts runs the Code.gs function). */
+export interface RunOutput { value: unknown; dirty: Record<string, unknown[][]>; timeZone: string; props: Record<string, Record<string, unknown>> }
+
+export class TablesOwner {
+  readonly tables: TableDef[];
+  readonly ready = new Set<string>();
+  private cache = new Map<string, OwnedSheet>();                     // book \0 sheet
+  private mirrored = new Map<string, { version: number; grid: unknown[][] | null; hash: string }>();
+  private due = new Set<string>();                                   // sheets whose mirror is behind
+  private pendingProps = new Map<string, Record<string, Record<string, unknown>>>();
+  private chains = new Map<string, Promise<unknown>>();
+  private timers: NodeJS.Timeout[] = [];
+  private mirroring = false;
+  private lastFail = 0;
+  private warned = new Set<string>();
+  stats = { saves: 0, conflicts: 0, mirrors: 0, mirrorFails: 0, adopted: 0, merged: 0, fallbacks: 0 };
+  onMirrored: ((sheet: string, withProps: boolean) => void) | null = null;
+
+  constructor(private store: OwnedStore, private mirror: MirrorPort | null, keys: string[],
+    private now: () => number = Date.now, private log: (m: string) => void = console.log) {
+    this.tables = TABLES.filter((t) => keys.indexOf(t.key) > -1);
+  }
+
+  private k(book: string, sheet: string): string { return book + '\u0000' + sheet; }
+  tableForFn(fn: string): TableDef | null { return this.tables.find((t) => t.fns.indexOf(fn) > -1) || null; }
+  tableFor(book: string, sheet: string): TableDef | null { return this.tables.find((t) => t.book === book && t.sheets.some((s) => s.name === sheet)) || null; }
+  /** Azure SQL answers reads of this sheet (owned and imported). */
+  serves(book: string, sheet: string): boolean { const t = this.tableFor(book, sheet); return !!t && this.ready.has(t.key); }
+  gridOf(book: string, sheet: string): OwnedSheet | null { return this.cache.get(this.k(book, sheet)) || null; }
+  /** Every sheet of a book that Azure SQL answers (owned and imported). */
+  ownedSheets(book: string): string[] { return this.tables.filter((t) => t.book === book && this.ready.has(t.key)).flatMap((t) => t.sheets.map((s) => s.name)); }
+  /** Sheets mirrored to Apps Script but not landed yet (shown in the log and the readiness block). */
+  pending(): string[] { return Array.from(this.due); }
+
+  /** First start: tables not in Azure SQL yet are imported from Google once (the Sheet = the last copy before the switch). */
+  async start(readGoogle: (book: WorkbookKey, names: string[]) => Promise<SheetSnapshot>, checkEveryMs: number): Promise<void> {
+    try { await this.store.ensureOwnedSchema(); }
+    catch (e) { this.log('[Tables] Azure SQL not reachable: ' + describeDbError(e) + ' — these saves keep running in Apps Script.'); return; }
+    for (const t of this.tables) {
+      try {
+        const names = t.sheets.map((s) => s.name);
+        const have = await this.store.getOwned(t.book, names);
+        const missing = names.filter((n) => !have[n]);
+        let imported = '';
+        if (missing.length) {
+          const snap = await readGoogle(t.book, missing);
+          for (const n of missing) {
+            const g = snap.sheets[n];
+            if (!g) continue; // not created yet — Code.gs creates it on the first save, then Azure SQL holds it
+            try { await this.store.putOwned(t.book, n, g.values, snap.timeZone, 0, 'import'); imported += (imported ? ', ' : '') + n + ' ' + g.values.length + ' rows'; }
+            catch (e) { if (String((e as Error).message) !== 'CONFLICT') throw e; } // another instance imported first
+          }
+        }
+        const got = await this.store.getOwned(t.book, names);
+        for (const n of names) if (got[n]) this.cache.set(this.k(t.book, n), got[n]!);
+        this.ready.add(t.key);
+        this.log('[Tables] ' + t.key + ' is OWNED by Azure SQL (TABLES_OWNER) — ' + (imported ? 'imported from Google: ' + imported + '; ' : '') +
+          names.map((n) => n + ' v' + (got[n] ? got[n]!.version : 0)).join(', ') + '. Every save is mirrored to the Google Sheet (backup).');
+      } catch (e) { this.log('[Tables] ' + t.key + ' could not be prepared: ' + describeDbError(e) + ' — its saves keep running in Apps Script until the next start.'); }
+    }
+    if (!this.ready.size) return;
+    const refresh = setInterval(() => { void this.refresh().catch(() => undefined); }, 10_000); refresh.unref?.();
+    const check = setInterval(() => { void this.check().catch((e) => this.log('[Tables] check failed: ' + String((e as Error).message).slice(0, 120))); }, checkEveryMs); check.unref?.();
+    const retry = setInterval(() => { if (this.due.size) void this.flush(); }, 30_000); retry.unref?.();
+    this.timers.push(refresh, check, retry);
+    setTimeout(() => { void this.check().catch(() => undefined); }, 15_000).unref?.();
+  }
+  stop(): void { for (const t of this.timers) clearInterval(t); this.timers = []; }
+
+  /** Another instance's saves: reload the sheets whose version moved (one small query per book). */
+  async refresh(only?: TableDef): Promise<void> {
+    if (!this.store.getOwnedVersions) return;
+    const books = Array.from(new Set((only ? [only] : this.tables).filter((t) => this.ready.has(t.key)).map((t) => t.book)));
+    for (const book of books) {
+      const v = await this.store.getOwnedVersions(book);
+      const stale = (only ? [only] : this.tables).filter((t) => t.book === book && this.ready.has(t.key))
+        .flatMap((t) => t.sheets.map((s) => s.name)).filter((n) => (v[n] || 0) !== ((this.cache.get(this.k(book, n)) || { version: 0 }).version));
+      if (!stale.length) continue;
+      const got = await this.store.getOwned(book, stale);
+      for (const n of stale) if (got[n]) this.cache.set(this.k(book, n), got[n]!);
+    }
+  }
+
+  private serial<T>(key: string, job: () => Promise<T>): Promise<T> {
+    const prev = this.chains.get(key) || Promise.resolve();
+    const run = prev.then(job, job);
+    this.chains.set(key, run.catch(() => undefined));
+    return run;
+  }
+
+  /** One owned save. `run` executes the Code.gs function against the current grids (it reads them through the data source,
+   *  which answers owned sheets from this cache) and returns the changed sheets. Throws TABLES_NOT_READY → caller falls back. */
+  async save(fn: string, by: string, run: (writable: { main?: string[]; attendance?: string[] }) => Promise<RunOutput>): Promise<unknown> {
+    const t = this.tableForFn(fn);
+    if (!t || !this.ready.has(t.key)) throw new Error(TABLES_NOT_READY);
+    return this.serial(t.key, async () => {
+      const writable = { [t.book]: t.sheets.map((s) => s.name) };
+      for (let attempt = 1; ; attempt++) {
+        try { await this.refresh(t); } catch (e) { this.log('[Tables] ' + fn + ': Azure SQL not reachable (' + describeDbError(e) + ') — passed to Apps Script.'); throw new Error(TABLES_NOT_READY); }
+        const out = await run(writable); // Code.gs messages (validation, permissions) are thrown from here unchanged
+        const names = t.sheets.map((s) => s.name).filter((n) => out.dirty[n]);
+        try {
+          for (const n of names) {
+            const cur = this.cache.get(this.k(t.book, n));
+            const v = await this.store.putOwned(t.book, n, out.dirty[n], cur ? cur.timeZone : (out.timeZone || 'America/New_York'), cur ? cur.version : 0, by);
+            this.cache.set(this.k(t.book, n), { values: out.dirty[n], timeZone: cur ? cur.timeZone : (out.timeZone || 'America/New_York'), version: v, updatedAt: this.now(), updatedBy: by });
+            this.due.add(this.k(t.book, n));
+          }
+        } catch (e) {
+          if (String((e as Error).message) === 'CONFLICT' && attempt < MAX_TRIES) { this.stats.conflicts++; continue; } // another instance saved first — run again on its data
+          if (String((e as Error).message) === 'CONFLICT') throw new Error('Someone else saved at the same moment — please try again.');
+          this.log('[Tables] ' + fn + ' not stored: ' + describeDbError(e) + ' — passed to Apps Script.');
+          throw new Error(TABLES_NOT_READY);
+        }
+        for (const [prop, entries] of Object.entries(out.props || {})) {
+          if (!(t.props || []).includes(prop) || !Object.keys(entries).length) continue;
+          const sheetKey = this.k(t.book, t.sheets[0].name);
+          const p = this.pendingProps.get(sheetKey) || {};
+          p[prop] = { ...(p[prop] || {}), ...entries };
+          this.pendingProps.set(sheetKey, p);
+          this.due.add(sheetKey);
+        }
+        this.stats.saves++;
+        if (names.length || this.due.size) void this.flush();
+        return out.value;
+      }
+    });
+  }
+
+  /** Sends every mirror that is behind (one at a time; a failure is retried every 30 s). */
+  async flush(): Promise<void> {
+    if (this.mirroring || !this.mirror) return;
+    this.mirroring = true;
+    try {
+      for (const key of Array.from(this.due)) {
+        const [book, sheet] = key.split('\u0000') as ['main' | 'attendance', string];
+        try { if (await this.mirrorOne(book, sheet)) this.due.delete(key); }
+        catch (e) {
+          this.stats.mirrorFails++;
+          const t = this.now();
+          if (t - this.lastFail > 300_000) { this.lastFail = t; this.log('[Tables] mirror of ' + sheet + ' to the Google Sheet not landed yet: ' + String((e as Error).message).slice(0, 80) + ' — retried every 30 s (Azure SQL already has the change).'); }
+          break; // Apps Script not answering — try the rest later
+        }
+      }
+    } finally { this.mirroring = false; }
+  }
+
+  /** true = landed (or nothing to do); false = wait for the next check (the Sheet changed outside Azure). */
+  private async mirrorOne(book: 'main' | 'attendance', sheet: string, force = false): Promise<boolean> {
+    const key = this.k(book, sheet), cur = this.cache.get(key);
+    const props = this.pendingProps.get(key);
+    if (!cur) { this.pendingProps.delete(key); return true; }
+    const m = this.mirrored.get(key);
+    if (!force && m && m.version >= cur.version && !props) return true;
+    const delta = m && m.grid && m.version > 0 ? rowDelta(m.grid, cur.values) : null;
+    const req: MirrorRequest = delta
+      ? { sheet, book, version: cur.version, mode: 'delta', base: m!.version, baseHash: m!.hash || undefined, rows: encodeGrid(delta as unknown as unknown[][]) }
+      : { sheet, book, version: cur.version, mode: 'full', baseHash: m && m.hash ? m.hash : undefined, grid: encodeGrid(cur.values) };
+    if (props) req.props = props;
+    let a = await this.mirror!.send(req);
+    if (a.needFull && req.mode === 'delta') a = await this.mirror!.send({ sheet, book, version: cur.version, mode: 'full', baseHash: m && m.hash ? m.hash : undefined, grid: encodeGrid(cur.values), props });
+    if (a.outsideChange) { this.log('[Tables] ' + sheet + ' was changed in the Google Sheet since the last mirror — the next check adopts or merges it (nothing overwritten).'); setTimeout(() => { void this.check().catch(() => undefined); }, 2000).unref?.(); return false; }
+    if (a.needFull) return false;
+    this.pendingProps.delete(key);
+    this.mirrored.set(key, { version: Math.max(a.version || 0, cur.version), grid: cur.values, hash: a.hash || '' });
+    this.stats.mirrors++;
+    this.onMirrored?.(sheet, !!props);
+    return true;
+  }
+
+  /** The regular comparison with the Sheets (TABLES_CHECK_SECONDS). */
+  async check(): Promise<void> {
+    if (!this.mirror) return;
+    await this.refresh().catch(() => undefined);
+    const list = this.tables.filter((t) => this.ready.has(t.key)).flatMap((t) => t.sheets.map((s) => ({ t, s })));
+    if (!list.length) return;
+    const st = await this.mirror.status(list.map((x) => ({ sheet: x.s.name, book: x.t.book })));
+    for (const { t, s } of list) {
+      const key = this.k(t.book, s.name), cur = this.cache.get(key), a = st[s.name];
+      if (!a) continue;
+      const sqlV = cur ? cur.version : 0;
+      if (a.version > sqlV) { if (!this.warned.has(key)) { this.warned.add(key); this.log('[Tables] ' + s.name + ': the Sheet says version ' + a.version + ' but Azure SQL has ' + sqlV + ' — left alone; check dbo.owned_sheet (was the database restored?).'); } continue; }
+      if (!a.changed) {
+        if (a.version === sqlV) { const m = this.mirrored.get(key); if (!m || m.version !== sqlV) this.mirrored.set(key, { version: sqlV, grid: cur ? cur.values : null, hash: a.hash }); }
+        else if (cur) { this.due.add(key); if (!this.mirrored.has(key)) this.mirrored.set(key, { version: a.version, grid: null, hash: a.hash }); }
+        continue;
+      }
+      if (!a.exists) { if (cur) this.due.add(key); continue; } // created on Azure, not in the Sheet yet → the mirror creates it
+      // changed in the Sheet since the last mirror (job, Apps Script dashboard while Azure was away, manual edit)
+      const r = await this.mirror.read(s.name, t.book);
+      if (cur && sameGrid(cur.values, r.grid)) {
+        const ack = await this.mirror.send({ sheet: s.name, book: t.book, version: sqlV, mode: 'ack', baseHash: r.hash });
+        if (!ack.stale && !ack.outsideChange) this.mirrored.set(key, { version: sqlV, grid: cur.values, hash: ack.hash || r.hash });
+        continue;
+      }
+      const adopt = !cur || a.version === sqlV || (sqlV === 1 && cur.updatedBy === 'import');
+      const merged = adopt ? null : mergeGrids(cur!.values, r.grid, s);
+      const next = adopt ? r.grid : merged!.grid;
+      let v: number;
+      try { v = await this.store.putOwned(t.book, s.name, next, cur ? cur.timeZone : 'America/New_York', sqlV, adopt ? 'sheet' : 'sheet+azure'); }
+      catch (e) { if (String((e as Error).message) === 'CONFLICT') continue; throw e; } // saved meanwhile — next check
+      this.cache.set(key, { values: next, timeZone: cur ? cur.timeZone : 'America/New_York', version: v, updatedAt: this.now(), updatedBy: adopt ? 'sheet' : 'sheet+azure' });
+      if (adopt) {
+        this.stats.adopted++;
+        const ack = await this.mirror.send({ sheet: s.name, book: t.book, version: v, mode: 'ack', baseHash: r.hash });
+        this.mirrored.set(key, { version: v, grid: next, hash: ack.hash || r.hash });
+        if (ack.stale || ack.outsideChange) this.mirrored.set(key, { version: a.version, grid: r.grid, hash: r.hash });
+        this.log('[Tables] ' + s.name + ': a change made in the Google Sheet was ADOPTED into Azure SQL (v' + v + ').');
+      } else {
+        this.stats.merged++;
+        this.mirrored.set(key, { version: a.version, grid: r.grid, hash: r.hash });
+        this.due.add(key);
+        this.log('[Tables] ' + s.name + ': changed in BOTH the Google Sheet and Azure SQL — MERGED (v' + v + ': ' + merged!.added + ' row(s) added from the Sheet, ' + merged!.replaced + ' newer row(s) taken from the Sheet); the result is mirrored back.');
+      }
+    }
+    if (this.due.size) await this.flush();
+  }
+}
+
+/** Apps Script's grid text (dates as {"$d": iso}) → cells. */
+export function decodeSheetGrid(txt: unknown): unknown[][] { const g = decodeGrid(String(txt || '[]')); return Array.isArray(g) ? g : []; }

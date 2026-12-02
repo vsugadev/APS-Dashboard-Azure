@@ -44,6 +44,13 @@ const FEATURES = {
   hmvp: ['hmvpScopeForViewer_', 'hmvpScoped_', 'hmvpCourseAllowed_', 'hmvpFilterCourses_', 'hmvpCourseIdSet_', 'isAdminOrHmForCourse_', 'hmvpRoleLabel_',
     'hmvpActiveFor_', 'hmvpReadAll_', 'hmvpReadAllRaw_', 'hmvpActiveEmailSet_', 'hmvpParseScope_', 'hmvpScopeOptions_', 'hmvpScopeText_', 'hmvpBool_', 'hmvpCellText_',
     'getHmVpAssignments', 'hmvpRequireAdmin_', 'hmvpPublic_'],
+  // v0.27.0 (Phase 5 step 2): saves of the tables owned by Azure SQL run on Azure — the Code.gs functions themselves, against
+  // writable copies of ONLY their own sheets (src/db/tablesOwner.ts); everything else they touch stays read-only.
+  tables: ['saveDashboardUserRole', 'deleteDashboardUserRole', 'getDashboardUserRoles', 'getOrCreateUserRoleSheet_', 'requireSuperAdminViewer_',
+    'recordViewerCountry', 'setMyDefaultCountry', 'getMyCountryPreference', 'setUserCountryByAdmin', 'getUserCountryAdmin', 'apsRequireCountryAdmin_',
+    'ucSetCountry_', 'ucAudit_', 'ucRecordBrowser_', 'ucNameOf_', 'ucInvalidate_', 'ucCell_',
+    'setTeacherAvailabilityStatus', 'apsAvailRealtimePrune_',
+    'saveCourseMeetLinkMapping', 'getOrCreateMeetLinkMapSheet_', 'classMeetMapEnsureHeader_', 'classMeetLinksInvalidate_', 'isApsEmailAllowed_', 'classAccessDenied_', 'classAccessAuditRows_', 'classAccessSheet_'],
 };
 // Module-level vars copied (constants, memo state). Initialisers run per request inside the factory.
 const VARS = (process.env.GEN_VARS || '').split(',').filter(Boolean).concat(['CLASS_MEET_ENDED_GRACE_MIN', 'ATTENDANCE_CALL_WINDOW_EARLY_MIN', 'CLASS_MEET_HARD_STOP_AFTER_END_MIN', 'CLASS_MEET_JOIN_CACHE_PREFIX_', 'CLASS_ROLE_LABEL_', 'COURSES_MEMO_KEY_', 'TEACHER_AVAILABILITY_REALTIME_PROP_KEY', 'EXTERNAL_ACTIVITY_REALTIME_PROP_KEY', 'CLS_LIVE_BOX_CACHE_KEY_', 'COURSES_MEMO_SECONDS_', 'APS_RT_RECENT_KEY_', 'LIVE_PROP_KEY', 'TEACHER_NOT_IN_CLASS_PROP_KEY', 'NEEDS_TECH_SUPPORT_PROP_KEY', 'APS_IDLE_POLL_MS_', 'APC_ISO_RE_', 'CLASSES_ALWAYS_SHOW_CACHE_', 'APS_BIG_MOVED_', 'PRESENCE_PROP_KEY', 'LAST_LOGIN_PROP_KEY', 'LAST_LOGIN_SOURCE_ORDER', 'LAST_LOGIN_SOURCE_LABELS', 'CLASS_STATUS_PROP_KEY', 'CLASS_STATUS_COMPLETION_MINUTES', 'PRESENCE_ONLINE_WINDOW_MINUTES', 'ONBOARDED_STUDENTS_PROP_KEY', 'CLASS_STARTED_MARK_PROP_KEY', 'CLASS_MEET_ENDED_PROP_KEY', 'CLASS_STATUS_LABELS', 'CLASS_STATUS_COLOR_CATEGORY', 'ON_CALL_TEACHERS_PROP_KEY', 'ROSTER_HIDDEN_STAFF_VISIBLE_PROP_KEY', 
@@ -55,6 +62,7 @@ const VARS = (process.env.GEN_VARS || '').split(',').filter(Boolean).concat(['CL
   'ADS_TYPES_', 'ADS_SPECIAL_NAME_RE_', // v0.20.0 mailJobs
   'HMVP_SHEET_', 'HMVP_HEADER_', 'HMVP_AUDIT_SHEET_', 'HMVP_AUDIT_HEADER_', 'HMVP_CACHE_KEY_', 'HMVP_CACHE_SECONDS_', 'HMVP_ROLE_LABELS_', 'HMVP_ALL_',
   'HMVP_MSG_', 'HMVP_DEFAULTS_', 'HMVP_MEMO_', 'HMVP_EMAILS_MEMO_', // v0.26.0 hmvp
+  'USER_COUNTRY_PROP_KEY', 'UC_AUDIT_SHEET_', 'UC_AUDIT_HEADER_', 'CLASS_ACCESS_AUDIT_SHEET_', 'CLASS_ACCESS_AUDIT_HEADER_', // v0.27.0 tables owned by Azure SQL
 ]);
 // Supplied by src/gas/runtime.ts (Apps Script services, workbooks, Azure-side ports).
 /** v0.18.0: Code.gs functions ALSO copied under another name, for a runtime function that must fall back to the original

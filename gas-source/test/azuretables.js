@@ -1,0 +1,153 @@
+// r145 — tables OWNED by Azure SQL, the Google Sheet kept as the live backup (Azure v0.27.0). node test/azuretables.js
+// Real Code.gs + PortalBridge.gs + AzureBridge.gs in the Apps Script mock:
+//  - signed forward actions mirror / mirrorStatus / mirrorRead (as Azure sends them),
+//  - the save hooks: with TABLES_OWNER the save goes to Azure (UrlFetchApp = a fake Azure that checks the signature);
+//    Azure down / not the owner → the save is made in the Sheet here (Code.gs = the backup).
+const assert = require('assert'); const fs = require('fs'); const vm = require('vm'); const crypto = require('crypto');
+const { setup } = require('./coveragefixture');
+const J = x => JSON.parse(JSON.stringify(x));
+let pass = 0; const t = (n, f) => { try { f(); pass++; console.log('ok  ' + n); } catch (e) { console.error('FAIL ' + n + '\n' + (e.stack || e)); process.exitCode = 1; } };
+const SECRET = 'b2'.repeat(32), URL = 'https://aps-dashboard-ap.azurewebsites.net';
+const ROLES = 'Dashboard_User_Roles';
+
+function prep(owner) {
+  const F = setup(); const G = F.G, ctx = F.env.ctx;
+  ctx.ContentService = ctx.ContentService || { MimeType: { JSON: 'json' }, createTextOutput: (x) => ({ x, setMimeType() { return this; }, getContent() { return this.x; } }) };
+  ctx.Utilities.getUuid = ctx.Utilities.getUuid || (() => crypto.randomUUID());
+  ctx.Utilities.DigestAlgorithm = ctx.Utilities.DigestAlgorithm || { SHA_256: 'sha256' };
+  ctx.Utilities.Charset = ctx.Utilities.Charset || { UTF_8: 'utf8' };
+  ctx.Utilities.computeDigest = ctx.Utilities.computeDigest || ((alg, s) => Array.from(crypto.createHash('sha256').update(String(s), 'utf8').digest()).map(b => (b > 127 ? b - 256 : b)));
+  for (const f of ['PortalBridge.gs', 'AzureBridge.gs']) vm.runInContext(fs.readFileSync(__dirname + '/../' + f, 'utf8'), ctx, { filename: f });
+  F.env.props.AZURE_BRIDGE_SECRET = SECRET; F.env.props.AZURE_DASHBOARD_URL = URL;
+  if (owner) F.env.props.TABLES_OWNER = owner;
+  const P = Object.getPrototypeOf(F.env.wb.getSheetByName('Courses'));
+  P.clearContents = P.clearContents || function () { this.data = []; return this; };
+  P.getMaxRows = P.getMaxRows || function () { return Math.max(1000, this.data.length); };
+  P.insertRowsAfter = P.insertRowsAfter || function () { return this; };
+  P.deleteRows = P.deleteRows || function (r, n) { this.data.splice(r - 1, n); return this; };
+  const R = Object.getPrototypeOf(F.env.wb.getSheetByName('Courses').getRange(1, 1, 1, 1)); R.getValue = R.getValue || function () { return this.getValues()[0][0]; };
+  const sh = F.env.wb.insertSheet(ROLES); sh.maxCols = 26;
+  sh.getRange(1, 1, 2, 5).setValues([['Email', 'Role', 'Active', 'Updated At', 'Updated By'], ['old_aps1@avvaiyarpadasalai.org', 'teacher', true, '2026-11-01T00:00:00.000Z', 'admin@aps.org']]);
+  F.grid = (n = ROLES) => J(F.env.wb.getSheetByName(n).getDataRange().getValues());
+  F.az = { calls: [], down: false, answer: null, code: null };
+  ctx.UrlFetchApp = { fetch: (url, opt) => {
+    const resp = (code, body) => ({ getResponseCode: () => code, getContentText: () => JSON.stringify(body) });
+    if (F.az.down) throw new Error('Address unavailable: ' + url);
+    const b = JSON.parse(opt.payload);
+    const want = crypto.createHmac('sha256', SECRET).update('gas.' + b.ts + '.' + b.nonce + '.' + b.p).digest('hex');
+    if (b.gas !== 1 || b.sig !== want) return resp(401, { ok: false, code: 'BAD_SIGNATURE' });
+    const p = JSON.parse(b.p); F.az.calls.push(p);
+    if (F.az.code) return resp(409, { ok: false, code: F.az.code });
+    return resp(200, { ok: true, result: F.az.answer || { value: { fromAzure: true } } });
+  } };
+  F.fwd = (payload, secret = SECRET) => { const p = JSON.stringify(Object.assign({ v: 1 }, payload)), ts = String(Date.now()), nonce = crypto.randomUUID();
+    return JSON.parse(G.doPost({ postData: { contents: JSON.stringify({ azure: 1, p, ts, nonce, sig: crypto.createHmac('sha256', secret).update(ts + '.' + nonce + '.' + p).digest('hex') }) } }).getContent()); };
+  const logs = []; F.logs = logs; const keep = ctx.console;
+  ctx.console = { log: (...a) => logs.push(a.join(' ')), warn: (...a) => logs.push(a.join(' ')), error: (...a) => logs.push(a.join(' ')), info() {} };
+  F.restoreConsole = () => { ctx.console = keep; };
+  F.superTok = F.tok((J(G.SUPERADMIN_EMAILS)[0] || 'super@aps.org'), 'superadmin');
+  return F;
+}
+const enc = (g) => JSON.stringify(g, function (k, v) { return this[k] instanceof Date ? { $d: this[k].toISOString() } : v; });
+
+t('owner NOT set: User Roles save works exactly as before (Sheet written here); Azure never called', () => {
+  const F = prep(''); const G = F.G;
+  G.SUPERADMIN_EMAILS = ['super@aps.org']; const tok = F.tok('super@aps.org', 'superadmin');
+  J(G.saveDashboardUserRole(tok, 'new_aps2@avvaiyarpadasalai.org', 'teacher', true));
+  assert.ok(F.grid().some(r => r[0] === 'new_aps2@avvaiyarpadasalai.org')); assert.strictEqual(F.az.calls.length, 0);
+});
+t('owner = all: the save goes to Azure (e-mail only, never a role); Azure\'s answer returned; the Sheet is NOT written here (Azure mirrors it)', () => {
+  const F = prep('all'); const G = F.G;
+  G.SUPERADMIN_EMAILS = ['super@aps.org']; const tok = F.tok('super@aps.org', 'superadmin');
+  const before = JSON.stringify(F.grid());
+  assert.deepStrictEqual(J(G.saveDashboardUserRole(tok, 'new_aps2@avvaiyarpadasalai.org', 'teacher', true)), { fromAzure: true });
+  const c = F.az.calls[0]; assert.deepStrictEqual(Object.keys(c).sort(), ['action', 'args', 'email', 'fn', 'v']);
+  assert.strictEqual(c.fn, 'saveDashboardUserRole'); assert.strictEqual(c.email, 'super@aps.org'); assert.deepStrictEqual(c.args, ['new_aps2@avvaiyarpadasalai.org', 'teacher', true]);
+  assert.strictEqual(JSON.stringify(F.grid()), before);
+  F.az.answer = { error: 'Enter a valid APS email address.' };
+  assert.throws(() => G.saveDashboardUserRole(tok, 'bad', 'teacher', true), /^Error: Enter a valid APS email address\.$/, 'Azure\'s Code.gs message unchanged');
+  // the other hooked saves forward too (the list must match Azure's TABLES)
+  F.az.answer = null; F.az.calls = [];
+  J(G.setMyDefaultCountry(F.tok2.teacher, 'CA', 'Canada')); J(G.setUserCountryByAdmin(F.tok2.admin, 'x_aps3@avvaiyarpadasalai.org', 'IN', 'India'));
+  J(G.setTeacherAvailabilityStatus(F.tok2.admin, '1', 'CONFIRMED', '')); J(G.saveCourseMeetLinkMapping(F.tok2.admin, '1', 'abc-defg-hij', 'n')); J(G.deleteDashboardUserRole(tok, 'old_aps1@avvaiyarpadasalai.org'));
+  assert.deepStrictEqual(F.az.calls.map(x => x.fn), ['setMyDefaultCountry', 'setUserCountryByAdmin', 'setTeacherAvailabilityStatus', 'saveCourseMeetLinkMapping', 'deleteDashboardUserRole']);
+});
+t('owner = userCountry only: browser country detection asks Azure ONLY when something would change (no call per sign-in)', () => {
+  const F = prep('userCountry'); const G = F.G;
+  G.recordViewerCountry(F.tok2.teacher, 'US', 'United States'); // no row + US → nothing to do
+  assert.strictEqual(F.az.calls.length, 0);
+  G.recordViewerCountry(F.tok2.teacher, 'FR', 'France');
+  assert.strictEqual(F.az.calls.length, 1); assert.strictEqual(F.az.calls[0].fn, 'recordViewerCountry');
+  G.SUPERADMIN_EMAILS = ['super@aps.org']; J(G.saveDashboardUserRole(F.tok('super@aps.org', 'superadmin'), 'n_aps4@avvaiyarpadasalai.org', 'teacher', true));
+  assert.strictEqual(F.az.calls.length, 1, 'User Roles not owned → saved here');
+});
+t('owner = all, Azure DOWN or NOT the owner / not ready: the save is made HERE in the Sheet (Code.gs backup) and logged', () => {
+  const F = prep('all'); const G = F.G;
+  G.SUPERADMIN_EMAILS = ['super@aps.org']; const tok = F.tok('super@aps.org', 'superadmin');
+  F.az.down = true;
+  J(G.saveDashboardUserRole(tok, 'down_aps5@avvaiyarpadasalai.org', 'teacher', true));
+  assert.ok(F.grid().some(r => r[0] === 'down_aps5@avvaiyarpadasalai.org'), 'saved in the Sheet');
+  assert.ok(F.logs.some(l => /Azure did not take it .* saved in the Sheet here/.test(l)));
+  F.az.down = false; F.az.code = 'NOT_OWNER';
+  J(G.saveDashboardUserRole(tok, 'notowner_aps6@avvaiyarpadasalai.org', 'teacher', true));
+  assert.ok(F.grid().some(r => r[0] === 'notowner_aps6@avvaiyarpadasalai.org'));
+  assert.ok(!F.logs.join('\n').includes(SECRET), 'the secret is never logged');
+});
+t('loop guard: a save that came FROM Azure (its database not ready) is made here, never sent back to Azure', () => {
+  const F = prep('all'); const G = F.G;
+  G.SUPERADMIN_EMAILS = ['super@aps.org'];
+  const tok = 'az_' + 'x'.repeat(32);
+  F.env.ctx.CacheService.getScriptCache().put(G.SESSION_CACHE_PREFIX_ + tok, JSON.stringify({ email: 'super@aps.org', role: 'superadmin', via: 'azure' }), 420);
+  J(G.saveDashboardUserRole(tok, 'via_aps7@avvaiyarpadasalai.org', 'teacher', true));
+  assert.strictEqual(F.az.calls.length, 0); assert.ok(F.grid().some(r => r[0] === 'via_aps7@avvaiyarpadasalai.org'));
+});
+t('mirrorStatus / mirror / mirrorRead: ack, delta (changed rows), full, version guard, caches cleared, never overwriting a change made here', () => {
+  const F = prep('all'); const G = F.G;
+  let st = F.fwd({ action: 'mirrorStatus', sheets: [{ sheet: ROLES, book: 'main' }, { sheet: 'Not_A_Table', book: 'main' }] });
+  assert.ok(st.ok); assert.deepStrictEqual(Object.keys(st.result.sheets), [ROLES], 'only owned sheets');
+  let s0 = st.result.sheets[ROLES]; assert.strictEqual(s0.version, 0); assert.strictEqual(s0.changed, true, 'never mirrored'); assert.ok(/^[0-9a-f]{64}$/.test(s0.hash));
+  // Azure: same content → ack version 1
+  const read = F.fwd({ action: 'mirrorRead', sheet: ROLES, book: 'main' }).result;
+  assert.strictEqual(read.exists, true); assert.strictEqual(JSON.parse(read.grid)[1][0], 'old_aps1@avvaiyarpadasalai.org');
+  let a = F.fwd({ action: 'mirror', sheet: ROLES, book: 'main', version: 1, mode: 'ack', baseHash: read.hash }).result;
+  assert.strictEqual(a.version, 1);
+  st = F.fwd({ action: 'mirrorStatus', sheets: [{ sheet: ROLES, book: 'main' }] }).result.sheets[ROLES];
+  assert.strictEqual(st.version, 1); assert.strictEqual(st.changed, false);
+  // a delta adds row 3; the cached role list is cleared
+  F.env.ctx.CacheService.getScriptCache().put(G.USER_ROLE_CACHE_KEY, '{}', 60);
+  a = F.fwd({ action: 'mirror', sheet: ROLES, book: 'main', version: 2, mode: 'delta', base: 1, baseHash: st.hash, rows: enc([[3, ['az_aps8@avvaiyarpadasalai.org', 'student', true, new Date('2026-12-02T10:00:00Z'), 'super@aps.org']]]) }).result;
+  assert.strictEqual(a.version, 2); assert.strictEqual(F.grid()[2][0], 'az_aps8@avvaiyarpadasalai.org');
+  assert.ok(F.grid()[2][3] instanceof Date || /2026-12-02/.test(String(F.grid()[2][3])), 'date cell written as a date');
+  assert.strictEqual(F.env.ctx.CacheService.getScriptCache().get(G.USER_ROLE_CACHE_KEY), null, 'cache cleared');
+  assert.strictEqual(J(G.readConfiguredUserRoles_())['az_aps8@avvaiyarpadasalai.org'], 'student', 'Code.gs here sees the mirrored row at once');
+  // a retry of the same version is skipped; a delta on the wrong base asks for the whole sheet
+  assert.strictEqual(F.fwd({ action: 'mirror', sheet: ROLES, book: 'main', version: 2, mode: 'delta', base: 1, rows: '[]' }).result.skipped, true);
+  assert.strictEqual(F.fwd({ action: 'mirror', sheet: ROLES, book: 'main', version: 3, mode: 'delta', base: 1, baseHash: a.hash, rows: '[]' }).result.needFull, true);
+  // a change made HERE (a job, a manual edit) → status says changed; a mirror is refused (never overwrites it)
+  F.env.wb.getSheetByName(ROLES).getRange(4, 1, 1, 5).setValues([['job_aps9@avvaiyarpadasalai.org', 'teacher', true, 'x', 'job']]);
+  st = F.fwd({ action: 'mirrorStatus', sheets: [{ sheet: ROLES, book: 'main' }] }).result.sheets[ROLES];
+  assert.strictEqual(st.changed, true);
+  const refused = F.fwd({ action: 'mirror', sheet: ROLES, book: 'main', version: 3, mode: 'full', grid: enc([['Email'], ['only@x.org']]) }).result;
+  assert.strictEqual(refused.outsideChange, true); assert.strictEqual(F.grid()[3][0], 'job_aps9@avvaiyarpadasalai.org', 'the job row is still there');
+  // after Azure merged it (base = what it read), the whole sheet is written
+  const r2 = F.fwd({ action: 'mirrorRead', sheet: ROLES, book: 'main' }).result;
+  const merged = JSON.parse(r2.grid); merged.push(['azure_aps10@avvaiyarpadasalai.org', 'teacher', true, 'y', 'azure']);
+  a = F.fwd({ action: 'mirror', sheet: ROLES, book: 'main', version: 4, mode: 'full', baseHash: r2.hash, grid: JSON.stringify(merged) }).result;
+  assert.strictEqual(a.version, 4); assert.deepStrictEqual(F.grid().map(r => r[0]).slice(-2), ['job_aps9@avvaiyarpadasalai.org', 'azure_aps10@avvaiyarpadasalai.org']);
+  assert.strictEqual(F.fwd({ action: 'mirrorStatus', sheets: [{ sheet: ROLES, book: 'main' }] }).result.sheets[ROLES].changed, false);
+});
+t('mirror: availability realtime entries merged into the Script Property; a sheet that does not exist yet is created; refusals', () => {
+  const F = prep('all'); const G = F.G;
+  const wk = G.getCurrentWeekId_();
+  const grid = [['Week ID', 'Teacher Email', 'Teacher Name', 'Course ID'], [wk, 't@x.org', 'T', '123']];
+  const a = F.fwd({ action: 'mirror', sheet: 'Teacher_Weekly_Availability', book: 'main', version: 1, mode: 'full', grid: JSON.stringify(grid),
+    props: { teacherAvailabilityRealtimeMap: { [wk + '|123']: { weekId: wk, courseId: '123', status: 'CONFIRMED', alternative: '', updatedAt: 'now', updatedByName: 'T' }, 'bad key': { status: 'x' } } } }).result;
+  assert.strictEqual(a.version, 1); assert.deepStrictEqual(F.grid('Teacher_Weekly_Availability')[1].slice(0, 4), grid[1]);
+  const map = J(G.getRealtimeAvailabilityMap_()); assert.strictEqual(map[wk + '|123'].status, 'CONFIRMED'); assert.ok(!map['bad key']);
+  assert.strictEqual(F.fwd({ action: 'mirror', sheet: 'Courses', book: 'main', version: 9, mode: 'full', grid: '[]' }).code, 'BAD_REQUEST', 'only owned table sheets');
+  assert.strictEqual(F.fwd({ action: 'mirror', sheet: ROLES, book: 'attendance', version: 9, mode: 'full', grid: '[]' }).code, 'BAD_REQUEST', 'wrong book');
+  assert.strictEqual(F.fwd({ action: 'mirrorStatus', sheets: [] }, 'z'.repeat(64)).code, 'BAD_SIGNATURE');
+  const lines = G.ONE_TIME_tablesStatus(); assert.ok(lines[0].includes('userRoles'), lines[0]);
+  assert.ok(!lines.join('\n').includes('old_aps1'), 'the status shows no data');
+});
+console.log(pass + '/7 passed');

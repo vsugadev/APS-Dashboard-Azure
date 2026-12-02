@@ -168,3 +168,35 @@ Restart.
 
 `DB_COPY=main,attendance` copies every tab into `dbo.sheet_snapshot` and checks each copy. Results are counted per day in
 `dbo.sheet_sync_log`. `DB_READS` switches reads to the copy. See `docs/PHASE5.md`.
+
+## Phase 5 step 2 (v0.27.0): tables OWNED by Azure SQL, the Google Sheet kept as the live backup
+
+`TABLES_OWNER` (app setting, and the Apps Script Script Property with the same name) = `all` or a list of `userRoles`,
+`userCountry`, `availability`, `meetLinks`. Code: `src/db/tablesOwner.ts`, `src/db/tablesSave.ts`; Apps Script: `AzureBridge.gs` r145.
+
+| | Before (default) | `TABLES_OWNER` set |
+|---|---|---|
+| Save on Azure | Forwarded to Apps Script (1–3 s), saver then reads Google for a few minutes | The Code.gs function runs on Azure; stored in `dbo.owned_sheet` (books `main` / `attendance`) with a version check |
+| Google Sheet | The owner | **Mirror**: Azure sends the changed rows (forward action `mirror`); whole sheet after a delete |
+| Save on Apps Script dashboard | Writes the Sheet | Sent to Azure (reverse `call`); Azure away → written in the Sheet, adopted later |
+| Change made in the Sheet (job, manual) | — | Found by `mirrorStatus` (fingerprint changed) → `mirrorRead` → adopted, or merged by key when Azure changed too |
+| Reads on Azure | Read copy / Google | From Azure SQL (memory, refreshed every 10 s across instances) |
+
+**Rules that keep it safe:**
+
+- Only the table's own sheets are writable in the copied runtime. A save that would change anything else is refused and passed to Apps Script.
+- The optimistic version check means another instance's save makes this one run again on the new data (up to 3 times).
+- A mirror carries the fingerprint of the Sheet it expects. Apps Script refuses it (`outsideChange`) when the Sheet changed outside Azure, so nothing is overwritten.
+- Merge: key columns (Email; Week ID + Course ID; Course ID). The newer "Updated At" wins. Audit logs keep every row.
+- Database not ready / down → `TABLES_NOT_READY` → passed to Apps Script as before.
+
+**Import:** on the first start, each table's sheets are copied from Google once (`updatedBy = 'import'`).
+
+**Roll back:** delete `TABLES_OWNER` on both sides. The Sheet is already current; check that the log shows no pending mirror.
+
+**Tests:**
+
+- `test/tables.test.ts` (8): helpers, import, delta / full mirror, Apps Script down, conflicts, adopt / merge, realtime entries.
+- `test/classes.parity.test.ts` "v0.27.0 tables": the real Code.gs saves give the same answers and the same resulting sheets on Azure as in Apps Script. It also checks that Google is untouched, that the mirrored Sheet equals Azure SQL, and the fallback and reverse bridge.
+- Apps Script `test/azuretables.js` (7): mirror / status / read, hooks, Azure down, loop guard, realtime map.
+

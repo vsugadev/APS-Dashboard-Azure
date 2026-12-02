@@ -1066,6 +1066,8 @@ function getAuthorizedEmailsForGroupSync(sessionToken) {
 }
 
 function saveDashboardUserRole(sessionToken, email, role, active) {
+  var tblFw_ = typeof apsTablesForward_ === 'function' ? apsTablesForward_('saveDashboardUserRole', sessionToken, arguments) : null; // r145: table owned by Azure SQL (AzureBridge.gs)
+  if (tblFw_) return tblFw_.value;
   var auth = requireSuperAdminViewer_(sessionToken);
   var normalizedEmail = normalizeEmail_(email);
   var normalizedRole = String(role || '').trim().toLowerCase();
@@ -1084,6 +1086,8 @@ function saveDashboardUserRole(sessionToken, email, role, active) {
 }
 
 function deleteDashboardUserRole(sessionToken, email) {
+  var tblFw_ = typeof apsTablesForward_ === 'function' ? apsTablesForward_('deleteDashboardUserRole', sessionToken, arguments) : null; // r145: table owned by Azure SQL (AzureBridge.gs)
+  if (tblFw_) return tblFw_.value;
   requireSuperAdminViewer_(sessionToken);
   var normalizedEmail = normalizeEmail_(email);
   if (isInEmailList_(normalizedEmail, SUPERADMIN_EMAILS) || isInEmailList_(normalizedEmail, ADMIN_EMAILS) || isInEmailList_(normalizedEmail, HEADMASTER_EMAILS)) throw new Error('Protected Super Admin, Admin, and Headmaster roles cannot be removed here.');
@@ -4259,6 +4263,12 @@ function recordViewerCountry(sessionToken, countryCode, countryName) {
   countryCode = String(countryCode || '').trim().toUpperCase();
   countryName = String(countryName || '').trim().slice(0, 100); // defensive cap — this is display text, not something to trust blindly
   if (!/^[A-Z]{2}$/.test(countryCode) || !countryName) return; // silently ignore malformed/empty input — best-effort, never throws
+  if (typeof apsTablesForward_ === 'function' && apsTablesOwned_().indexOf('userCountry') > -1) { // r145: Azure SQL owns USER_COUNTRY
+    var ucCur_ = ucMap_()[normalizeEmail_(email)]; // the same early returns as ucRecordBrowser_ — no call to Azure when nothing changes
+    if ((countryCode === 'US' && !ucCur_) || (ucCur_ && (ucCur_.s === 'CHOSEN' || ucCur_.s === 'ADMIN' || ucCur_.c === countryCode))) return;
+    var tblFw_ = apsTablesForward_('recordViewerCountry', sessionToken, arguments);
+    if (tblFw_) return tblFw_.value;
+  }
   return ucRecordBrowser_(session, countryCode, countryName); // r120: USER_COUNTRY sheet; the old property code below is no longer reached
 
   var lock = LockService.getScriptLock();
@@ -4397,6 +4407,8 @@ function getMyCountryPreference(sessionToken) {
  * so this can never set someone ELSE's default country.
  */
 function setMyDefaultCountry(sessionToken, countryCode, countryName) {
+  var tblFw_ = typeof apsTablesForward_ === 'function' ? apsTablesForward_('setMyDefaultCountry', sessionToken, arguments) : null; // r145: table owned by Azure SQL (AzureBridge.gs)
+  if (tblFw_) return tblFw_.value;
   var session = requireValidSession_(sessionToken);
   var email = session.email;
   if (!email) throw new Error('Could not identify your signed-in account.');
@@ -5207,6 +5219,8 @@ function updateTeacherAvailabilityRealtimeCache_(weekId, rows) {
 }
 
 function setTeacherAvailabilityStatus(sessionToken, courseId, status, alternative) {
+  var tblFw_ = typeof apsTablesForward_ === 'function' ? apsTablesForward_('setTeacherAvailabilityStatus', sessionToken, arguments) : null; // r145: table owned by Azure SQL (AzureBridge.gs)
+  if (tblFw_) return tblFw_.value;
   var session = requireValidSession_(sessionToken);
   var allowedStatuses = [
     AVAILABILITY_STATUS.CONFIRMED,
@@ -8018,6 +8032,8 @@ function readCourseMeetLinkMap_() {
 
 /** Admin/HM only. Saves/updates the Meet code for a course so the sync can resolve its Meet space. Safe to call repeatedly — updates the existing row for that Course ID rather than adding a duplicate. */
 function saveCourseMeetLinkMapping(sessionToken, courseId, meetLinkOrCode, courseName) {
+  var tblFw_ = typeof apsTablesForward_ === 'function' ? apsTablesForward_('saveCourseMeetLinkMapping', sessionToken, arguments) : null; // r145: table owned by Azure SQL (AzureBridge.gs)
+  if (tblFw_) return tblFw_.value;
   apsRequireTabForToken_(sessionToken, 'attendance'); // r56: Admin Control → Access Control
   var session = requireValidSession_(sessionToken);
   var viewer = { email: session.email, role: session.role };
@@ -28342,6 +28358,8 @@ function getUserCountryAdmin(sessionToken) {
 }
 /** Admin sets (or, with United States, removes) a person's country. Server-side checks; audited. */
 function setUserCountryByAdmin(sessionToken, email, countryCode, countryName) {
+  var tblFw_ = typeof apsTablesForward_ === 'function' ? apsTablesForward_('setUserCountryByAdmin', sessionToken, arguments) : null; // r145: table owned by Azure SQL (AzureBridge.gs)
+  if (tblFw_) return tblFw_.value;
   var s = apsRequireCountryAdmin_(sessionToken);
   email = normalizeEmail_(email);
   if (!email || !/^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$/.test(email)) throw new Error('Please enter a valid email address.');

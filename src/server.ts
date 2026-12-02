@@ -29,6 +29,9 @@ import { MssqlLiveMirror } from './db/liveMirror';
 import { JobScheduler, MssqlJobStore, bridgeJobRunner, parseJobList } from './jobs/scheduler';
 import { MssqlChatStore } from './db/chatStore';
 import { DbBackedDataSource } from './db/dbData';
+import { TablesOwner } from './db/tablesOwner';
+import { bridgeMirror } from './db/tablesSave';
+import { backgroundSource } from './data/background';
 import { MssqlSheetStore } from './db/sheetStore';
 import { startDatabase, startCopies } from './db/start';
 import type { FetchLike } from './live/liveSource';
@@ -87,7 +90,13 @@ export function createContext(cfg: AppConfig): AppContext {
     : undefined;
   const classLive = cfg.dataMode !== 'fixture' && cfg.classLiveEnabled && bridgeUsable(cfg) ? new BridgeClassLive(cfg.appsScriptBridgeUrl, cfg.appsScriptBridgeSecret) : undefined;
   const feedback = data instanceof DbBackedDataSource ? new MssqlFeedbackStore(() => (data.storeRef() as unknown as MssqlSheetStore).connectPool()) : undefined;
-  return { cfg, data, live, heartbeat, sessions, chat, classLive, feedback, google: googleAuth(cfg), nonces: new StateNonces(600_000, Date.now, StateNonces.keyFromSecret(cfg.oauthClientSecret)) };
+  // v0.27.0 (Phase 5 step 2): tables owned by Azure SQL; every save mirrored to the Google Sheet through Apps Script (backup)
+  let tables: TablesOwner | undefined;
+  if (cfg.tablesOwned.length && data instanceof DbBackedDataSource) {
+    if (bridgeUsable(cfg)) { tables = new TablesOwner(data.storeRef() as unknown as import('./db/sheetStore').OwnedStore, bridgeMirror(cfg.appsScriptBridgeUrl, cfg.appsScriptBridgeSecret), cfg.tablesOwned); data.tables = tables; }
+    else console.warn('[Tables] TABLES_OWNER is set but the Apps Script bridge is not — without it the Google Sheet backup could not be kept current, so Apps Script keeps owning these tables.');
+  }
+  return { cfg, data, live, heartbeat, sessions, chat, classLive, feedback, tables, google: googleAuth(cfg), nonces: new StateNonces(600_000, Date.now, StateNonces.keyFromSecret(cfg.oauthClientSecret)) };
 }
 
 /** Start-up self-check of the Apps Script live-data bridge (Phase 3): key counts only, never names' values. */
@@ -272,6 +281,12 @@ if (require.main === module) {
     }
     if (ctx.sessions instanceof DurableSessionStore) { ctx.sessions.start(); console.log('[Sessions] sign-ins are kept in Azure SQL (dbo.app_session) — restarts and deploys no longer sign people out.'); }
     if (ctx.chat) void ctx.chat.start(() => readChatSheet(ctx));
+    if (ctx.tables && ctx.data instanceof DbBackedDataSource) { // v0.27.0
+      const db = ctx.data, owner = ctx.tables;
+      owner.onMirrored = (_sheet, withProps) => { if (withProps) ctx.live.invalidate?.(); responseCache.clear(); };
+      void owner.start((book, names) => backgroundSource(db.innerSource()).readSheets(book, names), cfg.tablesCheckSeconds * 1000);
+      setInterval(() => { const st = owner.stats; if (st.saves || st.mirrorFails || st.fallbacks || st.adopted || st.merged) console.log('[Tables] last hour: ' + st.saves + ' save(s) in Azure SQL, ' + st.mirrors + ' mirrored to the Sheets' + (st.mirrorFails ? ', ' + st.mirrorFails + ' mirror retries' : '') + (st.conflicts ? ', ' + st.conflicts + ' re-run(s) after another instance saved' : '') + (st.fallbacks ? ', ' + st.fallbacks + ' passed to Apps Script' : '') + (st.adopted ? ', ' + st.adopted + ' Sheet change(s) adopted' : '') + (st.merged ? ', ' + st.merged + ' merged' : '') + (owner.pending().length ? '; mirror pending: ' + owner.pending().length : '') + '.'); owner.stats = { saves: 0, conflicts: 0, mirrors: 0, mirrorFails: 0, adopted: 0, merged: 0, fallbacks: 0 }; }, 3_600_000).unref?.();
+    }
     { // Phase 4 step 1 (v0.17.0): repeating jobs on Azure's timetable (AZURE_JOBS + Apps Script APS_JOBS_ON_AZURE)
       const jobs = parseJobList(cfg.jobsOnAzure);
       if (jobs.unknown.length) console.warn('[Jobs] AZURE_JOBS names not known (ignored): ' + jobs.unknown.join(', '));

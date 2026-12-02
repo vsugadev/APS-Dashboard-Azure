@@ -631,3 +631,118 @@ test('Phase 5 step 1 (v0.18.0): with DB_READS, screens answered from the Azure S
   db.copies.get('main')!.reads = false;
   const t2 = googleReads; await reg.call(ctxDb, 'getDirectoryIndex', [await ctxDb.sessions.create({ email: 'admin@aps.org', role: 'admin' })]); assert.ok(googleReads > t2);
 });
+
+test('v0.27.0 tables owned by Azure SQL (TABLES_OWNER=all): the Code.gs saves run on Azure with the SAME answers and the SAME resulting sheets as Code.gs; Google untouched; mirrored Sheet == Azure SQL; fallback + reverse bridge', { skip: !have && 'Apps Script fixture not found' }, async () => {
+  const F = loadFixture(); const G = F.G;
+  seedSheets(F); seedAttendance(F);
+  const put = (name: string, rows: unknown[][]) => { const sh = F.env.wb.getSheetByName(name) || F.env.wb.insertSheet(name); sh.maxCols = Math.max(sh.maxCols || 26, rows[0].length); sh.getRange(1, 1, rows.length, rows[0].length).setValues(rows); };
+  put(G.USER_ROLE_SHEET_NAME, [['Email', 'Role', 'Active', 'Updated At', 'Updated By'], ['old_aps1@avvaiyarpadasalai.org', 'teacher', true, '2026-11-01T00:00:00.000Z', 'admin@aps.org']]);
+  put(G.ATTENDANCE_MEET_LINK_MAP_SHEET_NAME, [['Course ID', 'Course Name', 'Meet Code', 'Updated At', 'Updated By', 'Source', 'Join Link']]);
+  const P = Object.getPrototypeOf(F.env.wb.getSheetByName('Courses'));
+  P.getMaxRows = P.getMaxRows || function (this: any) { return Math.max(1000, this.data.length); };
+  P.deleteRows = P.deleteRows || function (this: any, r: number, n: number) { this.data.splice(r - 1, n); return this; };
+  P.deleteRow = P.deleteRow || function (this: any, r: number) { this.data.splice(r - 1, 1); return this; };
+  const R = Object.getPrototypeOf(F.env.wb.getSheetByName('Courses').getRange(1, 1, 1, 1)); R.getValue = R.getValue || function (this: any) { return this.getValues()[0][0]; };
+  const list = (k: string) => J(G.getConfigList_(k, []));
+  const superadmin = list('SUPERADMIN_EMAILS')[0] || 'super@aps.org';
+  const cfg = testConfig({ superadminEmails: list('SUPERADMIN_EMAILS').length ? list('SUPERADMIN_EMAILS') : [superadmin], adminEmails: J(G.ADMIN_EMAILS), headmasterEmails: J(G.HEADMASTER_EMAILS), bodEmails: list('VCFO_AMCHATS_BOD_EMAILS'),
+    onCallCoordinatorEmails: list('ON_CALL_COORDINATOR_EMAILS'), rosterHiddenStaffAdditionalEmails: J(G.ROSTER_HIDDEN_STAFF_ADDITIONAL_EMAILS), gradingTeamEmails: J(G.APS_GRADING_TEAM_EMAILS_),
+    scriptSettings: scriptSettingsFrom(J(G.PropertiesService.getScriptProperties().getProperties())), attendanceSpreadsheetId: 'mock', targetSpreadsheetId: 'TGT',
+    tablesOwned: ['userRoles', 'userCountry', 'availability', 'meetLinks'], appsScriptBridgeSecret: 'k'.repeat(64) });
+  if (!list('SUPERADMIN_EMAILS').length) G.SUPERADMIN_EMAILS = [superadmin];
+  const { MemorySheetStore } = await import('../src/db/sheetStore');
+  const { DbBackedDataSource } = await import('../src/db/dbData');
+  const { TablesOwner, sameGrid, TABLES } = await import('../src/db/tablesOwner');
+  const { FakeSheets } = await import('./tablesFake');
+  const googleSheets = sheetsFromMock(F); const googleBefore = JSON.stringify(googleSheets);
+  const innerData = new FixtureDataSource({ courses: J(G.readAllCoursesFromCache_()), userRoles: {}, accessOverrides: {}, sheets: googleSheets });
+  const store = new MemorySheetStore(); const db = new DbBackedDataSource(innerData, store);
+  const fake = new FakeSheets();
+  for (const t of TABLES) for (const s of t.sheets) { const sh = F.env.wb.getSheetByName(s.name); if (sh) fake.seed(s.name, J(sh.data)); }
+  const owner = new TablesOwner(store, fake, cfg.tablesOwned, Date.now, () => undefined);
+  db.tables = owner;
+  const ctx = testContext({ cfg }); ctx.data = db; ctx.live = liveFromMock(F); ctx.tables = owner;
+  await owner.start((b, n) => innerData.readSheets(b, n), 3_600_000); owner.stop();
+  assert.deepEqual(Array.from(owner.ready).sort(), ['availability', 'meetLinks', 'userCountry', 'userRoles']);
+  await owner.check();
+  const reg = (await import('../src/server')).buildRegistry();
+  G.getGoogleProfileName_ = () => null;
+  const strip = (o: any) => JSON.parse(JSON.stringify(o, (k, v) => (/^(updatedAt|generatedAt|createdAt)$/.test(k) ? undefined : v)));
+  const both = async (name: string, args: unknown[], email: string, role: string) => {
+    let gas: any; try { gas = J(G[name](F.tok(email, role), ...J(args))); } catch (e) { gas = { err: (e as Error).message }; }
+    const az: any = await reg.call(ctx, name, [await ctx.sessions.create({ email, role }), ...J(args)]);
+    return { gas, az: 'ok' in az ? az.ok : { err: az.err } };
+  };
+  /** The sheet as Code.gs left it in Apps Script vs Azure SQL — time stamp columns blanked (the two runs are a moment apart). */
+  const sameSheet = (name: string, stampCols: number[]) => {
+    const blank = (g: unknown[][]) => g.map((r, i) => (i === 0 ? r : (r || []).map((v, j) => (stampCols.includes(j) ? '' : v))));
+    const gas = blank(J(F.env.wb.getSheetByName(name).data)), az = blank(owner.gridOf(name === G.ATTENDANCE_MEET_LINK_MAP_SHEET_NAME ? 'attendance' : 'main', name)!.values);
+    assert.ok(sameGrid(az, gas), name + ' differs:\nazure ' + JSON.stringify(az).slice(0, 600) + '\ngas   ' + JSON.stringify(gas).slice(0, 600));
+  };
+  // ---- User Roles (Super Admin) ----
+  let r = await both('saveDashboardUserRole', ['new_aps2@avvaiyarpadasalai.org', 'teacher', true], superadmin, 'superadmin');
+  assert.ok(!r.gas.err && !r.az.err, JSON.stringify(r).slice(0, 300));
+  assert.deepEqual(diffs(strip(r.az), strip(r.gas)), [], 'save role: same answer');
+  sameSheet(G.USER_ROLE_SHEET_NAME, [3]);
+  assert.equal((await db.readConfiguredUserRoles())['new_aps2@avvaiyarpadasalai.org'], 'teacher', 'sign-in roles come from Azure SQL at once');
+  r = await both('saveDashboardUserRole', ['bad-email', 'teacher', true], superadmin, 'superadmin');
+  assert.equal(r.az.err, r.gas.err, 'validation message identical'); assert.match(String(r.az.err), /valid APS email/);
+  r = await both('saveDashboardUserRole', ['x_aps3@avvaiyarpadasalai.org', 'teacher', true], 'admin@aps.org', 'admin');
+  assert.ok(r.az.err && r.az.err === r.gas.err, 'only Super Admin: ' + JSON.stringify(r));
+  r = await both('deleteDashboardUserRole', ['old_aps1@avvaiyarpadasalai.org'], superadmin, 'superadmin');
+  assert.deepEqual(diffs(strip(r.az), strip(r.gas)), [], 'delete role: same answer');
+  sameSheet(G.USER_ROLE_SHEET_NAME, [3]);
+  // ---- Country (own default; Admin; browser detection) ----
+  const kav = 'kavitha_aps8130@avvaiyarpadasalai.org';
+  G.UC_MEMO_ = null;
+  r = await both('setMyDefaultCountry', ['CA', 'Canada'], kav, 'teacher');
+  assert.ok(!r.az.err, JSON.stringify(r.az)); assert.deepEqual(diffs(strip(r.az), strip(r.gas)), [], 'own country: same answer');
+  r = await both('setUserCountryByAdmin', ['sa0_aps6650@avvaiyarpadasalai.org', 'GB', 'United Kingdom'], 'admin@aps.org', 'admin');
+  assert.ok(!r.az.err, JSON.stringify(r.az)); assert.deepEqual(diffs(strip(r.az.admin ? { ...r.az, admin: { ...r.az.admin, rows: r.az.admin.rows.map((x: any) => ({ ...x, updatedAt: '' })) } } : r.az), strip(r.gas.admin ? { ...r.gas, admin: { ...r.gas.admin, rows: r.gas.admin.rows.map((x: any) => ({ ...x, updatedAt: '' })) } } : r.gas)), [], 'admin country: same answer');
+  await both('recordViewerCountry', ['FR', 'France'], 'teacher_new_aps7@avvaiyarpadasalai.org', 'teacher');
+  sameSheet(G.UC_SHEET_, [7, 8]);
+  sameSheet(G.UC_AUDIT_SHEET_, [0]);
+  // ---- Teacher availability (teacher of the class) ----
+  const course = J(G.readAllCoursesFromCache_()).find((c: any) => (c.teachers || []).some((t: any) => t.email === kav));
+  r = await both('setTeacherAvailabilityStatus', [course.id, G.AVAILABILITY_STATUS.CONFIRMED, ''], kav, 'teacher');
+  assert.equal(r.az.err, r.gas.err, 'school leave this week (seeded): the teacher gets the same Code.gs answer'); assert.match(String(r.az.err), /school leave/);
+  r = await both('setTeacherAvailabilityStatus', [course.id, G.AVAILABILITY_STATUS.NOT_AVAILABLE, Object.keys(J(G.AVAILABILITY_ALTERNATIVE_LABELS))[0]], 'admin@aps.org', 'admin');
+  assert.ok(!r.az.err, JSON.stringify(r.az)); assert.deepEqual(diffs(strip(r.az), strip(r.gas)), [], 'availability: same answer');
+  sameSheet(G.TEACHER_AVAILABILITY_SHEET_NAME, [8]);
+  r = await both('setTeacherAvailabilityStatus', [course.id, 'MAYBE', ''], 'admin@aps.org', 'admin');
+  assert.equal(r.az.err, r.gas.err, 'unknown status: same message');
+  // ---- Meet link mapping (Admin) ----
+  r = await both('saveCourseMeetLinkMapping', [course.id, 'https://meet.google.com/abc-defg-hij', course.name], 'admin@aps.org', 'admin');
+  assert.ok(!r.az.err, JSON.stringify(r.az)); assert.deepEqual(diffs(strip(r.az), strip(r.gas)), [], 'meet link: same answer');
+  sameSheet(G.ATTENDANCE_MEET_LINK_MAP_SHEET_NAME, [3]);
+  // ---- Google never written by Azure; the mirrored Sheets == Azure SQL; the realtime entry handed to Apps Script ----
+  assert.equal(JSON.stringify(googleSheets), googleBefore, 'Google Sheets never written by Azure directly');
+  await owner.flush();
+  assert.deepEqual(owner.pending(), []);
+  for (const t of TABLES) for (const s of t.sheets) {
+    const g = owner.gridOf(t.book, s.name); if (!g) continue;
+    assert.ok(sameGrid(fake.sheets.get(s.name)!.grid, g.values), s.name + ': mirrored Sheet == Azure SQL');
+  }
+  const av = fake.calls.filter((c) => c.sheet === G.TEACHER_AVAILABILITY_SHEET_NAME && c.props);
+  assert.ok(av.length && Object.keys(av[0].props!.teacherAvailabilityRealtimeMap).some((k) => k.endsWith('|' + course.id)), 'realtime entry sent to Apps Script');
+  // ---- database down → passed to Apps Script (here: no bridge → the usual "not on Azure yet") ----
+  store.failNext = true;
+  const fb: any = await reg.call(ctx, 'saveDashboardUserRole', [await ctx.sessions.create({ email: superadmin, role: 'superadmin' }), 'z_aps9@avvaiyarpadasalai.org', 'teacher', true]);
+  assert.match(String(fb.err), /NOT_ON_AZURE|not on Azure/i, 'fell through to the Apps Script path: ' + JSON.stringify(fb));
+  // ---- reverse bridge: a save made on the Apps Script dashboard ----
+  const { handleReverse, NonceBook, signReverse } = await import('../src/api/bridge');
+  const crypto = await import('crypto');
+  const nonces = new NonceBook(); const sec = 'k'.repeat(64);
+  const mk = (p: any) => { const ps = JSON.stringify(p), ts = String(Date.now()), nonce = crypto.randomUUID(); return { gas: 1, p: ps, ts, nonce, sig: signReverse(sec, ts, nonce, ps) }; };
+  const apsSuper = 'owner_aps1@avvaiyarpadasalai.org';
+  ctx.cfg = { ...cfg, superadminEmails: cfg.superadminEmails.concat([apsSuper]) };
+  G.SUPERADMIN_EMAILS = J(G.SUPERADMIN_EMAILS).concat([apsSuper]);
+  let a = await handleReverse(ctx, nonces, mk({ action: 'call', v: 1, fn: 'saveDashboardUserRole', args: ['rev_aps4@avvaiyarpadasalai.org', 'student', true], email: apsSuper }));
+  assert.equal(a.body.ok, true, JSON.stringify(a.body)); assert.ok(!(a.body.result as any).error, JSON.stringify(a.body));
+  assert.equal((await db.readConfiguredUserRoles())['rev_aps4@avvaiyarpadasalai.org'], 'student');
+  a = await handleReverse(ctx, nonces, mk({ action: 'call', v: 1, fn: 'saveDashboardUserRole', args: ['x_aps5@avvaiyarpadasalai.org', 'teacher', true], email: 'kavitha_aps8130@avvaiyarpadasalai.org' }));
+  assert.match(String((a.body.result as any).error), /Super Admin/i, 'Azure decides the role itself — a teacher is refused with the Code.gs message');
+  const saved = ctx.tables; ctx.tables = undefined;
+  assert.equal((await handleReverse(ctx, nonces, mk({ action: 'call', v: 1, fn: 'saveDashboardUserRole', args: [], email: apsSuper }))).body.code, 'NOT_OWNER', 'not owned on Azure → Apps Script saves it itself');
+  ctx.tables = saved;
+});

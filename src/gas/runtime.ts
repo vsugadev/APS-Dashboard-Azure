@@ -51,6 +51,15 @@ export class SnapSheet {
   setFrozenRows(): this { return this.guard(); }
   insertColumnsAfter(): this { return this.guard(); }
   appendRow(v: unknown[]): this { this.guard(); this.rows.push(v.slice()); if (this.onDirty) this.onDirty(this.name); return this; }
+  /** v0.27.0 — writable (owned) sheets only: Code.gs deletes a row (User Roles remove, Country set to United States). */
+  deleteRows(r: number, n = 1): this {
+    if (this.readOnly) throw new Error(READ_ONLY_MSG);
+    if (!(r >= 1) || !(n >= 1)) throw new Error('Those rows are out of bounds.');
+    this.rows.splice(r - 1, n);
+    if (this.onDirty) this.onDirty(this.name);
+    return this;
+  }
+  deleteRow(r: number): this { return this.deleteRows(r, 1); }
   autoResizeColumns(): this { return this.guard(); }
 }
 
@@ -76,9 +85,11 @@ export class SnapWorkbook {
   /** `titles` = every sheet that exists in Google. A sheet that exists but was not read into this snapshot throws, so a
    *  reader can never silently see an "empty" sheet; a sheet that does not exist is null (Code.gs "create it" path). */
   constructor(private id: string, grids: Record<string, SheetGrid | null>, private tz = 'America/New_York', private titles: string[] | null = null,
-    private book: WorkbookKey = 'main', private need: ((n: NeedRequest) => void) | null = null, private writable = false) {
-    for (const [name, g] of Object.entries(grids)) if (g) this.sheets[name] = new SnapSheet(name, g.values.map((r) => r.slice()), !writable, writable ? this.mark : null);
+    private book: WorkbookKey = 'main', private need: ((n: NeedRequest) => void) | null = null, private writable: boolean | string[] = false) {
+    for (const [name, g] of Object.entries(grids)) if (g) this.sheets[name] = new SnapSheet(name, g.values.map((r) => r.slice()), !this.canWrite(name), this.canWrite(name) ? this.mark : null);
   }
+  /** v0.27.0: a whole workbook (Special Classes) or only the listed sheets (tables owned by Azure SQL) may change. */
+  private canWrite(n: string): boolean { return this.writable === true || (Array.isArray(this.writable) && this.writable.indexOf(n) > -1); }
   /** v0.13.0 — writable workbooks only: the sheets changed (or created) during the call, with their new grids. */
   private dirty = new Set<string>();
   private mark = (n: string) => { this.dirty.add(n); };
@@ -93,7 +104,7 @@ export class SnapWorkbook {
     if (this.titles && this.titles.indexOf(n) > -1) return this.missing(n); // exists in Google, not read yet → load and run again
     return null;
   }
-  insertSheet(n: string): SnapSheet { if (this.writable) this.dirty.add(n); return (this.sheets[n] = new SnapSheet(n, [], false, this.writable ? this.mark : null)); } // read-only books: in memory only — never sent to Google
+  insertSheet(n: string): SnapSheet { const w = this.canWrite(n); if (w) this.dirty.add(n); return (this.sheets[n] = new SnapSheet(n, [], false, w ? this.mark : null)); } // read-only books / sheets: in memory only — never sent to Google
   /** Every sheet of the spreadsheet (as Apps Script): read ones as they are; the others by name only — reading their data
    *  asks for them to be loaded. */
   getSheets(): unknown[] {
@@ -158,6 +169,7 @@ export function makeRuntime(d: RuntimeDeps): Record<string, unknown> {
     };
     const all = () => { const o: Record<string, string> = { ...base() }; for (const [k, v] of Object.entries(writes)) { if (v === null) delete o[k]; else o[k] = v; } return o; };
     const api: any = {
+      __writes: writes,
       getProperty: get,
       getProperties: () => { PROPERTY_READS.add(tag + '*'); return all(); },
       getKeys: () => { PROPERTY_READS.add(tag + '*'); return Object.keys(all()); },
@@ -199,6 +211,8 @@ export function makeRuntime(d: RuntimeDeps): Record<string, unknown> {
     } } } },
     CacheService: { getScriptCache: () => noCache, getUserCache: () => noCache },
     PropertiesService: { getScriptProperties: () => props, getUserProperties: () => userProps },
+    /** v0.27.0: the Script Property writes of this run (tables owned by Azure SQL hand the allow-listed ones to Apps Script). */
+    __scriptPropWrites: (): Record<string, string | null> => ({ ...props.__writes }),
     Utilities,
     Session: { getActiveUser: () => ({ getEmail: () => '' }), getEffectiveUser: () => ({ getEmail: () => '' }) },
     console: { log: () => undefined, info: () => undefined, warn: (m: unknown) => quiet(m) || console.warn('[Gas] ' + String(m).slice(0, 200)), error: (m: unknown) => quiet(m) || console.error('[Gas] ' + String(m).slice(0, 200)) },

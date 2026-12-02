@@ -26,6 +26,9 @@ import { roleFromListsAndHmVp, getViewerRoleForEmail, hmvpRows } from '../auth/r
 import { encodeGrid } from '../db/sheetStore';
 import { SC_OWNED_FNS, scOwnedByAzure, runOwnedSave, ownedProgramsGrid } from '../db/scOwner';
 import { ownedChatList, ownedChatPost } from '../db/chatOwner';
+import { TABLE_FNS, TABLES_NOT_READY } from '../db/tablesOwner';
+import { runTableSave } from '../db/tablesSave';
+import { tableFallbackReason } from './endpoints/writes';
 
 export const REVERSE_WINDOW_MS = 5 * 60_000;
 export const REVERSE_MAX_P = 100_000;
@@ -66,6 +69,7 @@ export async function handleReverse(ctx: AppContext, nonces: NonceBook, body: an
   if (!p || p.v !== 1) return fail('BAD_REQUEST', 400, undefined, 'version');
   const chatOwned = ctx.cfg.chatOwner === 'azure' && !!ctx.chat;
   const isChat = p.action === 'chatList' || (p.action === 'call' && p.fn === 'postChatMessage');
+  if (p.action === 'call' && TABLE_FNS.indexOf(String(p.fn || '')) > -1) return tableCall(ctx, p); // v0.27.0
   // Apps Script thinks Azure owns this module; Azure does not — refuse, never guess
   if (isChat ? ctx.cfg.chatOwner !== 'azure' : !scOwnedByAzure(ctx)) return fail('NOT_OWNER', 409);
   if (isChat && !chatOwned) return fail('NOT_READY', 503);
@@ -103,6 +107,28 @@ export async function handleReverse(ctx: AppContext, nonces: NonceBook, body: an
     } finally { await ctx.sessions.remove(token); }
   }
   return fail('BAD_REQUEST', 400, undefined, 'unknown action (' + String(p.action).slice(0, 30) + ')');
+}
+
+/** v0.27.0: a save made on the Apps Script dashboard for a table Azure SQL owns (AzureBridge.gs r145 apsTablesForward_).
+ *  NOT_OWNER / NOT_READY → Apps Script saves it in its Sheet itself (Code.gs = the backup) and the next check adopts it. */
+async function tableCall(ctx: AppContext, p: any): Promise<Answer> {
+  const fn = String(p.fn), args = Array.isArray(p.args) ? p.args : null;
+  if (!ctx.tables || !ctx.tables.tableForFn(fn)) return fail('NOT_OWNER', 409);
+  if (!ctx.tables.ready.has(ctx.tables.tableForFn(fn)!.key)) return fail('NOT_READY', 503);
+  if (!args) return fail('BAD_REQUEST', 400, undefined, 'call: args missing (' + fn + ')');
+  const email = normalizeEmail(p.email);
+  if (!isApsEmailAllowed(email, ctx.cfg.allowedDomains)) return fail('BAD_REQUEST', 400, undefined, 'call: e-mail domain not in APS_ALLOWED_DOMAINS (' + (String(email).split('@')[1] || 'none') + ')');
+  const role = await resolveRole(ctx, email);
+  if (role === null) return fail('NOT_READY', 503);
+  if (!role || role === 'none') return { status: 200, body: { ok: true, result: { error: 'You are not authorized to use the APS Dashboard.' } } };
+  const token = await ctx.sessions.create({ email, role });
+  try {
+    const value = await runTableSave(ctx, { email, role }, token, fn, args);
+    return { status: 200, body: { ok: true, result: { value: JSON.parse(JSON.stringify(value === undefined ? null : value)) } } };
+  } catch (e) {
+    if (String((e as Error).message) === TABLES_NOT_READY || tableFallbackReason(e)) return fail('NOT_READY', 503, undefined, fn + ': ' + (tableFallbackReason(e) || 'not ready'));
+    return { status: 200, body: { ok: true, result: { error: String((e as Error).message || 'Not saved.').slice(0, 500) } } }; // the Code.gs message
+  } finally { await ctx.sessions.remove(token); }
 }
 
 /** The role for an e-mail — decided by AZURE (same rules as its sign-in), never taken from the request. null = data unavailable. */

@@ -24,6 +24,10 @@ export interface GasRunOptions {
    *  handed to `capture` after the final run; nothing is ever written to Google. */
   writable?: string[];
   capture?: (extra: Record<string, SnapWorkbook>) => void;
+  /** v0.27.0: sheets of the APS workbooks opened WRITABLE (tables owned by Azure SQL) — every other sheet stays read-only, so
+   *  a save that would change anything else is refused (READ_ONLY). Changes stay in memory and go to `captureMain`. */
+  writableSheets?: { main?: string[]; attendance?: string[] };
+  captureMain?: (books: { main: SnapWorkbook; attendance: SnapWorkbook | null }, scriptPropWrites: Record<string, string | null>) => void;
   /** v0.24.0: the screen's name — what it needed last time is loaded up front (learned preload). */
   key?: string;
   deps: Omit<RuntimeDeps, 'main' | 'attendance' | 'values' | 'bookIds' | 'need' | 'extra' | 'extraIds'>;
@@ -114,11 +118,13 @@ export async function runGas<T>(ctx: AppContext, opts: GasRunOptions, fn: (S: an
     // v0.24.0: the workbooks are read in parallel (were one after another)
     const [m] = await timed(Promise.all([
       ctx.data.readSheets('main', Array.from(loaded.main)),
-      attOn ? ctx.data.readSheets('attendance', Array.from(loaded.attendance)).then((a) => { att = new SnapWorkbook(idOf('attendance'), a.sheets, a.timeZone, a.titles, 'attendance', need); },
+      attOn ? ctx.data.readSheets('attendance', Array.from(loaded.attendance)).then((a) => { att = new SnapWorkbook(idOf('attendance'), a.sheets, a.timeZone, a.titles, 'attendance', need, (opts.writableSheets && opts.writableSheets.attendance) || false); },
         (e) => { console.warn('[Gas] attendance workbook not readable: ' + String((e as Error).message).slice(0, 120)); }) : Promise.resolve(),
       ...Array.from(opened).map(openExtra),
     ]));
-    const S = makeGasScope(makeRuntime({ ...opts.deps, main: new SnapWorkbook(idOf('main'), m.sheets, m.timeZone, m.titles, 'main', need), attendance: att, values, bookIds, need, extra, extraIds }));
+    const mainWb = new SnapWorkbook(idOf('main'), m.sheets, m.timeZone, m.titles, 'main', need, (opts.writableSheets && opts.writableSheets.main) || false);
+    const rt = makeRuntime({ ...opts.deps, main: mainWb, attendance: att, values, bookIds, need, extra, extraIds });
+    const S = makeGasScope(rt);
     if (!idsDone) {
       idsDone = true;
       const add = (v: string) => { if (v && /^[A-Za-z0-9_-]{20,100}$/.test(v) && !bookIds[v] && extraIds.indexOf(v) < 0 && !blocked.has(v)) { extraIds.push(v); ALLOWED_BOOKS.add(v); } };
@@ -133,7 +139,9 @@ export async function runGas<T>(ctx: AppContext, opts: GasRunOptions, fn: (S: an
     try { result = await fn(S); } catch (e) { error = e; }
     if (!pending.length) {
       if (opts.key) remember(opts.key, opts.preload, loaded, opened, usedValues, extraIds);
-      if (error) throw error; if (opts.capture) opts.capture(extra); return result as T;
+      if (error) throw error; if (opts.capture) opts.capture(extra);
+      if (opts.captureMain) opts.captureMain({ main: mainWb, attendance: att }, (rt as any).__scriptPropWrites());
+      return result as T;
     }
     // v0.24.0: every need found in this run is loaded before the next run (was: only the first one)
     let progressed = false;

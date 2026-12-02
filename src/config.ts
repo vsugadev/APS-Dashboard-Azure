@@ -47,6 +47,11 @@ export interface AppConfig {
   sessionStore: 'sql' | 'memory';     // AZURE_SESSION_STORE — v0.15.0: 'sql' (default when SQL_SERVER + SQL_DATABASE are set) keeps sign-ins across restarts; 'memory' = as before
   scOwner: 'azure' | 'apps-script';
   chatOwner: 'azure' | 'apps-script';
+  /** TABLES_OWNER — v0.27.0 (Phase 5 step 2): tables OWNED by Azure SQL, every save mirrored to the Google Sheet through Apps
+   *  Script ('all' or a comma list of userRoles, userCountry, availability, meetLinks). Empty = as before (Apps Script owns them). */
+  tablesOwned: string[];
+  tablesUnknown: string[];             // TABLES_OWNER names that are not tables (warned at start)
+  tablesCheckSeconds: number;          // TABLES_CHECK_SECONDS — how often the Sheet copies are compared with Azure SQL (default 120, 30–3600)
   classLiveEnabled: boolean;
   timedJobsOnAzure: string;           // AZURE_TIMED_JOBS — v0.23.0: fixed-time daily / weekly jobs on Azure's timetable (src/jobs/timed.ts)
   jobsOnAzure: string;                // AZURE_JOBS — v0.17.0: comma list of Apps Script job handlers run on Azure's timetable (src/jobs/scheduler.ts)          // AZURE_CLASS_LIVE (default on) — v0.17.0: live Google Meet class status from Apps Script // CHAT_OWNER — v0.16.0: 'azure' = Azure SQL OWNS the chat (dbo.chat_message); default apps-script   // SC_OWNER — v0.13.0 database stage 3: 'azure' = Azure SQL OWNS Special Classes (programs + audit); default apps-script
@@ -189,6 +194,9 @@ export function loadConfig(envIn: NodeJS.ProcessEnv = process.env): AppConfig {
     classLiveEnabled: String(env.AZURE_CLASS_LIVE || 'on').trim().toLowerCase() !== 'off',
     chatOwner: String(env.CHAT_OWNER || '').trim().toLowerCase() === 'azure' ? 'azure' : 'apps-script',
     scOwner: String(env.SC_OWNER || '').trim().toLowerCase() === 'azure' ? 'azure' : 'apps-script',
+    tablesOwned: parseTablesOwner(env.TABLES_OWNER),
+    tablesUnknown: String(env.TABLES_OWNER || '').split(',').map((x) => x.trim()).filter((x) => x && x.toLowerCase() !== 'all' && TABLE_KEYS.indexOf(x) < 0),
+    tablesCheckSeconds: Math.min(3600, Math.max(30, Number(env.TABLES_CHECK_SECONDS) || 120)),
     mailEnabled: String(env.AZURE_MAIL || '').trim().toLowerCase() === 'on',
     mailFrom: String(env.MAIL_FROM || 'donotreply@avvaiyarpadasalai.org').trim().toLowerCase(),
     mailDisplayName: String(env.MAIL_DISPLAY_NAME || 'APS Dashboard Tickets').trim(),
@@ -234,6 +242,8 @@ export function configWarnings(cfg: AppConfig): string[] {
     if (!cfg.impersonateUser) w.push('GOOGLE_IMPERSONATE_USER is not set.');
     if (cfg.chatOwner === 'azure' && !(cfg.sqlServer && cfg.sqlDatabase)) w.push('CHAT_OWNER=azure needs SQL_SERVER + SQL_DATABASE — the chat shows "not available" until the database is set.');
     if (cfg.scOwner === 'azure' && !(cfg.sqlServer && cfg.sqlDatabase)) w.push('SC_OWNER=azure needs SQL_SERVER + SQL_DATABASE — Special Classes saves are refused until the database is set.');
+    if (cfg.tablesOwned.length && !(cfg.sqlServer && cfg.sqlDatabase)) w.push('TABLES_OWNER is set but SQL_SERVER + SQL_DATABASE are not — those saves keep running in Apps Script.');
+    if (cfg.tablesUnknown.length) w.push('TABLES_OWNER names not known (ignored): ' + cfg.tablesUnknown.join(', ') + ' — use all, or ' + TABLE_KEYS.join(', ') + '.');
     if (cfg.mailEnabled && !cfg.allowedDomains.includes(cfg.mailFrom.split('@')[1] || '')) w.push('MAIL_FROM must be a mailbox in your Workspace domain (APS_ALLOWED_DOMAINS) — Azure email stays off.');
     if (cfg.mailJobs && !cfg.mailEnabled) w.push('AZURE_MAIL_JOBS is set but AZURE_MAIL is not "on" — no email job runs on Azure (Apps Script keeps sending).');
     if (cfg.mailJobsPreviewTo && !cfg.allowedDomains.includes(cfg.mailJobsPreviewTo.split('@')[1] || '')) w.push('MAIL_JOBS_PREVIEW_TO must be one APS address — no email job runs on Azure until it is fixed or removed.');
@@ -244,4 +254,12 @@ export function configWarnings(cfg: AppConfig): string[] {
     else if (cfg.appsScriptBridgeSecret.length < 32) w.push('APPS_SCRIPT_BRIDGE_SECRET is shorter than 32 characters — the bridge is not used.');
   }
   return w;
+}
+
+/** v0.27.0: the tables Azure SQL can own (src/db/tablesOwner.ts TABLES — same keys, tested). */
+export const TABLE_KEYS = ['userRoles', 'userCountry', 'availability', 'meetLinks'];
+export function parseTablesOwner(raw: unknown): string[] {
+  const parts = String(raw || '').split(',').map((x) => x.trim()).filter(Boolean);
+  if (parts.some((x) => x.toLowerCase() === 'all')) return TABLE_KEYS.slice();
+  return TABLE_KEYS.filter((k) => parts.indexOf(k) > -1);
 }

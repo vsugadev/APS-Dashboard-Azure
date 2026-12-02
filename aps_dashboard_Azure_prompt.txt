@@ -1298,4 +1298,16 @@ header is longer, or Code.gs fails quietly in the mock.
   Admin screen = Code.gs (getHmVpAssignments read in READS2; saveHmVpAssignment / setHmVpAssignmentStatus / addDefaultHmVpAssignments
   write-through, AzureBridge.gs r144). Access Control key adminControl.hmVp (45 rows). RULE: never decide HM/VP scope from the
   browser; every class-touching server path filters by hmvp scope.
+- v0.27.0 (Apps Script r145): PHASE 5 STEP 2 — TABLES OWNED BY AZURE SQL, SHEET = LIVE BACKUP. TABLES_OWNER (Azure + Script Property;
+  all | userRoles,userCountry,availability,meetLinks). src/db/tablesOwner.ts (TABLES = AzureBridge.gs APS_TABLES_, tested; sheet names =
+  Code.gs constants): owned saves run the copied Code.gs fn with gasRun writableSheets = ONLY the table's sheets (runtime: per-sheet
+  writable SnapWorkbook, deleteRows, __scriptPropWrites captured; allow-listed prop entries e.g. teacherAvailabilityRealtimeMap sent with
+  the mirror); dbo.owned_sheet book 'main'/'attendance', putOwned version check, re-run on CONFLICT (≤3). Mirror = forward bridge
+  'mirror' (delta rows | full | ack, base version + baseHash; Apps Script refuses on outsideChange), 'mirrorStatus' (version, sha256
+  fingerprint of normalised cells, changed), 'mirrorRead'. check() every TABLES_CHECK_SECONDS: adopt Sheet changes (versions equal or
+  import) else mergeGrids by key (atCol newer wins; audit logs union). DbBackedDataSource.tables answers owned sheets (titles follow
+  Azure SQL for every owned sheet of the book) + readConfiguredUserRoles. Fallback: TABLES_NOT_READY / READ_ONLY / "Azure runtime:" →
+  write-through to Apps Script (Code.gs backup); Apps Script hooks apsTablesForward_ in the 6 Code.gs saves (recordViewerCountry only
+  when something would change); loop guard via:'azure'. RULE: Code.gs stays the backup — never stop mirroring; a new owned table needs
+  TABLES + APS_TABLES_ + hook + parity test in the same release.
 

@@ -35,6 +35,8 @@ export interface AppContext {
   nonces: StateNonces;
   /** v0.21.0: parallel-run difference reports (Azure SQL); absent without a database. */
   feedback?: import('../parallel/parallelRun').FeedbackStore;
+  /** v0.27.0: tables owned by Azure SQL, mirrored to the Google Sheets (TABLES_OWNER) — absent otherwise. */
+  tables?: import('../db/tablesOwner').TablesOwner;
 }
 
 export type SignInResult = { ok: true; token: string; user: UserPayload } | { ok: false; code: string; email?: string; message?: string };
