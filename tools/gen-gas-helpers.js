@@ -20,11 +20,13 @@ const FUNCTIONS = [
   'easternDayOfWeek_', 'easternWallTimeToDate_', 'computeAutomaticClassStatus_', 'formatLastLoginTimestamp_',
   'summarizeLastLogin_', 'normalizeLastLoginEntry_', 'resolveCountryFlag_', 'countryCodeToFlagServer_',
   'classRolesPrimary_', 'classRolesLabel_', 'classSupportGrantsAccess_', 'classAccessFor_', 'apsClassLiveBox_',
+  'hmvpScopeOptions_', 'hmvpParseScope_', 'hmvpScopeText_', 'hmvpBool_', // r144 / v0.26.0: Head Master & Vice Principal Access
 ];
 const CONSTANTS = [
   'LAST_LOGIN_TIMEZONE', 'LAST_LOGIN_SOURCE_ORDER', 'LAST_LOGIN_SOURCE_LABELS', 'CLASS_STATUS_COMPLETION_MINUTES',
   'CLASS_STATUS_LABELS', 'CLASS_STATUS_COLOR_CATEGORY', 'CLASS_SCHEDULE_DAY_TOKENS', 'PLACEHOLDER_PHOTO',
   'PRESENCE_ONLINE_WINDOW_MINUTES', 'NILAI_FILTER_OPTIONS', 'CLASS_TIME_FILTER_OPTIONS', 'CLASS_ROLE_RANK_', 'CLASS_ROLE_LABEL_',
+  'HMVP_SHEET_', 'HMVP_HEADER_', 'HMVP_ROLE_LABELS_', 'HMVP_ALL_', // r144 / v0.26.0
 ];
 const FORBIDDEN = /PropertiesService|SpreadsheetApp|CacheService|ScriptApp|Classroom\.|UrlFetchApp|GmailApp|MailApp|DriveApp|LockService|Session\.|AdminDirectory|AdminReports/;
 

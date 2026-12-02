@@ -1,4 +1,3 @@
-
 /**
  * Reverse bridge (v0.13.0, database stage 3) — Apps Script → Azure. POST /api/bridge
  *
@@ -23,7 +22,7 @@ import crypto from 'crypto';
 import express, { type Express } from 'express';
 import type { AppContext } from '../app/context';
 import { normalizeEmail, isApsEmailAllowed } from '../lib/email';
-import { roleFromLists, getViewerRoleForEmail } from '../auth/roles';
+import { roleFromListsAndHmVp, getViewerRoleForEmail, hmvpRows } from '../auth/roles';
 import { encodeGrid } from '../db/sheetStore';
 import { SC_OWNED_FNS, scOwnedByAzure, runOwnedSave, ownedProgramsGrid } from '../db/scOwner';
 import { ownedChatList, ownedChatPost } from '../db/chatOwner';
@@ -108,9 +107,10 @@ export async function handleReverse(ctx: AppContext, nonces: NonceBook, body: an
 
 /** The role for an e-mail — decided by AZURE (same rules as its sign-in), never taken from the request. null = data unavailable. */
 async function resolveRole(ctx: AppContext, email: string): Promise<string | null> {
-  const listed = roleFromLists(ctx.cfg, email);
+  const hmvp = await hmvpRows(ctx.data); // v0.26.0
+  const listed = roleFromListsAndHmVp(ctx.cfg, email, hmvp);
   if (listed) return listed;
-  try { const [courses, configured] = await Promise.all([ctx.data.readCourses(), ctx.data.readConfiguredUserRoles()]); return getViewerRoleForEmail(ctx.cfg, email, courses, configured).role; }
+  try { const [courses, configured] = await Promise.all([ctx.data.readCourses(), ctx.data.readConfiguredUserRoles()]); return getViewerRoleForEmail(ctx.cfg, email, courses, configured, hmvp).role; }
   catch { return null; }
 }
 

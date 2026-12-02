@@ -10,7 +10,8 @@ import { normalizeEmail } from '../lib/email';
 import { TtlCache } from '../lib/ttlCache';
 import { GOOGLE_SCOPES, googleFetchJson as rawFetchJson, type AccessTokenProvider } from '../google/serviceAccount';
 import { ApiGate } from '../google/apiGate';
-import type { AccessOverrides, Course, DataSource, SheetGrid, SheetSnapshot, ValuesRequest, WorkbookKey } from './types';
+import type { AccessOverrides, Course, DataSource, HmVpAssignment, SheetGrid, SheetSnapshot, ValuesRequest, WorkbookKey } from './types';
+import { G } from '../gas/classes.generated';
 import { serialToDate, dateToSerial } from '../gas/runtime';
 import { AC_ROLES, acItem } from '../auth/accessControl';
 import { DASHBOARD_ROLES } from '../auth/roles';
@@ -18,7 +19,8 @@ import { DASHBOARD_ROLES } from '../auth/roles';
 // Cache windows. Apps Script clears its caches the moment it writes; Azure cannot see those writes yet
 // (writes stay in Apps Script until Phase 5), so Azure keeps short windows instead.
 export const COURSES_TTL_MS = 60_000;       // Courses sheet (Apps Script memo: 600 s, invalidated on write)
-export const USER_ROLES_TTL_MS = 60_000;    // USER_ROLE_CACHE_SECONDS = 60 in Code.gs
+export const USER_ROLES_TTL_MS = 60_000;
+export const HMVP_TTL_MS = 60_000;          // HMVP_CACHE_SECONDS_ = 60 in Code.gs (v0.26.0)    // USER_ROLE_CACHE_SECONDS = 60 in Code.gs
 export const ACCESS_TTL_MS = 60_000;        // Access Control (Apps Script: 600 s, cleared on save)
 export const SHEET_TTL_MS = 60_000;         // whole-sheet snapshots for the copied Code.gs readers (Apps Script caches 5–10 min)
 export const TITLES_TTL_MS = 600_000;       // which sheets exist + the spreadsheet time zone
@@ -52,6 +54,17 @@ export function parseCourseRows(rows: string[][]): Course[] {
     const cell = r && r[0];
     if (!cell) continue;
     try { out.push(JSON.parse(cell)); } catch { /* skip bad row, as Code.gs does */ }
+  }
+  return out;
+}
+/** v0.26.0: rows of Dashboard_HM_VP_Access → assignments, with the Code.gs rules (hmvpReadAllRaw_: email, HM / VP, scope, Active). */
+export function parseHmVpRows(rows: string[][]): HmVpAssignment[] {
+  const out: HmVpAssignment[] = [];
+  for (const r of rows || []) {
+    const email = normalizeEmail(r[1]);
+    const role = String(r[2] || '').trim().toUpperCase();
+    if (!email || !G.HMVP_ROLE_LABELS_[role]) continue;
+    out.push({ email, role: role as 'HM' | 'VP', displayName: String(r[3] || ''), scope: G.hmvpParseScope_(r[4]), active: !!G.hmvpBool_(r[5]) });
   }
   return out;
 }
@@ -101,6 +114,13 @@ export class SheetsDataSource implements DataSource {
   async readCourses(): Promise<Course[]> {
     const rows = await this.cache.get('courses', COURSES_TTL_MS, async () => (await this.values([COURSES_DETAIL_RANGE]))[0]);
     return parseCourseRows(rows); // fresh objects every call (callers may mutate), like readAllCoursesFromCache_
+  }
+  /** v0.26.0: Dashboard_HM_VP_Access (Code.gs hmvpReadAllRaw_, same 60 s freshness as HMVP_CACHE_SECONDS_). */
+  async readHmVpAssignments(): Promise<HmVpAssignment[]> {
+    return this.cache.get('hmvp', HMVP_TTL_MS, async () => {
+      try { return parseHmVpRows((await this.values([`${G.HMVP_SHEET_}!A2:J`]))[0]); }
+      catch (e) { if (/GOOGLE_API_400/.test(String((e as Error).message))) return []; throw e; } // sheet not created yet
+    });
   }
   async readConfiguredUserRoles(): Promise<Record<string, string>> {
     return this.cache.get('userRoles', USER_ROLES_TTL_MS, async () => {
@@ -163,7 +183,7 @@ export class SheetsDataSource implements DataSource {
 /** Local development / tests: a JSON file { courses: [...], userRoles: {...}, accessOverrides: {...},
  *  sheets?: { main: { <sheet name>: rows }, attendance: {...} } } (dates as "date:<ISO>" strings in the file). */
 export class FixtureDataSource implements DataSource {
-  constructor(private data: { courses?: Course[]; userRoles?: Record<string, string>; accessOverrides?: AccessOverrides; sheets?: Partial<Record<WorkbookKey, Record<string, unknown[][]>>> }) {}
+  constructor(private data: { courses?: Course[]; userRoles?: Record<string, string>; hmvp?: HmVpAssignment[]; accessOverrides?: AccessOverrides; sheets?: Partial<Record<WorkbookKey, Record<string, unknown[][]>>> }) {}
   async readSheets(book: WorkbookKey, names: string[]): Promise<SheetSnapshot> {
     const src = (this.data.sheets && this.data.sheets[book]) || {};
     const sheets: Record<string, SheetGrid | null> = {};
@@ -196,5 +216,6 @@ export class FixtureDataSource implements DataSource {
   }
   async readCourses(): Promise<Course[]> { return JSON.parse(JSON.stringify(this.data.courses || [])); }
   async readConfiguredUserRoles(): Promise<Record<string, string>> { return { ...(this.data.userRoles || {}) }; }
+  async readHmVpAssignments(): Promise<HmVpAssignment[]> { return JSON.parse(JSON.stringify(this.data.hmvp || [])); }
   async readAccessOverrides(): Promise<AccessOverrides> { return JSON.parse(JSON.stringify(this.data.accessOverrides || {})); }
 }

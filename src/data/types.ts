@@ -24,6 +24,9 @@ export interface SheetSnapshot { timeZone: string; sheets: Record<string, SheetG
 /** Sheets API values:batchGet request (same fields as the Apps Script Sheets advanced service). */
 export interface ValuesRequest { ranges: string[]; valueRenderOption?: string; dateTimeRenderOption?: string; majorDimension?: string }
 
+/** v0.26.0: one Head Master / Vice Principal assignment (Admin Control → Head Master & Vice Principal Access). */
+export interface HmVpAssignment { email: string; role: 'HM' | 'VP'; displayName: string; scope: string[]; active: boolean }
+
 export interface DataSource {
   /** Every course row (parsed Detail JSON), like readAllCoursesFromCache_(). Callers may mutate the result. */
   readCourses(): Promise<Course[]>;
@@ -31,6 +34,9 @@ export interface DataSource {
   readConfiguredUserRoles(): Promise<Record<string, string>>;
   /** Rows of "Dashboard_Access_Control", like acOverridesRaw_(). */
   readAccessOverrides(): Promise<AccessOverrides>;
+  /** v0.26.0 (Apps Script r144): every row of "Dashboard_HM_VP_Access" (active and inactive), like hmvpReadAllRaw_(). Optional
+   *  (older fakes); missing / failing = no HM / VP assignments (src/auth/roles.ts hmvpRows). */
+  readHmVpAssignments?(): Promise<HmVpAssignment[]>;
   /** Whole sheets (read-only snapshot) for the Code.gs readers run on Azure. */
   readSheets(book: WorkbookKey, names: string[]): Promise<SheetSnapshot>;
   /** Sheets API values:batchGet (read only), as the Apps Script Sheets advanced service returns it. */

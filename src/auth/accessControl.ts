@@ -53,6 +53,7 @@ export const AC_CATALOG: AcItem[] = [
   { key: 'adminControl.userRoles', parent: 'adminControl', label: '👥 User Roles & Permissions', cells: 'ALLLLLL' },
   { key: 'adminControl.backup', parent: 'adminControl', label: '💾 Backup & Archive', cells: 'AYLLLLL' },
   { key: 'adminControl.schoolLeave', parent: 'adminControl', label: '🏖️ School Leave Management', cells: 'AYLLLLL' },
+  { key: 'adminControl.hmVp', parent: 'adminControl', label: '🎖️ Head Master & Vice Principal Access', cells: 'AYLLLLL' }, // v0.26.0 (Code.gs r144)
   { key: 'teacherMgmt', label: '👩‍🏫 Volunteer/Teacher Management', cells: 'AYLLLYL' },
   { key: 'teacherMgmt.appreciation', parent: 'teacherMgmt', label: 'Weekly Teacher Appreciation', cells: 'AYLLLYL' },
   { key: 'teacherMgmt.userCountry', parent: 'teacherMgmt', label: '🌍 Users outside the USA', cells: 'AYLLLLL' }

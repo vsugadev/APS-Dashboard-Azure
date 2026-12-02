@@ -26,6 +26,7 @@ export const READS2: Record<string, string[]> = {
     'getCourseMeetLinkMappings',
     'getDashboardRolePermissions',
     'getDashboardUserRoles',
+    'getHmVpAssignments', // v0.26.0 (r144): Head Master & Vice Principal Access — the copied Code.gs (Admin / Super Admin, read-only)
     'getRemovalContext',
     'getUserCountryAdmin'
   ],

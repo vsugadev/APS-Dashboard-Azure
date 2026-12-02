@@ -12,10 +12,11 @@ import { SESSION_EXPIRED_MSG } from '../auth/sessions';
 import type { GoogleAuth, VerifiedClaims } from '../auth/google';
 import { StateNonces } from '../auth/google';
 import { isApsEmailAllowed, normalizeEmail, extractAPSID } from '../lib/email';
-import { getViewerRoleForEmail, roleFromLists, isAdminOrHm, rolePermission, canViewAllDashboardFilters, viewerBadgeName, type Viewer } from '../auth/roles';
+import { getViewerRoleForEmail, roleFromListsAndHmVp, isAdminOrHm, rolePermission, canViewAllDashboardFilters, viewerBadgeName, hmvpRows, hmvpRoleLabel, hmvpScope, type Viewer } from '../auth/roles';
 import { acEffectiveForRole, apsTabAllowed, AC_OFF_MSG } from '../auth/accessControl';
 import type { Course } from '../data/types';
 import { describeGoogleError } from '../google/diagnose';
+import { G } from '../gas/classes.generated';
 import { inParallelGroup, PR_NOT_IN_GROUP_MSG } from '../parallel/group';
 
 export interface AppContext {
@@ -41,7 +42,7 @@ export type SignInResult = { ok: true; token: string; user: UserPayload } | { ok
 /** Same shape the browser receives from Code.gs buildAuthenticatedUserPayload_. Fields that depend on modules moving
  *  in later phases are sent with their safe "no access" value and listed in docs/PHASE1.md. */
 export interface UserPayload {
-  authenticated: true; email: string; name: string; apsId: string; role: string;
+  authenticated: true; email: string; name: string; apsId: string; role: string; hmVpScope: string;
   permissions: ReturnType<typeof rolePermission>;
   canViewMonitoringFilters: boolean; canViewMonitoringTotals: boolean;
   examinationAccess: string; gradingAccess: string; apsRole: string; roleLabel: string;
@@ -50,7 +51,8 @@ export interface UserPayload {
 }
 
 export async function buildUserPayload(ctx: AppContext, viewer: Viewer, courses: Course[]): Promise<UserPayload> {
-  const ov = await ctx.data.readAccessOverrides();
+  const [ov, hmvp] = await Promise.all([ctx.data.readAccessOverrides(), hmvpRows(ctx.data)]);
+  const hs = hmvpScope(ctx.cfg, viewer, hmvp);
   const filters = canViewAllDashboardFilters(ctx.cfg, viewer.role);
   return {
     authenticated: true,
@@ -64,7 +66,8 @@ export async function buildUserPayload(ctx: AppContext, viewer: Viewer, courses:
     examinationAccess: '',            // filled below from the copied Code.gs (v0.23.2)
     gradingAccess: '',
     apsRole: '',
-    roleLabel: ctx.cfg.onCallCoordinatorEmails.map(normalizeEmail).indexOf(viewer.email) > -1 ? 'On-Call Coordinator' : '',
+    roleLabel: ctx.cfg.onCallCoordinatorEmails.map(normalizeEmail).indexOf(viewer.email) > -1 ? 'On-Call Coordinator' : hmvpRoleLabel(ctx.cfg, viewer, hmvp), // v0.26.0: HM / VP
+    hmVpScope: hs === null ? '' : String(G.hmvpScopeText_(hs)), // v0.26.0 (Code.gs hmVpScope)
     tabAccess: acEffectiveForRole(viewer.role, ov),
     coverageAccess: false,
     coverageTrackingAccess: false,
@@ -97,7 +100,8 @@ export async function signInWithClaims(ctx: AppContext, claims: VerifiedClaims):
   // Same decision as Code.gs. The role lists are checked first there too, so the Sheet is only needed when the
   // person is not on a list (configured role, teacher, student) — staff on the lists can sign in even while the
   // Google Sheet is unreachable; everyone else gets a clear message instead of a wrong role.
-  const listed = roleFromLists(ctx.cfg, email);
+  const hmvp = await hmvpRows(ctx.data); // v0.26.0: Head Master / Vice Principal (Admin list) — none when it cannot be read
+  const listed = roleFromListsAndHmVp(ctx.cfg, email, hmvp);
   let courses: Course[] = [];
   let viewer: Viewer;
   if (listed) {
@@ -107,7 +111,7 @@ export async function signInWithClaims(ctx: AppContext, claims: VerifiedClaims):
     let configured: Record<string, string>;
     try { [courses, configured] = await Promise.all([ctx.data.readCourses(), ctx.data.readConfiguredUserRoles()]); }
     catch (e) { console.error('[SignIn] class data unavailable: ' + describeGoogleError(e)); return { ok: false, code: 'invalid_token', message: 'The dashboard cannot read class data right now. Please try again in a few minutes.' }; }
-    viewer = getViewerRoleForEmail(ctx.cfg, email, courses, configured);
+    viewer = getViewerRoleForEmail(ctx.cfg, email, courses, configured, hmvp);
   }
   if (viewer.role === 'none') return { ok: false, code: 'not_authorized', email };
   if (!inParallelGroup(ctx.cfg, viewer.email, viewer.role)) { console.log('[ParallelRun] sign-in refused (not in PARALLEL_RUN_USERS): ' + viewer.role); return { ok: false, code: 'invalid_token', message: PR_NOT_IN_GROUP_MSG }; }

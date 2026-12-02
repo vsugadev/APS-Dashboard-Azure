@@ -488,4 +488,11 @@ header is longer, or Code.gs fails quietly in the mock.
   two bridge lists must equal AzureBridge.gs. RULE: a new Code.gs browser function is added to the Azure registry (native or
   through) AND to AzureBridge.gs in the same release. REPORT_PROBLEMS=on → aps-parallel.js data-mode="live" ("Report a problem",
   theme colours, no test-run text); endpoint azureReportDifference unchanged (session required, 30/day); log "[Report] #id".
-
+- v0.26.0 (Apps Script r144): CONFIGURABLE HEAD MASTER / VICE PRINCIPAL. Sheet Dashboard_HM_VP_Access (main workbook; ID, Email,
+  Role HM|VP, Display_Name, Scope "ALL" | "NILAI 1, NILAI 2", Active, Created_*/Updated_*), audit Dashboard_HM_VP_Audit. Sources:
+  readHmVpAssignments (60 s) → src/auth/roles.ts roleFromListsAndHmVp (precedence Super Admin > Admin > HEADMASTER_EMAILS /
+  User Roles > active HM/VP record → role 'headmaster'), hmvpScope (null = all; HEADMASTER_EMAILS / non-listed HMs keep all;
+  inactive record → []), hmvpFilterCourses (extractNilaiFromCourseName_), hmvpRoleLabel. Parity test test/hmvp.test.ts vs Code.gs.
+  Admin screen = Code.gs (getHmVpAssignments read in READS2; saveHmVpAssignment / setHmVpAssignmentStatus / addDefaultHmVpAssignments
+  write-through, AzureBridge.gs r144). Access Control key adminControl.hmVp (45 rows). RULE: never decide HM/VP scope from the
+  browser; every class-touching server path filters by hmvp scope.

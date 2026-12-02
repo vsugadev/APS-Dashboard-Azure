@@ -5,7 +5,8 @@
  */
 import type { AppConfig } from '../config';
 import { isApsEmailAllowed, isInEmailList, normalizeEmail } from '../lib/email';
-import type { Course } from '../data/types';
+import type { Course, HmVpAssignment, DataSource } from '../data/types';
+import { G } from '../gas/classes.generated';
 
 export const SUPERADMIN_ROLE = 'superadmin';
 export const BOD_ROLE = 'vcfo_amchsts_bod';
@@ -48,13 +49,27 @@ export function roleFromLists(cfg: AppConfig, emailIn: string): string | null {
   return null;
 }
 
-/** Same order as Code.gs: Super Admin → BOD → Admin → HM → On-Call Coordinator → configured role → teacher → student → authorized → none. */
-export function getViewerRoleForEmail(cfg: AppConfig, emailIn: string, courses: Course[], configuredRoles: Record<string, string>): Viewer {
+/** v0.26.0: roleFromLists with the Admin-list HM / VP in the Code.gs place (after HEADMASTER_EMAILS, before the On-Call Coordinator). */
+export function roleFromListsAndHmVp(cfg: AppConfig, emailIn: string, hmvp: HmVpAssignment[]): string | null {
+  const email = normalizeEmail(emailIn);
+  if (isInEmailList(email, cfg.superadminEmails)) return SUPERADMIN_ROLE;
+  if (isInEmailList(email, cfg.bodEmails)) return BOD_ROLE;
+  if (isInEmailList(email, cfg.adminEmails)) return 'admin';
+  if (isInEmailList(email, cfg.headmasterEmails)) return 'headmaster';
+  if (email && hmvpActiveFor(hmvp, email)) return 'headmaster';
+  if (isInEmailList(email, cfg.onCallCoordinatorEmails)) return BOD_ROLE;
+  return null;
+}
+
+/** Same order as Code.gs: Super Admin → BOD → Admin → HM → HM / VP (Admin list, v0.26.0) → On-Call Coordinator → configured role →
+ *  teacher → student → authorized → none. */
+export function getViewerRoleForEmail(cfg: AppConfig, emailIn: string, courses: Course[], configuredRoles: Record<string, string>, hmvp: HmVpAssignment[] = []): Viewer {
   const email = normalizeEmail(emailIn);
   if (isInEmailList(email, cfg.superadminEmails)) return { email, role: SUPERADMIN_ROLE };
   if (isInEmailList(email, cfg.bodEmails)) return { email, role: BOD_ROLE };
   if (isInEmailList(email, cfg.adminEmails)) return { email, role: 'admin' };
   if (isInEmailList(email, cfg.headmasterEmails)) return { email, role: 'headmaster' };
+  if (email && hmvpActiveFor(hmvp, email)) return { email, role: 'headmaster' }; // r144: Head Master / Vice Principal from Admin Control
   if (isInEmailList(email, cfg.onCallCoordinatorEmails)) return { email, role: BOD_ROLE }; // r54: read-only, all classes
   if (configuredRoles[email]) return { email, role: configuredRoles[email] };
   if (email) {
@@ -65,6 +80,38 @@ export function getViewerRoleForEmail(cfg: AppConfig, emailIn: string, courses: 
     if (isApsEmailAllowed(email, cfg.allowedDomains)) return { email, role: AUTHORIZED_ROLE };
   }
   return { email, role: 'none' };
+}
+
+/* ---------- v0.26.0 (Apps Script r144): Head Master & Vice Principal Access — ports of the Code.gs hmvp helpers ---------- */
+/** Every row of Dashboard_HM_VP_Access; a missing / failing source = none (the copied Code.gs treats a missing sheet the same way). */
+export async function hmvpRows(data: Partial<DataSource>): Promise<HmVpAssignment[]> {
+  if (!data.readHmVpAssignments) return [];
+  try { return await data.readHmVpAssignments(); } catch (e) { console.warn('[HM/VP] list not read: ' + String((e as Error).message).slice(0, 120)); return []; }
+}
+export function hmvpActiveFor(rows: HmVpAssignment[], email: string): HmVpAssignment | null {
+  const e = normalizeEmail(email);
+  return (e && rows.find((a) => a.active && a.email === e)) || null;
+}
+/** Code.gs hmvpScopeForViewer_: null = every class; [] = none; else the class groups. Only a Head Master IN the list is limited. */
+export function hmvpScope(cfg: AppConfig, viewer: Viewer, rows: HmVpAssignment[]): string[] | null {
+  if (!viewer || viewer.role !== 'headmaster') return null;
+  const email = normalizeEmail(viewer.email);
+  if (isInEmailList(email, cfg.headmasterEmails)) return null;
+  const a = hmvpActiveFor(rows, email);
+  if (a) return a.scope.indexOf(G.HMVP_ALL_) > -1 ? null : a.scope.slice();
+  if (rows.some((r) => r.email === email)) return [];
+  return null;
+}
+/** Code.gs hmvpFilterCourses_ (the dashboard's own Nilai parser, extractNilaiFromCourseName_). */
+export function hmvpFilterCourses<T extends { name?: string }>(scope: string[] | null, courses: T[]): T[] {
+  if (scope === null) return courses;
+  return courses.filter((c) => { const g = G.extractNilaiFromCourseName_(c.name); return !!g && scope.indexOf(g) > -1; });
+}
+/** Code.gs hmvpRoleLabel_: "Head Master" / "Vice Principal" for an HM / VP from the Admin list, '' otherwise. */
+export function hmvpRoleLabel(cfg: AppConfig, viewer: Viewer, rows: HmVpAssignment[]): string {
+  if (!viewer || viewer.role !== 'headmaster' || isInEmailList(viewer.email, cfg.headmasterEmails)) return '';
+  const a = hmvpActiveFor(rows, viewer.email);
+  return a ? String(G.HMVP_ROLE_LABELS_[a.role]) : '';
 }
 
 /** Which classes a viewer sees (Code.gs getViewerContext_, without the per-card display extras added in Phase 2). */

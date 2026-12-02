@@ -6,7 +6,7 @@
 import type { DataSource } from './types';
 import { inBackground } from '../google/apiGate';
 
-const READS = new Set(['readCourses', 'readConfiguredUserRoles', 'readAccessOverrides', 'readSheets', 'readValues']);
+const READS = new Set(['readCourses', 'readConfiguredUserRoles', 'readAccessOverrides', 'readSheets', 'readValues', 'readHmVpAssignments']);
 
 export function backgroundSource(src: DataSource): DataSource {
   return new Proxy(src, {

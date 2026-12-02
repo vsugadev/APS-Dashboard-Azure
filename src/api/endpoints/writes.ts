@@ -42,6 +42,8 @@ export const WRITE_THROUGH: string[] = [
   'cancelTempTeacherAssignment', 'removeTempTeacherNow',
   'deleteExaminationAnnouncement', 'modifyExaminationAnnouncement', 'postExaminationAnnouncement', 'publishExaminationToCourses',
   'retryFailedExaminationPublish', 'generateAppreciationCertificate', 'generateTeacherAppreciationLetter',
+  // v0.26.0 (Apps Script r144): Admin Control → Head Master & Vice Principal Access (Apps Script decides the role, Admin / Super Admin only)
+  'saveHmVpAssignment', 'setHmVpAssignmentStatus', 'addDefaultHmVpAssignments',
 ];
 
 /**

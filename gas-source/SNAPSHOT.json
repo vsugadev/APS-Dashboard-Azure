@@ -1,34 +1,30 @@
 {
-  "copiedAt": "2026-11-16T17:56:22.041Z",
-  "from": "APS-Classroom-Dashboard (release r126 + AzureBridge.gs r133)",
+  "copiedAt": "2026-12-02T16:14:24.667Z",
+  "from": "APS-Classroom-Dashboard (release r144 = r143 + Head Master & Vice Principal Access)",
   "files": {
     "Code.gs": {
-      "bytes": 2029279,
-      "md5": "0cb730edb230c39c539885f78641428e"
+      "bytes": 2057997,
+      "md5": "561a60c1eda7531015566196eab3d789"
     },
     "Dashboard.html": {
-      "bytes": 1454901,
-      "md5": "f808cf69a64e3ee4ffb0ff8b26bbfba3"
+      "bytes": 1471429,
+      "md5": "1395f93fb8067aaf1e1ff50f8b9c7d9d"
     },
     "PdfLib.gs": {
       "bytes": 527280,
       "md5": "aff995cfc3bdad327f4835388b17f7cf"
     },
     "PortalBridge.gs": {
-      "bytes": 15135,
-      "md5": "7b9198064cac5c68c20c9a2508ef707e"
+      "bytes": 15303,
+      "md5": "49c261e5f97398641fe5ef4c93e90665"
     },
     "appsscript.json": {
       "bytes": 2075,
       "md5": "b6a5417adbb0a22730b0c4c8700266f2"
     },
     "AzureBridge.gs": {
-      "bytes": 16141,
-      "md5": "095ae5f493dd012c8e58ebd6071888fa"
-    },
-    "APS_PropertyQuota_Fix.gs": {
-      "bytes": 9439,
-      "md5": "4c5587bb83f6b1923d4cc3f2f9055d9e"
+      "bytes": 54245,
+      "md5": "c2ff816752b760da954eaf7d9c1f00af"
     }
   }
 }

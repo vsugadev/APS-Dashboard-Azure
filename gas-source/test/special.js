@@ -19,7 +19,7 @@ const ids = d => d.programs.map(p => p.title);
 t('Access Control: new row 🎓 (AYNNYNN) — Student / Admin / Super Admin on; HM, Teacher, BOD, Authorized OFF by default; server refuses them', () => {
   const F = prep(); const G = F.G;
   const ac = J(G.getAccessControl(F.A)); const row = ac.rows.find(r => r.key === 'specialClasses');
-  assert.strictEqual(ac.rows.length, 44); // r120: + Users outside the USA; r114: + Volunteer/Teacher Management; r110: + School Leave Management; r94: + Apply Leave; r89: + Temp Teacher; r85: + Assignment Monitoring
+  assert.strictEqual(ac.rows.length, 45); // r144: + Head Master & Vice Principal Access; r120: + Users outside the USA; r114: + Volunteer/Teacher Management; r110: + School Leave Management; r94: + Apply Leave; r89: + Temp Teacher; r85: + Assignment Monitoring
   assert.deepStrictEqual(row.cells, { superadmin: 'A', admin: 'Y', headmaster: 'N', teacher: 'N', student: 'Y', vcfo_amchsts_bod: 'N', authorized: 'N' });
   assert.deepStrictEqual(row.values, { superadmin: true, admin: true, headmaster: false, teacher: false, student: true, vcfo_amchsts_bod: false, authorized: false });
   assert.strictEqual(row.editable.teacher, true);

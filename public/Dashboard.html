@@ -2430,6 +2430,17 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
   .sl-pill.ACTIVE { background: #fde7c3; color: #8a4b00; } .sl-pill.UPCOMING { background: #e3f2fd; color: #0b5394; } .sl-pill.PAST { background: #eceff1; color: #455a64; }
   .sl-pill.DRAFT { background: #f3e5f5; color: #6a1b9a; } .sl-pill.CANCELLED { background: #fde0dc; color: #b3261e; }
   .sl-actions { display: flex; flex-wrap: wrap; gap: 4px; } .sl-actions .gtr-btn { padding: 3px 8px; font-size: 12px; }
+  /* r144: Admin Control → Head Master & Vice Principal Access */
+  .hmvp-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 8px 0; }
+  .hmvp-tile { background: #f8f9fa; border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; }
+  .hmvp-tile b { display: block; font-size: 22px; line-height: 1.2; }
+  .hmvp-pill { display: inline-block; padding: 1px 7px; border-radius: 10px; font-size: 11px; font-weight: 700; white-space: nowrap; }
+  .hmvp-pill.HM { background: #e3f2fd; color: #0b5394; } .hmvp-pill.VP { background: #f3e5f5; color: #6a1b9a; }
+  .hmvp-pill.on { background: #e6f4ea; color: #137333; } .hmvp-pill.off { background: #eceff1; color: #455a64; }
+  .hmvp-scope { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 4px 10px; margin-top: 4px; }
+  .hmvp-scope label { flex-direction: row !important; align-items: center; gap: 6px !important; font-weight: 400 !important; }
+  .hmvp-scope input { width: auto; }
+  #hmvpTable td { vertical-align: top; } #hmvpTable tr.hmvp-inactive td { color: #6b7280; }
 </style>
 </head>
 <body>
@@ -2725,6 +2736,7 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
     <button class="gtr-btn primary" type="button" role="tab" id="subTabAccess" aria-selected="true" data-tooltip="Choose, for each role, which tabs and sub-tabs are visible. Hidden tabs are also refused by the server.">🔐 Access Control</button>
     <button class="gtr-btn" type="button" role="tab" id="subTabUserRoles" aria-selected="false" data-tooltip="Super Admin only: give users a dashboard role and switch read-only / buttons / filters per role.">👥 User Roles &amp; Permissions</button>
     <button class="gtr-btn" type="button" role="tab" id="subTabBackup" aria-selected="false" data-tooltip="Full system backup and the 3-month audit archive.">💾 Backup &amp; Archive</button>
+    <button class="gtr-btn" type="button" role="tab" id="subTabHmVp" aria-selected="false" style="display:none;" data-tooltip="Admin / Super Admin: add, edit, activate or deactivate Head Masters and Vice Principals and choose the class groups (Nilai) each one can see.">🎖️ Head Master &amp; Vice Principal Access</button>
     <button class="gtr-btn" type="button" role="tab" id="subTabSchoolLeave" aria-selected="false" style="display:none;" data-tooltip="Admin / Super Admin: add, approve or cancel APS school holidays. On approved leave dates weekly activities (attendance, availability, reminders) are suspended automatically.">🏖️ School Leave Management</button>
   </div>
 
@@ -4361,6 +4373,39 @@ NO</textarea>
     </section>
   </div>
 
+  <div id="hmvpView" style="display:none;"> <!-- r144 -->
+    <section class="assignment-admin-panel" id="hmvpCard">
+      <h3 style="margin:0 0 6px;font-size:15px;">🎖️ Head Master &amp; Vice Principal Access</h3>
+      <div class="class-meta" style="margin-bottom:6px;">A Head Master or Vice Principal sees and manages <b>only the classes of their class groups</b> (Nilai), with the Head Master tools for those classes. Changes to class groups or Active / Inactive apply within a minute; a <b>newly added</b> Head Master / Vice Principal gets the role the next time they sign in. School-wide Head Masters (Script Property HEADMASTER_EMAILS) and the class Room field <i>HM Email:</i> / <i>VP Email:</i> keep working as before. Every change is audited.</div>
+      <div id="hmvpTiles" class="hmvp-tiles" aria-live="polite"></div>
+      <div class="admin-assignment-toolbar" style="margin-top:6px;">
+        <button class="gtr-btn primary" type="button" id="hmvpAddBtn" data-tooltip="Add a Head Master or Vice Principal and choose their class groups.">➕ Add Head Master / Vice Principal</button>
+        <button class="gtr-btn" type="button" id="hmvpDefaultsBtn" style="display:none;" data-tooltip="Adds only the APS default Head Masters / Vice Principals that are missing. Existing records are never changed.">Add the default APS list</button>
+        <button class="gtr-btn" type="button" id="hmvpRefreshBtn" data-tooltip="Reload the list.">Refresh</button>
+        <input type="search" id="hmvpSearch" placeholder="Search name, email or class group" aria-label="Search Head Masters and Vice Principals" autocomplete="off" style="min-width:220px;flex:1;">
+      </div>
+      <div id="hmvpForm" class="gtr-msg-block" style="display:none;margin-top:10px;">
+        <div style="font-weight:700;margin-bottom:8px;" id="hmvpFormTitle">Add Head Master / Vice Principal</div>
+        <div class="sl-grid">
+          <label>Role *<select id="hmvpRole"><option value="HM">Head Master</option><option value="VP">Vice Principal</option></select></label>
+          <label>APS Email *<input type="email" id="hmvpEmail" maxlength="160" placeholder="hm.nilai1_aps9010@avvaiyarpadasalai.org" autocomplete="off"></label>
+          <label>Display Name / Label *<input type="text" id="hmvpName" maxlength="120" placeholder="e.g. Nilai 1 Head Master"></label>
+          <label>Status<select id="hmvpActive"><option value="true">Active</option><option value="false">Inactive</option></select></label>
+          <div class="sl-wide"><div style="font-size:12px;font-weight:600;">Class Scope *</div>
+            <div class="hmvp-scope" id="hmvpScope" role="group" aria-label="Class Scope"></div></div>
+        </div>
+        <div class="admin-assignment-toolbar" style="margin-top:8px;">
+          <button class="gtr-btn primary" type="button" id="hmvpSaveBtn">Save</button>
+          <button class="gtr-btn" type="button" id="hmvpCancelBtn">Close</button>
+        </div>
+      </div>
+      <div id="hmvpConfirm" class="gtr-msg-block warn" style="display:none;margin-top:10px;"></div>
+      <div id="hmvpMsg" style="margin-top:10px;" aria-live="polite"></div>
+      <div class="report-table-wrap" style="margin-top:8px;"><table class="report-table" id="hmvpTable"><thead><tr><th>Role</th><th>Name / Label</th><th>APS Email</th><th>Class Scope</th><th>Status</th><th>Last Updated</th><th>Actions</th></tr></thead><tbody id="hmvpBody"><tr><td colspan="7">Loading…</td></tr></tbody></table></div>
+      <details id="hmvpHistory" style="margin-top:10px;"><summary>Change history (latest 50)</summary><div id="hmvpHistoryBody" class="class-meta" style="margin-top:6px;"></div></details>
+    </section>
+  </div>
+
   <div id="maintenanceView" style="display:none;">
     <section class="assignment-admin-panel" id="maintCard" style="display:none;">
       <h3 style="margin:0 0 6px;font-size:15px;">🛡️ System Backup &amp; Audit Archive</h3>
@@ -5027,7 +5072,7 @@ NO</textarea>
       if (currentUser.roleLabel) roleLabel = currentUser.roleLabel; // r54: e.g. "On-Call Coordinator" (read-only, all classes)
       apsApplyTabAccess_(); // r56
       var displayName = currentUser.name || currentUser.email || 'Unrecognized account';
-      el.title = currentUser.roleLabel ? currentUser.roleLabel + ' — read-only, showing all classrooms' : (ROLE_LABELS[currentUser.role] || '');
+      el.title = currentUser.roleLabel && currentUser.role !== 'headmaster' ? currentUser.roleLabel + ' — read-only, showing all classrooms' : currentUser.hmVpScope ? currentUser.roleLabel + ' — class groups: ' + currentUser.hmVpScope : (ROLE_LABELS[currentUser.role] || ''); // r144: HM / VP
       // Only the name/role text is rewritten here — #userCountryFlag is a
       // separate child span (see the HTML) so it's untouched by this running
       // again on every poll, and doesn't need to be re-fetched or reset.
@@ -6873,12 +6918,12 @@ NO</textarea>
       ['rl-approvals-tab', 'rlApprovals'], ['tabAttendance', 'attendance'], ['tabExamination', 'exam'], ['tabMeetPreview', 'meetPreview'], ['tabZohoSync', 'zohoSync'],
       ['tabTickets', 'tickets'], ['tkSubMine', 'tickets.self'], ['tkSubAssigned', 'tickets.self'], ['tkSubCreate', 'tickets.self'],
       ['tkSubAll', 'tickets.all'], ['tkSubReports', 'tickets.reports'], ['tkSubSettings', 'tickets.settings'], ['tabTeacherAvail', 'classes.teacherAvail'], ['subTabCoverage', 'classes.coverage'], ['subTabCoverageTracking', 'classes.coverageTracking'], ['subTabTempTeacher', 'classes.tempTeacher'],
-      ['tabAdminControl', 'adminControl'], ['subTabAccess', 'adminControl.access'], ['subTabUserRoles', 'adminControl.userRoles'], ['subTabBackup', 'adminControl.backup'], ['subTabSchoolLeave', 'adminControl.schoolLeave'], ['tabTeacherMgmt', 'teacherMgmt'], ['subTabTaAppreciation', 'teacherMgmt.appreciation'], ['subTabTaUserCountry', 'teacherMgmt.userCountry']];
+      ['tabAdminControl', 'adminControl'], ['subTabAccess', 'adminControl.access'], ['subTabUserRoles', 'adminControl.userRoles'], ['subTabBackup', 'adminControl.backup'], ['subTabSchoolLeave', 'adminControl.schoolLeave'], ['subTabHmVp', 'adminControl.hmVp'], ['tabTeacherMgmt', 'teacherMgmt'], ['subTabTaAppreciation', 'teacherMgmt.appreciation'], ['subTabTaUserCountry', 'teacherMgmt.userCountry']];
     var AC_SEL_KEYS_ = [['[data-exam-section="announcements"]', 'exam.announcements'], ['[data-exam-section="classwork"]', 'exam.classwork'],
       ['[data-exam-section="questionPaper"]', 'exam.questionPaper'], ['[data-exam-section="grading"]', 'exam.grading'],
       ['[data-ltr-type="reference"]', 'letters.reference'], ['[data-ltr-type="appreciation"]', 'letters.appreciation'], ['[data-ltr-type="teacherLetter"]', 'letters.teacherLetter']];
     var AC_VIEW_KEYS_ = { directory: 'directory.search', onboarding: 'directory.onboarding', kb: 'kb', classChange: 'classChange', assignClassroom: 'assignClassroom',
-      userRoles: 'adminControl.userRoles', schoolLeave: 'adminControl.schoolLeave', referenceLetter: 'letters', referenceLetterApprovals: 'rlApprovals', attendance: 'attendance', examination: 'exam',
+      userRoles: 'adminControl.userRoles', schoolLeave: 'adminControl.schoolLeave', hmVp: 'adminControl.hmVp', referenceLetter: 'letters', referenceLetterApprovals: 'rlApprovals', attendance: 'attendance', examination: 'exam',
       teacherAvail: 'classes.teacherAvail', coverage: 'classes.coverage', coverageTracking: 'classes.coverageTracking', tempTeacher: 'classes.tempTeacher', zohoSync: 'zohoSync', tamilThadam: 'tamilThadam', specialClasses: 'specialClasses', applyLeave: 'applyLeave', meetPreview: 'meetPreview', maintenance: 'adminControl.backup', tickets: 'tickets', accessControl: 'adminControl.access', teacherMgmt: 'teacherMgmt' };
     function apsTabOk(key) {
       var m = currentUser && currentUser.tabAccess;
@@ -6910,6 +6955,7 @@ NO</textarea>
       if (view === 'tempTeacher' && !ttmOk_()) return 'classes'; // r89
       if (view === 'zohoSync' && !acIsAdmin_()) return 'classes'; // r70: Admin / Super Admin only
       if (view === 'schoolLeave' && !acIsAdmin_()) return 'classes'; // r110: Admin / Super Admin only
+      if (view === 'hmVp' && !acIsAdmin_()) return 'classes'; // r144: Admin / Super Admin only
       if (view === 'tamilThadam' && !tdOk_()) return 'classes'; // r74: students only
       if (view === 'specialClasses' && !scOk_()) return 'classes'; // r79
       if (view === 'assignMon' && !amOk_()) return 'classes'; // r85
@@ -6920,7 +6966,7 @@ NO</textarea>
       if (!key || apsTabOk(key)) return view;
       if (view === 'directory' && apsTabOk('directory.onboarding')) return 'onboarding';
       if (view === 'onboarding' && apsTabOk('directory.search')) return 'directory';
-      if (view === 'userRoles' || view === 'maintenance' || view === 'schoolLeave') { var f = acFirstAdminView_(); if (f !== view && apsTabOk(AC_VIEW_KEYS_[f])) return f; }
+      if (view === 'userRoles' || view === 'maintenance' || view === 'schoolLeave' || view === 'hmVp') { var f = acFirstAdminView_(); if (f !== view && apsTabOk(AC_VIEW_KEYS_[f])) return f; }
       return 'classes';
     }
     /** r75: Classes (or its Google Classroom list) is off for this role → open another Classes sub-tab the role can use;
@@ -6942,10 +6988,10 @@ NO</textarea>
     }
     function acSyncSubTabs_() {
       var row = document.getElementById('acSubTabs'); if (!row) return;
-      var on = currentView === 'accessControl' || currentView === 'userRoles' || currentView === 'maintenance' || currentView === 'schoolLeave';
+      var on = currentView === 'accessControl' || currentView === 'userRoles' || currentView === 'maintenance' || currentView === 'schoolLeave' || currentView === 'hmVp';
       row.style.display = on && acIsAdmin_() ? '' : 'none';
-      var vis = { subTabAccess: acIsAdmin_(), subTabUserRoles: roleCan('seeUserRoleTab'), subTabBackup: acIsAdmin_(), subTabSchoolLeave: acIsAdmin_() && apsTabOk('adminControl.schoolLeave') };
-      [['subTabAccess', 'accessControl'], ['subTabUserRoles', 'userRoles'], ['subTabBackup', 'maintenance'], ['subTabSchoolLeave', 'schoolLeave']].forEach(function (x) {
+      var vis = { subTabAccess: acIsAdmin_(), subTabUserRoles: roleCan('seeUserRoleTab'), subTabBackup: acIsAdmin_(), subTabSchoolLeave: acIsAdmin_() && apsTabOk('adminControl.schoolLeave'), subTabHmVp: acIsAdmin_() && apsTabOk('adminControl.hmVp') };
+      [['subTabAccess', 'accessControl'], ['subTabUserRoles', 'userRoles'], ['subTabBackup', 'maintenance'], ['subTabSchoolLeave', 'schoolLeave'], ['subTabHmVp', 'hmVp']].forEach(function (x) {
         var b = document.getElementById(x[0]), sel = currentView === x[1];
         b.style.display = vis[x[0]] ? '' : 'none';
         b.classList.toggle('primary', sel); b.setAttribute('aria-selected', sel ? 'true' : 'false');
@@ -7106,6 +7152,7 @@ NO</textarea>
       document.getElementById('meetPreviewView').style.display = view === 'meetPreview' ? '' : 'none';
       document.getElementById('maintenanceView').style.display = view === 'maintenance' ? '' : 'none';
       document.getElementById('schoolLeaveView').style.display = view === 'schoolLeave' ? '' : 'none'; // r110
+      document.getElementById('hmvpView').style.display = view === 'hmVp' ? '' : 'none'; // r144
       document.getElementById('accessControlView').style.display = view === 'accessControl' ? '' : 'none';
       document.getElementById('coverageView').style.display = view === 'coverage' ? '' : 'none';
       document.getElementById('cctView').style.display = view === 'coverageTracking' ? '' : 'none'; // r70
@@ -7122,7 +7169,7 @@ NO</textarea>
       document.getElementById('tabTeacherMgmt').classList.toggle('active', view === 'teacherMgmt');
       document.getElementById('tabAssignMon').classList.toggle('active', view === 'assignMon');
       document.getElementById('tabZohoSync').classList.toggle('active', view === 'zohoSync');
-      document.getElementById('tabAdminControl').classList.toggle('active', view === 'accessControl' || view === 'userRoles' || view === 'maintenance' || view === 'schoolLeave');
+      document.getElementById('tabAdminControl').classList.toggle('active', view === 'accessControl' || view === 'userRoles' || view === 'maintenance' || view === 'schoolLeave' || view === 'hmVp');
       acSyncSubTabs_();
       document.getElementById('ticketsView').style.display = view === 'tickets' ? '' : 'none';
       document.getElementById('tabTickets').classList.toggle('active', view === 'tickets');
@@ -7149,6 +7196,7 @@ NO</textarea>
       if (view === 'userRoles') loadUserRoles();
       if (view === 'maintenance') loadMaintenance_();
       if (view === 'schoolLeave') slLoad_(); // r110
+      if (view === 'hmVp') hmvpLoad_(); // r144
       if (view === 'tickets') tkOpen_();
       if (view === 'referenceLetter') loadReferenceLetterView();
       if (view === 'referenceLetterApprovals') loadReferenceLetterApprovalsView();
@@ -8482,6 +8530,106 @@ NO</textarea>
       }
     });
     /* ===== r110: School Leave Management (Admin / Super Admin). The server re-checks the role on every call. ===== */
+    /* ---------- r144: Admin Control → Head Master & Vice Principal Access (server re-checks Admin / Super Admin on every call) ---------- */
+    var hmvp = { data: null, editId: '', busy: false };
+    function hmvpEl_(id) { return document.getElementById(id); }
+    function hmvpMsg_(html, kind) { hmvpEl_('hmvpMsg').innerHTML = html ? '<div class="gtr-msg-block ' + (kind || '') + '">' + html + '</div>' : ''; }
+    function hmvpLoad_() {
+      if (!acIsAdmin_()) { hmvpEl_('hmvpCard').style.display = 'none'; return; }
+      hmvpEl_('hmvpCard').style.display = '';
+      hmvpEl_('hmvpTiles').innerHTML = '<div class="class-meta">Loading…</div>';
+      apsScriptRun.withSuccessHandler(function (d) { hmvp.data = d; hmvpRender_(); }).withFailureHandler(function (err) {
+        hmvpEl_('hmvpTiles').innerHTML = '';
+        hmvpMsg_('Could not load the Head Master / Vice Principal list: ' + escapeHtml(err && err.message || String(err)), 'error');
+      }).getHmVpAssignments();
+    }
+    function hmvpRender_() {
+      var d = hmvp.data || { assignments: [], counts: {} }, c = d.counts || {}, q = String(hmvpEl_('hmvpSearch').value || '').trim().toLowerCase();
+      var tile = function (n, l) { return '<div class="hmvp-tile"><b>' + escapeHtml(String(n || 0)) + '</b><span>' + escapeHtml(l) + '</span></div>'; };
+      hmvpEl_('hmvpTiles').innerHTML = tile(c.hm, 'Head Masters') + tile(c.vp, 'Vice Principals') + tile(c.active, 'Active Assignments') + (c.inactive ? tile(c.inactive, 'Inactive') : '');
+      hmvpEl_('hmvpDefaultsBtn').style.display = d.missingDefaults ? '' : 'none';
+      hmvpEl_('hmvpDefaultsBtn').textContent = 'Add the default APS list (' + (d.missingDefaults || 0) + ' missing)';
+      var list = (d.assignments || []).filter(function (a) { return !q || [a.displayName, a.email, a.scopeText, a.roleLabel].join(' ').toLowerCase().indexOf(q) > -1; });
+      hmvpEl_('hmvpBody').innerHTML = list.length ? list.map(function (a) {
+        var btn = function (act, label, tip) { return '<button class="gtr-btn" type="button" data-hmvp-act="' + act + '" data-hmvp-id="' + escapeHtml(a.id) + '" title="' + escapeHtml(tip) + '">' + label + '</button>'; };
+        var acts = [btn('edit', 'Edit', 'Edit role, email, label or class scope'), btn('scope', 'View Scope', 'Show the class groups'), a.active ? btn('off', 'Deactivate', 'Remove HM / VP class access (the record is kept)') : btn('on', 'Activate', 'Give the HM / VP class access again')];
+        return '<tr class="' + (a.active ? '' : 'hmvp-inactive') + '"><td><span class="hmvp-pill ' + escapeHtml(a.role) + '">' + escapeHtml(a.role === 'HM' ? 'HEAD MASTER' : 'VICE PRINCIPAL') + '</span></td>' +
+          '<td><b>' + escapeHtml(a.displayName) + '</b></td><td style="word-break:break-all;">' + escapeHtml(a.email) + '</td><td>' + escapeHtml(a.scopeText) + '</td>' +
+          '<td><span class="hmvp-pill ' + (a.active ? 'on' : 'off') + '">' + (a.active ? 'ACTIVE' : 'INACTIVE') + '</span></td>' +
+          '<td class="class-meta">' + escapeHtml(a.updatedAt || a.createdAt || '') + '<br>' + escapeHtml(a.updatedBy || a.createdBy || '') + '</td><td><div class="sl-actions">' + acts.join('') + '</div></td></tr>';
+      }).join('') : '<tr><td colspan="7">' + (q ? 'No match.' : 'No Head Master or Vice Principal yet. Use ➕ Add Head Master / Vice Principal' + (d.missingDefaults ? ' or Add the default APS list.' : '.')) + '</td></tr>';
+      hmvpEl_('hmvpHistoryBody').innerHTML = (d.audit || []).length ? '<div class="report-table-wrap"><table class="report-table"><thead><tr><th>When</th><th>By</th><th>Action</th><th>Account</th><th>Role</th><th>Class Scope</th><th>Status</th></tr></thead><tbody>' +
+        d.audit.map(function (r) {
+          var ch = function (a, b) { return a === b || !a ? escapeHtml(b || '') : escapeHtml(a) + ' → ' + escapeHtml(b || ''); };
+          return '<tr><td>' + escapeHtml(r.Timestamp) + '</td><td>' + escapeHtml(r.Acting_User) + '</td><td>' + escapeHtml(r.Action) + '</td><td style="word-break:break-all;">' + escapeHtml(r.Target_Email) + '</td><td>' + ch(r.Previous_Role, r.New_Role) + '</td><td>' + ch(r.Previous_Scope, r.New_Scope) + '</td><td>' + ch(r.Previous_Status, r.New_Status) + '</td></tr>';
+        }).join('') + '</tbody></table></div>' : 'No changes recorded yet.';
+    }
+    function hmvpScopeBoxes_(selected) {
+      var d = hmvp.data || { scopeOptions: [] }, sel = {}; (selected || []).forEach(function (x) { sel[x] = true; });
+      var box = function (v, label) { return '<label><input type="checkbox" value="' + escapeHtml(v) + '"' + (sel[v] ? ' checked' : '') + '> ' + escapeHtml(label) + '</label>'; };
+      hmvpEl_('hmvpScope').innerHTML = box('ALL', 'All Classes') + (d.scopeOptions || []).map(function (o) { return box(o, o); }).join('');
+      hmvpScopeSync_();
+    }
+    function hmvpScopeSync_() {
+      var all = hmvpEl_('hmvpScope').querySelector('input[value="ALL"]'); if (!all) return;
+      Array.prototype.forEach.call(hmvpEl_('hmvpScope').querySelectorAll('input:not([value="ALL"])'), function (i) { i.disabled = all.checked; if (all.checked) i.checked = false; });
+    }
+    function hmvpOpenForm_(a) {
+      hmvp.editId = a ? a.id : '';
+      hmvpEl_('hmvpFormTitle').textContent = a ? 'Edit ' + (a.role === 'HM' ? 'Head Master' : 'Vice Principal') : 'Add Head Master / Vice Principal';
+      hmvpEl_('hmvpRole').value = a ? a.role : 'HM'; hmvpEl_('hmvpEmail').value = a ? a.email : ''; hmvpEl_('hmvpName').value = a ? a.displayName : '';
+      hmvpEl_('hmvpActive').value = a ? String(!!a.active) : 'true'; hmvpEl_('hmvpActive').disabled = !!a; // edits use Activate / Deactivate
+      hmvpScopeBoxes_(a ? a.scope : []);
+      hmvpEl_('hmvpForm').style.display = ''; hmvpEl_('hmvpConfirm').style.display = 'none'; hmvpMsg_(''); hmvpEl_('hmvpEmail').focus();
+    }
+    function hmvpCall_(fn, args, done) {
+      if (hmvp.busy) return; hmvp.busy = true; hmvpMsg_('Saving…');
+      var r = apsScriptRun.withSuccessHandler(function (res) { hmvp.busy = false; hmvp.data = res; hmvpRender_(); done(res); }).withFailureHandler(function (err) { hmvp.busy = false; hmvpMsg_(escapeHtml(err && err.message || String(err)), 'error'); });
+      r[fn].apply(r, args);
+    }
+    function hmvpSave_() {
+      var email = String(hmvpEl_('hmvpEmail').value || '').trim().toLowerCase(), name = String(hmvpEl_('hmvpName').value || '').trim();
+      var scope = Array.prototype.map.call(hmvpEl_('hmvpScope').querySelectorAll('input:checked'), function (i) { return i.value; });
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { hmvpMsg_('Enter a valid APS email address.', 'error'); hmvpEl_('hmvpEmail').focus(); return; }
+      var doms = (hmvp.data && hmvp.data.domains) || []; if (doms.length && doms.indexOf(email.split('@')[1]) < 0) { hmvpMsg_('Use an APS organization email (' + escapeHtml(doms.join(', ')) + ').', 'error'); hmvpEl_('hmvpEmail').focus(); return; }
+      if (!name) { hmvpMsg_('Enter a display name / label.', 'error'); hmvpEl_('hmvpName').focus(); return; }
+      if (!scope.length) { hmvpMsg_('Choose at least one class group, or All Classes.', 'error'); return; }
+      var form = { id: hmvp.editId, role: hmvpEl_('hmvpRole').value, email: email, displayName: name, scope: scope, active: hmvpEl_('hmvpActive').value === 'true' };
+      hmvpCall_('saveHmVpAssignment', [form], function () { hmvpEl_('hmvpForm').style.display = 'none'; hmvpMsg_('Saved: <b>' + escapeHtml(name) + '</b> (' + escapeHtml(email) + ').', 'success'); showToast('Head Master / Vice Principal saved.'); });
+    }
+    function hmvpAsk_(text, yesLabel, onYes) {
+      var box = hmvpEl_('hmvpConfirm');
+      box.innerHTML = text + '<div class="admin-assignment-toolbar" style="margin-top:8px;"><button class="gtr-btn primary" type="button" id="hmvpConfirmYes">' + escapeHtml(yesLabel) + '</button><button class="gtr-btn" type="button" id="hmvpConfirmNo">Cancel</button></div>';
+      box.style.display = ''; hmvpMsg_('');
+      hmvpEl_('hmvpConfirmYes').onclick = function () { box.style.display = 'none'; onYes(); };
+      hmvpEl_('hmvpConfirmNo').onclick = function () { box.style.display = 'none'; };
+      hmvpEl_('hmvpConfirmNo').focus();
+    }
+    function hmvpWire_() {
+      if (!hmvpEl_('hmvpCard')) return;
+      hmvpEl_('hmvpAddBtn').addEventListener('click', function () { hmvpOpenForm_(null); });
+      hmvpEl_('hmvpRefreshBtn').addEventListener('click', hmvpLoad_);
+      hmvpEl_('hmvpSearch').addEventListener('input', hmvpRender_);
+      hmvpEl_('hmvpCancelBtn').addEventListener('click', function () { hmvpEl_('hmvpForm').style.display = 'none'; });
+      hmvpEl_('hmvpSaveBtn').addEventListener('click', hmvpSave_);
+      hmvpEl_('hmvpScope').addEventListener('change', function (e) { if (e.target && e.target.value === 'ALL') hmvpScopeSync_(); else if (e.target && e.target.checked) { var all = hmvpEl_('hmvpScope').querySelector('input[value="ALL"]'); if (all) all.checked = false; } });
+      hmvpEl_('hmvpDefaultsBtn').addEventListener('click', function () {
+        hmvpAsk_('Add the APS default Head Masters / Vice Principals that are <b>missing</b>? Existing records are never changed.', 'Add missing', function () {
+          hmvpCall_('addDefaultHmVpAssignments', [], function (res) { var s = res && res.seeded || {}; hmvpMsg_('Added <b>' + (s.added || 0) + '</b>; ' + (s.skipped || 0) + ' already present (not changed).', 'success'); });
+        });
+      });
+      hmvpEl_('hmvpBody').addEventListener('click', function (e) {
+        var b = e.target.closest ? e.target.closest('[data-hmvp-act]') : null; if (!b) return;
+        var id = b.getAttribute('data-hmvp-id'), a = ((hmvp.data && hmvp.data.assignments) || []).filter(function (x) { return x.id === id; })[0]; if (!a) return;
+        var act = b.getAttribute('data-hmvp-act'), who = '<b>' + escapeHtml(a.displayName) + '</b> (' + escapeHtml(a.email) + ')';
+        if (act === 'edit') return hmvpOpenForm_(a);
+        if (act === 'scope') return hmvpMsg_(who + ' — ' + escapeHtml(a.roleLabel) + ' · class groups: <b>' + escapeHtml(a.scopeText) + '</b>', '');
+        if (act === 'off') return hmvpAsk_('Deactivate ' + who + '? The ' + escapeHtml(a.roleLabel) + ' class access stops within a minute. The record and its history are kept.', 'Deactivate', function () {
+          hmvpCall_('setHmVpAssignmentStatus', [a.id, false], function () { hmvpMsg_('Deactivated: ' + who + '.', 'success'); });
+        });
+        if (act === 'on') return hmvpCall_('setHmVpAssignmentStatus', [a.id, true], function () { hmvpMsg_('Activated: ' + who + ' — class groups: ' + escapeHtml(a.scopeText) + '.', 'success'); });
+      });
+    }
     var sl = { data: null, editId: '', busy: false, pending: null };
     function slEl_(id) { return document.getElementById(id); }
     function slFmt_(d) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(d || '')); if (!m) return String(d || ''); return new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], 12)).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }); }
@@ -13869,6 +14017,8 @@ NO</textarea>
     document.getElementById('subTabUserRoles').addEventListener('click', function () { switchView('userRoles'); });
     document.getElementById('subTabBackup').addEventListener('click', function () { switchView('maintenance'); });
     document.getElementById('subTabSchoolLeave').addEventListener('click', function () { switchView('schoolLeave'); }); // r110
+    document.getElementById('subTabHmVp').addEventListener('click', function () { switchView('hmVp'); }); // r144
+    hmvpWire_(); // r144
     acWire_();
     document.getElementById('tabTickets').addEventListener('click', function () { switchView('tickets'); });
     document.getElementById('tabTeacherAvail').addEventListener('click', function () { switchView('teacherAvail'); });

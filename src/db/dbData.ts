@@ -3,7 +3,7 @@
  * Google Sheets. Used only when every requested sheet has a fresh copy (≤ maxAgeMs); otherwise, or if the database
  * is not reachable, the read goes to Google Sheets exactly as before — the page never breaks because of the database.
  */
-import type { DataSource, SheetGrid, SheetSnapshot, WorkbookKey, ValuesRequest, AccessOverrides, Course } from '../data/types';
+import type { DataSource, SheetGrid, SheetSnapshot, WorkbookKey, ValuesRequest, AccessOverrides, Course, HmVpAssignment } from '../data/types';
 import { TITLES_ROW, describeDbError, type SheetStore, type OwnedStore, type OwnedSheet } from './sheetStore';
 import { dateToSerial } from '../gas/runtime';
 import { requestEmail } from '../app/requestContext';
@@ -43,6 +43,7 @@ export class DbBackedDataSource implements DataSource {
 
   readCourses(): Promise<Course[]> { return this.inner.readCourses(); }
   readConfiguredUserRoles(): Promise<Record<string, string>> { return this.inner.readConfiguredUserRoles(); }
+  readHmVpAssignments(): Promise<HmVpAssignment[]> { return this.inner.readHmVpAssignments ? this.inner.readHmVpAssignments() : Promise.resolve([]); } // v0.26.0
   readAccessOverrides(): Promise<AccessOverrides> { return this.inner.readAccessOverrides(); }
   /** v0.23.4: Sheets.Values.batchGet (UNFORMATTED_VALUE + SERIAL_NUMBER, the only form Code.gs uses — attendance week sheets)
    *  answered from the verified copy when its reads are on and clean; anything else, or any doubt, goes to Google as before. */

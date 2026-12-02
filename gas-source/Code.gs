@@ -790,7 +790,7 @@ var ROSTER_HIDDEN_STAFF_VISIBLE_PROP_KEY = 'rosterHiddenStaffVisible_v1';
 /** True if `email` is one of the Headmaster/Admin/support-staff accounts the "Hide/Show" toggle applies to (see ROSTER_HIDDEN_STAFF_EMAILS above). O(1) — a single object-key lookup, not an array scan. */
 function isRosterHiddenStaffEmail_(email) {
   var normalized = normalizeEmail_(email);
-  return !!normalized && !!ROSTER_HIDDEN_STAFF_EMAIL_SET_[normalized];
+  return !!normalized && (!!ROSTER_HIDDEN_STAFF_EMAIL_SET_[normalized] || !!hmvpActiveEmailSet_()[normalized]); // r144: + active HM / VP (Admin list), like HEADMASTER_EMAILS
 }
 
 /** Current state of the toolbar "Hide/Show" toggle — true = accounts in ROSTER_HIDDEN_STAFF_EMAILS are currently shown on every roster (an explicit override); false (the default) = hidden. Any signed-in viewer may read this (needed just to render the toolbar button's own label/state correctly) — only setRosterHiddenStaffVisible() below is permission-gated. */
@@ -1095,6 +1095,316 @@ function deleteDashboardUserRole(sessionToken, email) {
   return getDashboardUserRoles(sessionToken);
 }
 
+/* ============================================================================
+ *  r144 — HEAD MASTER & VICE PRINCIPAL ACCESS (Admin Control → Head Master & Vice Principal Access)
+ *
+ *  One Admin-managed list (sheet Dashboard_HM_VP_Access in the main workbook — read by Apps Script AND by Azure, the same
+ *  pattern as Dashboard_User_Roles) says who is a Head Master (HM) or Vice Principal (VP) and which class groups they cover.
+ *  Class groups are the dashboard's own Nilai groups (NILAI_FILTER_OPTIONS: MUNMAZHALAI … NILAI 8, THULIR) and a class's
+ *  group comes from extractNilaiFromCourseName_ (safe: "NILAI 1" never matches "NILAI 10", "MAZHALAI" never "MUNMAZHALAI").
+ *
+ *  Role: an active HM or VP signs in with the existing 'headmaster' dashboard role (same actions, same Access Control
+ *  column — user decision r144), shown as "Head Master" / "Vice Principal". Order: Super Admin → BOD → Admin →
+ *  HEADMASTER_EMAILS (school-wide, unchanged, every class) → HM / VP from this list → On-Call Coordinator → User Roles →
+ *  Teacher → Student. A teacher who is also an HM / VP gets the HM / VP role.
+ *  Scope: hmvpScopeForViewer_ is the ONE place that says which classes a Head Master may use — null = every class
+ *  (HEADMASTER_EMAILS, a 'headmaster' from User Roles, or scope "All Classes"), otherwise the class groups. Every Head
+ *  Master check that opens a class goes through hmvpCourseAllowed_ / isAdminOrHmForCourse_ (server-side).
+ *  Room-field "HM Email:" / "VP Email:" (class level, role 'teacher') is unchanged and still gives that one class.
+ *  Changes apply within HMVP_CACHE_SECONDS_ (scope, deactivation); a NEW HM / VP gets the role at the next sign-in.
+ *  Admin / Super Admin only (server-side: hmvpRequireAdmin_ + Access Control key adminControl.hmVp). Every change is
+ *  audited in Dashboard_HM_VP_Audit. Records are never deleted — Active / Inactive.
+ * ========================================================================== */
+var HMVP_SHEET_ = 'Dashboard_HM_VP_Access';
+var HMVP_HEADER_ = ['ID', 'Email', 'Role', 'Display_Name', 'Scope', 'Active', 'Created_At', 'Created_By', 'Updated_At', 'Updated_By'];
+var HMVP_AUDIT_SHEET_ = 'Dashboard_HM_VP_Audit';
+var HMVP_AUDIT_HEADER_ = ['Timestamp', 'Acting_User', 'Action', 'Target_Email', 'Previous_Role', 'New_Role', 'Previous_Scope', 'New_Scope', 'Previous_Status', 'New_Status'];
+var HMVP_CACHE_KEY_ = 'aps_hmvp_v1';
+var HMVP_CACHE_SECONDS_ = 60;
+var HMVP_ROLE_LABELS_ = { HM: 'Head Master', VP: 'Vice Principal' };
+var HMVP_ALL_ = 'ALL';
+var HMVP_MSG_ = {
+  unauthorized: 'Unauthorized: only an Admin or Super Admin can manage Head Master & Vice Principal access.',
+  duplicate: 'This APS account already has an HM/VP assignment.',
+  duplicateInactive: 'This APS account already has an inactive HM/VP assignment — use Edit or Activate on that row instead of adding it again.',
+  email: 'Enter a valid APS email address (e.g. hm.nilai1_aps9010@avvaiyarpadasalai.org).',
+  role: 'Choose the role: Head Master or Vice Principal.',
+  name: 'Enter a display name / label (e.g. Nilai 1 Head Master).',
+  scope: 'Choose at least one class group, or All Classes.',
+  notFound: 'That HM/VP assignment was not found — please refresh.',
+  busy: 'Another change is being saved — please try again in a moment.'
+};
+/** r144: the default APS list (create-if-missing only; an existing record for the same email is never changed). */
+var HMVP_DEFAULTS_ = [
+  { id: 'HM-MUNMAZHALAI', email: 'hm.munmazhalai_aps9008@avvaiyarpadasalai.org', role: 'HM', displayName: 'Munmazhalai Head Master', scope: ['MUNMAZHALAI'] },
+  { id: 'HM-MAZHALAI', email: 'hm.mazhalai_aps9009@avvaiyarpadasalai.org', role: 'HM', displayName: 'Mazhalai Head Master', scope: ['MAZHALAI'] },
+  { id: 'HM-NILAI1', email: 'hm.nilai1_aps9010@avvaiyarpadasalai.org', role: 'HM', displayName: 'Nilai 1 Head Master', scope: ['NILAI 1'] },
+  { id: 'HM-NILAI2', email: 'hm.nilai2_aps9011@avvaiyarpadasalai.org', role: 'HM', displayName: 'Nilai 2 Head Master', scope: ['NILAI 2'] },
+  { id: 'HM-NILAI3', email: 'hm.nilai3_aps9012@avvaiyarpadasalai.org', role: 'HM', displayName: 'Nilai 3 Head Master', scope: ['NILAI 3'] },
+  { id: 'HM-NILAI4', email: 'hm.nilai4_aps9013@avvaiyarpadasalai.org', role: 'HM', displayName: 'Nilai 4 Head Master', scope: ['NILAI 4'] },
+  { id: 'HM-NILAI5', email: 'hm.nilai5_aps9014@avvaiyarpadasalai.org', role: 'HM', displayName: 'Nilai 5 Head Master', scope: ['NILAI 5'] },
+  { id: 'HM-NILAI6', email: 'hm.nilai6_aps9015@avvaiyarpadasalai.org', role: 'HM', displayName: 'Nilai 6 Head Master', scope: ['NILAI 6'] },
+  { id: 'HM-NILAI7', email: 'hm.nilai7_aps9016@avvaiyarpadasalai.org', role: 'HM', displayName: 'Nilai 7 Head Master', scope: ['NILAI 7'] },
+  { id: 'HM-NILAI8', email: 'hm.nilai8_aps9017@avvaiyarpadasalai.org', role: 'HM', displayName: 'Nilai 8 Head Master', scope: ['NILAI 8'] },
+  { id: 'VP-ARUMBU', email: 'vp.arumbu_aps9003@avvaiyarpadasalai.org', role: 'VP', displayName: 'Arumbu Vice Principal', scope: ['MUNMAZHALAI', 'MAZHALAI', 'NILAI 1'] },
+  { id: 'VP-MOTTU', email: 'vp.mottu_aps9004@avvaiyarpadasalai.org', role: 'VP', displayName: 'Mottu Vice Principal', scope: ['NILAI 2', 'NILAI 3'] },
+  { id: 'VP-MUGAI', email: 'vp.mugai_aps9005@avvaiyarpadasalai.org', role: 'VP', displayName: 'Mugai Vice Principal', scope: ['NILAI 4', 'NILAI 5'] },
+  { id: 'VP-MALAR', email: 'vp.malar_aps9006@avvaiyarpadasalai.org', role: 'VP', displayName: 'Malar Vice Principal', scope: ['NILAI 6'] } // "nilai6, nilai6, nilai6" in the request = one NILAI 6
+];
+
+/** The class groups an HM / VP can be given (the dashboard's Nilai groups — no second naming convention). */
+function hmvpScopeOptions_() { return NILAI_FILTER_OPTIONS.slice(1); }
+/** Text → clean scope list: ['ALL'] or valid class groups (case-insensitive, duplicates dropped, catalogue order). */
+function hmvpParseScope_(raw) {
+  var parts = Array.isArray(raw) ? raw.map(String) : String(raw || '').split(/\s*[,;|]\s*/);
+  var want = {};
+  parts.forEach(function (p) {
+    var k = String(p || '').trim().toUpperCase().replace(/\s+/g, ' ');
+    if (!k) return;
+    if (k === HMVP_ALL_ || k === 'ALL CLASSES') { want[HMVP_ALL_] = true; return; }
+    var compact = k.replace(/[^A-Z0-9]+/g, '');
+    hmvpScopeOptions_().forEach(function (o) { if (o.toUpperCase() === k || o.toUpperCase().replace(/[^A-Z0-9]+/g, '') === compact) want[o] = true; });
+  });
+  if (want[HMVP_ALL_]) return [HMVP_ALL_];
+  return hmvpScopeOptions_().filter(function (o) { return want[o]; });
+}
+function hmvpScopeText_(scope) { return (scope || []).indexOf(HMVP_ALL_) > -1 ? 'All Classes' : (scope || []).join(', '); }
+function hmvpBool_(v) { return v === true || v === 1 || String(v).trim().toUpperCase() === 'TRUE' || String(v).trim().toUpperCase() === 'ACTIVE'; }
+function hmvpCellText_(v) { return v instanceof Date ? Utilities.formatDate(v, APS_TZ, 'yyyy-MM-dd HH:mm:ss') : String(v === undefined || v === null ? '' : v); }
+
+/** Every assignment (active and inactive). One sheet read, cached HMVP_CACHE_SECONDS_ and once per request. Read-only:
+ *  a missing sheet means "no assignments" (Azure's copied readers can never create it). */
+var HMVP_MEMO_ = null; // r144: read once per execution (cleared by every HM / VP save)
+var HMVP_EMAILS_MEMO_ = null;
+function hmvpReadAll_() { if (!HMVP_MEMO_) HMVP_MEMO_ = hmvpReadAllRaw_(); return HMVP_MEMO_; }
+function hmvpReadAllRaw_() {
+  var cache = CacheService.getScriptCache();
+  var hit = null;
+  try { hit = cache.get(HMVP_CACHE_KEY_); } catch (eC) { hit = null; }
+  if (hit) { try { return JSON.parse(hit); } catch (eJ) { /* re-read */ } }
+  var out = [];
+  try {
+    var sh = getWorkbook_().getSheetByName(HMVP_SHEET_);
+    if (sh && sh.getLastRow() > 1) {
+      sh.getRange(2, 1, sh.getLastRow() - 1, HMVP_HEADER_.length).getValues().forEach(function (r, i) {
+        var email = normalizeEmail_(String(r[1] || ''));
+        var role = String(r[2] || '').trim().toUpperCase();
+        if (!email || !HMVP_ROLE_LABELS_[role]) return;
+        out.push({ id: String(r[0] || ''), email: email, role: role, displayName: String(r[3] || ''), scope: hmvpParseScope_(r[4]), active: hmvpBool_(r[5]),
+          createdAt: hmvpCellText_(r[6]), createdBy: String(r[7] || ''), updatedAt: hmvpCellText_(r[8]), updatedBy: String(r[9] || ''), row: i + 2 });
+      });
+    }
+  } catch (e) { console.warn('[HM/VP] CONFIG LOAD failed — no HM/VP assignments used: ' + (e && e.message)); }
+  try { cache.put(HMVP_CACHE_KEY_, JSON.stringify(out), HMVP_CACHE_SECONDS_); } catch (eP) { /* cache is an optimisation only */ }
+  return out;
+}
+/** The active assignment of this email, or null. */
+function hmvpActiveFor_(email) {
+  var e = normalizeEmail_(email);
+  if (!e) return null;
+  var all = hmvpReadAll_();
+  for (var i = 0; i < all.length; i++) if (all[i].active && all[i].email === e) return all[i];
+  return null;
+}
+/** { email: true } of every active HM / VP (hidden-staff list and attendance exclusions, like HEADMASTER_EMAILS). */
+function hmvpActiveEmailSet_() {
+  if (!HMVP_EMAILS_MEMO_) { var set = {}; hmvpReadAll_().forEach(function (a) { if (a.active) set[a.email] = true; }); HMVP_EMAILS_MEMO_ = set; }
+  return HMVP_EMAILS_MEMO_;
+}
+/**
+ * THE central HM / VP scope helper. null = every class; [] = no class; otherwise the class groups.
+ * Only a 'headmaster' who is IN the Admin list is limited. HEADMASTER_EMAILS, a 'headmaster' given in User Roles and any
+ * other Head Master keep every class (unchanged). A session that still says 'headmaster' after its assignment was
+ * deactivated gets no class until the person signs in again.
+ */
+function hmvpScopeForViewer_(viewer) {
+  if (!viewer || viewer.role !== 'headmaster') return null;
+  var email = normalizeEmail_(viewer.email);
+  if (isInEmailList_(email, HEADMASTER_EMAILS)) return null;
+  var a = hmvpActiveFor_(email);
+  if (a) return a.scope.indexOf(HMVP_ALL_) > -1 ? null : a.scope.slice();
+  if (hmvpReadAll_().some(function (r) { return r.email === email; })) return []; // deactivated in the list → no HM class until the next sign-in
+  return null; // a Head Master from HEADMASTER_EMAILS / User Roles (or any role source outside this list): every class, unchanged
+}
+function hmvpScoped_(viewer) { return hmvpScopeForViewer_(viewer) !== null; }
+/** True if the viewer may use this class as a Head Master / VP (always true when not limited). */
+function hmvpCourseAllowed_(viewer, course) {
+  var scope = hmvpScopeForViewer_(viewer);
+  if (scope === null) return true;
+  var g = course ? extractNilaiFromCourseName_(course.name) : '';
+  return !!g && scope.indexOf(g) > -1;
+}
+function hmvpFilterCourses_(viewer, courses) {
+  var scope = hmvpScopeForViewer_(viewer);
+  if (scope === null) return courses || [];
+  return (courses || []).filter(function (c) { var g = extractNilaiFromCourseName_(c.name); return !!g && scope.indexOf(g) > -1; });
+}
+/** { courseId: true } of the classes a limited Head Master / VP may use. */
+function hmvpCourseIdSet_(viewer, courses) {
+  var set = {}; hmvpFilterCourses_(viewer, courses).forEach(function (c) { set[String(c.id)] = true; }); return set;
+}
+/** Admin / Super Admin, or a Head Master / VP whose scope includes this class. */
+function isAdminOrHmForCourse_(viewer, course) { return isAdminOrHm_(viewer.role) && hmvpCourseAllowed_(viewer, course); }
+/** Badge / title label: "Vice Principal" / "Head Master" for an HM / VP from the Admin list, '' otherwise. */
+function hmvpRoleLabel_(viewer) {
+  if (!viewer || viewer.role !== 'headmaster' || isInEmailList_(viewer.email, HEADMASTER_EMAILS)) return '';
+  var a = hmvpActiveFor_(viewer.email);
+  return a ? HMVP_ROLE_LABELS_[a.role] : '';
+}
+
+/* ---------- Admin Control screen ---------- */
+function hmvpRequireAdmin_(sessionToken) {
+  var s = requireValidSession_(sessionToken);
+  if (!isAdminRole_(s.role)) { console.warn('[HM/VP] AUTHORIZATION DENIED for role ' + s.role); throw new Error(HMVP_MSG_.unauthorized); }
+  if (!apsTabAllowed_(s.role, 'adminControl.hmVp')) throw new Error(AC_OFF_MSG_);
+  return { email: normalizeEmail_(s.email), role: s.role };
+}
+function hmvpPublic_(a) {
+  return { id: a.id, email: a.email, role: a.role, roleLabel: HMVP_ROLE_LABELS_[a.role], displayName: a.displayName, scope: a.scope.slice(), scopeText: hmvpScopeText_(a.scope),
+    active: a.active, createdAt: a.createdAt, createdBy: a.createdBy, updatedAt: a.updatedAt, updatedBy: a.updatedBy };
+}
+/** Admin Control → Head Master & Vice Principal Access: the list, counts, class groups and the latest audit rows. */
+function getHmVpAssignments(sessionToken) {
+  hmvpRequireAdmin_(sessionToken);
+  var all = hmvpReadAll_();
+  var list = all.map(hmvpPublic_).sort(function (a, b) { return a.role !== b.role ? (a.role === 'HM' ? -1 : 1) : naturalCompareJs_(a.displayName || a.email, b.displayName || b.email); });
+  var audit = [];
+  try {
+    var sh = getWorkbook_().getSheetByName(HMVP_AUDIT_SHEET_);
+    if (sh && sh.getLastRow() > 1) {
+      var n = Math.min(sh.getLastRow() - 1, 50);
+      audit = sh.getRange(sh.getLastRow() - n + 1, 1, n, HMVP_AUDIT_HEADER_.length).getValues().reverse().map(function (r) {
+        var o = {}; HMVP_AUDIT_HEADER_.forEach(function (h, i) { o[h] = hmvpCellText_(r[i]); }); return o;
+      });
+    }
+  } catch (eA) { console.warn('[HM/VP] audit not read: ' + (eA && eA.message)); }
+  var missingDefaults = HMVP_DEFAULTS_.filter(function (d) { return !all.some(function (a) { return a.email === d.email; }); }).length;
+  return {
+    assignments: list, scopeOptions: hmvpScopeOptions_(), roles: [{ key: 'HM', label: HMVP_ROLE_LABELS_.HM }, { key: 'VP', label: HMVP_ROLE_LABELS_.VP }],
+    counts: { hm: list.filter(function (a) { return a.active && a.role === 'HM'; }).length, vp: list.filter(function (a) { return a.active && a.role === 'VP'; }).length,
+      active: list.filter(function (a) { return a.active; }).length, inactive: list.filter(function (a) { return !a.active; }).length },
+    domains: APS_ALLOWED_DOMAINS.slice(), missingDefaults: missingDefaults, audit: audit
+  };
+}
+function hmvpCell_(v) { v = String(v === undefined || v === null ? '' : v); return /^[=+\-@]/.test(v) ? "'" + v : v; }
+function hmvpNow_() { return Utilities.formatDate(new Date(), APS_TZ, 'yyyy-MM-dd HH:mm:ss'); }
+function hmvpLocked_(fn) {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) throw new Error(HMVP_MSG_.busy);
+  try { return fn(); } finally { lock.releaseLock(); }
+}
+function hmvpAudit_(by, action, email, prev, next) {
+  try {
+    ctaSheet_(HMVP_AUDIT_SHEET_, HMVP_AUDIT_HEADER_).appendRow([hmvpNow_(), by || '', action, email || '',
+      prev ? prev.role : '', next ? next.role : '', prev ? hmvpScopeText_(prev.scope) : '', next ? hmvpScopeText_(next.scope) : '',
+      prev ? (prev.active ? 'Active' : 'Inactive') : '', next ? (next.active ? 'Active' : 'Inactive') : '']);
+  } catch (e) { console.warn('[HM/VP] audit not written: ' + (e && e.message)); }
+}
+function hmvpWriteRow_(rec) {
+  var sh = ctaSheet_(HMVP_SHEET_, HMVP_HEADER_);
+  var row = [rec.id, rec.email, rec.role, hmvpCell_(rec.displayName), hmvpScopeText_(rec.scope) === 'All Classes' ? HMVP_ALL_ : rec.scope.join(', '), rec.active ? 'TRUE' : 'FALSE',
+    rec.createdAt, rec.createdBy, rec.updatedAt, rec.updatedBy];
+  if (rec.row) sh.getRange(rec.row, 1, 1, row.length).setValues([row]); else sh.appendRow(row);
+}
+function hmvpChanged_() { try { CacheService.getScriptCache().remove(HMVP_CACHE_KEY_); } catch (e) { /* expires in 60 s */ } HMVP_MEMO_ = null; HMVP_EMAILS_MEMO_ = null; }
+/** Checks the form; returns { email, role, displayName, scope } or throws a clear message. */
+function hmvpValidate_(form) {
+  form = form || {};
+  var email = normalizeEmail_(String(form.email || ''));
+  if (!email || !isApsEmailAllowed_(email)) throw new Error(HMVP_MSG_.email);
+  var role = String(form.role || '').trim().toUpperCase();
+  if (role === 'HEAD MASTER' || role === 'HEADMASTER') role = 'HM';
+  if (role === 'VICE PRINCIPAL') role = 'VP';
+  if (!HMVP_ROLE_LABELS_[role]) throw new Error(HMVP_MSG_.role);
+  var displayName = String(form.displayName || '').trim().replace(/\s+/g, ' ').slice(0, 120);
+  if (!displayName) throw new Error(HMVP_MSG_.name);
+  var scope = hmvpParseScope_(form.scope);
+  if (!scope.length) throw new Error(HMVP_MSG_.scope);
+  if (isInEmailList_(email, SUPERADMIN_EMAILS) || isInEmailList_(email, ADMIN_EMAILS)) throw new Error('This account is an Admin / Super Admin and already sees every class — it cannot also be an HM / VP.');
+  if (isInEmailList_(email, HEADMASTER_EMAILS)) throw new Error('This account is a school-wide Head Master (HEADMASTER_EMAILS) and already sees every class. Remove it there first to limit it to class groups.');
+  return { email: email, role: role, displayName: displayName, scope: scope };
+}
+/** Add (form.id empty) or edit an HM / VP. form = { id?, email, role: 'HM'|'VP', displayName, scope: [...] | 'ALL', active? }. */
+function saveHmVpAssignment(sessionToken, form) {
+  var me = hmvpRequireAdmin_(sessionToken);
+  requireDashboardMutationPermission_({ email: me.email, role: me.role }, 'manage Head Master & Vice Principal access');
+  var v = hmvpValidate_(form);
+  var id = String((form && form.id) || '');
+  hmvpLocked_(function () {
+    hmvpChanged_();
+    var all = hmvpReadAllRaw_();
+    var cur = id ? all.filter(function (a) { return a.id === id; })[0] : null;
+    if (id && !cur) throw new Error(HMVP_MSG_.notFound);
+    var other = all.filter(function (a) { return a.email === v.email && (!cur || a.id !== cur.id); });
+    if (other.some(function (a) { return a.active; })) throw new Error(HMVP_MSG_.duplicate);
+    if (other.length) throw new Error(HMVP_MSG_.duplicateInactive);
+    var now = hmvpNow_();
+    var rec = cur ? Object.assign({}, cur, v, { updatedAt: now, updatedBy: me.email })
+      : Object.assign({ id: (v.role === 'HM' ? 'HM-' : 'VP-') + Utilities.formatDate(new Date(), APS_TZ, 'yyyyMMddHHmmss') + '-' + Math.random().toString(36).slice(2, 6).toUpperCase(),
+        active: form.active === undefined ? true : hmvpBool_(form.active), createdAt: now, createdBy: me.email, updatedAt: now, updatedBy: me.email, row: 0 }, v);
+    hmvpWriteRow_(rec);
+    hmvpAudit_(me.email, cur ? 'UPDATE_HM_VP' : 'ADD_HM_VP', rec.email, cur, rec);
+    console.log('[HM/VP] ' + (cur ? 'UPDATED' : 'CREATED') + ' ' + rec.id + ' ' + rec.role + ' scope=' + hmvpScopeText_(rec.scope) + ' by ' + me.email);
+    hmvpChanged_();
+  });
+  return getHmVpAssignments(sessionToken);
+}
+/** Activate / deactivate (records are kept for audit and history; a deactivated HM / VP loses HM class access at once). */
+function setHmVpAssignmentStatus(sessionToken, id, active) {
+  var me = hmvpRequireAdmin_(sessionToken);
+  requireDashboardMutationPermission_({ email: me.email, role: me.role }, 'manage Head Master & Vice Principal access');
+  var want = !!active;
+  hmvpLocked_(function () {
+    hmvpChanged_();
+    var all = hmvpReadAllRaw_();
+    var cur = all.filter(function (a) { return a.id === String(id || ''); })[0];
+    if (!cur) throw new Error(HMVP_MSG_.notFound);
+    if (cur.active === want) return;
+    if (want && all.some(function (a) { return a.active && a.email === cur.email && a.id !== cur.id; })) throw new Error(HMVP_MSG_.duplicate);
+    if (want) hmvpValidate_({ email: cur.email, role: cur.role, displayName: cur.displayName || cur.email, scope: cur.scope });
+    var rec = Object.assign({}, cur, { active: want, updatedAt: hmvpNow_(), updatedBy: me.email });
+    hmvpWriteRow_(rec);
+    hmvpAudit_(me.email, want ? 'ACTIVATE_HM_VP' : 'DEACTIVATE_HM_VP', rec.email, cur, rec);
+    console.log('[HM/VP] ' + (want ? 'ACTIVATED' : 'DEACTIVATED') + ' ' + rec.id + ' by ' + me.email);
+    hmvpChanged_();
+  });
+  return getHmVpAssignments(sessionToken);
+}
+/** Creates the default APS HM / VP records that are missing (by email). Never changes an existing record. */
+function hmvpSeedDefaults_(by) {
+  return hmvpLocked_(function () {
+    hmvpChanged_();
+    var all = hmvpReadAllRaw_(), now = hmvpNow_(), added = [];
+    HMVP_DEFAULTS_.forEach(function (d) {
+      if (all.some(function (a) { return a.email === d.email || a.id === d.id; })) return;
+      var rec = { id: d.id, email: d.email, role: d.role, displayName: d.displayName, scope: d.scope.slice(), active: true, createdAt: now, createdBy: by, updatedAt: now, updatedBy: by, row: 0 };
+      hmvpWriteRow_(rec);
+      hmvpAudit_(by, 'ADD_HM_VP', rec.email, null, rec);
+      added.push(d.id);
+    });
+    hmvpChanged_();
+    console.log('[HM/VP] defaults: ' + added.length + ' added (' + added.join(', ') + '), ' + (HMVP_DEFAULTS_.length - added.length) + ' already present');
+    return { added: added.length, skipped: HMVP_DEFAULTS_.length - added.length, ids: added };
+  });
+}
+/** Admin Control button "Add the default APS list": only the missing ones (create-if-missing). */
+function addDefaultHmVpAssignments(sessionToken) {
+  var me = hmvpRequireAdmin_(sessionToken);
+  requireDashboardMutationPermission_({ email: me.email, role: me.role }, 'manage Head Master & Vice Principal access');
+  var r = hmvpSeedDefaults_(me.email);
+  var out = getHmVpAssignments(sessionToken);
+  out.seeded = r;
+  return out;
+}
+/** RUN ONCE from the Apps Script editor (owner only) after deploying r144: adds the 10 Head Masters and 4 Vice
+ *  Principals of the APS list that are not there yet. Safe to run again — existing records are never changed. */
+function ONE_TIME_seedHmVpAccess() {
+  apsRequireOwnerOrTrigger_(null);
+  var me = '';
+  try { me = normalizeEmail_(Session.getActiveUser().getEmail()); } catch (e) { me = 'owner'; }
+  return hmvpSeedDefaults_(me || 'owner');
+}
+
 /**
  * Very small, syntax-only email check — not a full RFC 5322 validator, just
  * enough to reject obviously malformed input like "teacher@" before
@@ -1387,7 +1697,8 @@ function buildAuthenticatedUserPayload_(viewer, courses) {
     examinationAccess: examinationAccessForRole_(viewer.role),
     gradingAccess: rosterAccessForRole_(viewer.role), // Examination > Grading (Classroom Roster) gate — see CLASSROOM ROSTER / GRADING MODULE
     apsRole: apsRoleFor_(viewer, courses), // ADMIN / HM / VP / TEACHER / … — display + Class Support label (see CLASS SUPPORT module)
-    roleLabel: isOnCallCoordinatorEmail_(viewer.email) ? ON_CALL_COORDINATOR_LABEL_ : '', // r54: display only
+    roleLabel: isOnCallCoordinatorEmail_(viewer.email) ? ON_CALL_COORDINATOR_LABEL_ : hmvpRoleLabel_(viewer), // r54: display only; r144: "Head Master" / "Vice Principal" (Admin list)
+    hmVpScope: hmvpScoped_(viewer) ? hmvpScopeText_(hmvpScopeForViewer_(viewer)) : '', // r144: class groups of a limited HM / VP (display only)
     tabAccess: acEffectiveForRole_(viewer.role), // r56: { key: false } for tabs an admin turned off for this role (Admin Control → Access Control)
     coverageAccess: tccCanUse_(viewer.role, viewer.email, courses), // r58: Classes → Temporary Class Coverage (Admin / Super Admin / HM / class VP-HM)
     coverageTrackingAccess: tccCanUse_(viewer.role, viewer.email, courses), // r70: Classes → Class Coverage Tracking (same people; server re-checks every call)
@@ -1473,6 +1784,7 @@ function getViewerRoleForEmail_(email, courses) {
   if (isInEmailList_(email, VCFO_AMCHATS_BOD_EMAILS)) return { email: email, role: VCFO_AMCHSTS_BOD_ROLE };
   if (isInEmailList_(email, ADMIN_EMAILS)) return { email: email, role: 'admin' };
   if (isInEmailList_(email, HEADMASTER_EMAILS)) return { email: email, role: 'headmaster' };
+  if (email && hmvpActiveFor_(email)) return { email: email, role: 'headmaster' }; // r144: HM / VP from Admin Control (class-group scope: hmvpScopeForViewer_)
   if (isOnCallCoordinatorEmail_(email)) return { email: email, role: VCFO_AMCHSTS_BOD_ROLE }; // r54: On-Call Coordinator — read-only, all classes
   var configuredRoles = readConfiguredUserRoles_();
   if (configuredRoles[email]) return { email: email, role: configuredRoles[email] };
@@ -1512,7 +1824,8 @@ function getViewerRole_(courses) {
  * and courses is already filtered down to what that role should see.
  */
 function getViewerContext_(courses, viewer) {
-  if (viewer.role === SUPERADMIN_ROLE || viewer.role === 'admin' || viewer.role === 'headmaster' || viewer.role === VCFO_AMCHSTS_BOD_ROLE) {
+  if (viewer.role === 'headmaster') return { email: viewer.email, role: viewer.role, courses: hmvpFilterCourses_(viewer, courses) }; // r144: HM / VP → their class groups only
+  if (viewer.role === SUPERADMIN_ROLE || viewer.role === 'admin' || viewer.role === VCFO_AMCHSTS_BOD_ROLE) {
     return { email: viewer.email, role: viewer.role, courses: courses };
   }
   if (viewer.role === 'teacher') {
@@ -2618,7 +2931,7 @@ function setClassStatusManual(sessionToken, courseId, action) {
 
   var viewer = { email: session.email, role: session.role };
   requireDashboardMutationPermission_(viewer, 'change Class Status');
-  var allowed = isAdminOrHm_(viewer.role) || classSupportElevated_(viewer, course); // VP/HM of this class (Class Support)
+  var allowed = isAdminOrHmForCourse_(viewer, course) || classSupportElevated_(viewer, course); // VP/HM of this class (Class Support); r144: HM / VP within their class groups
   if (!allowed) {
     if (viewer.role === 'teacher') classAccessDenied_(viewer, course, 'change Class Status');
     throw new Error('Only an Admin or HM can change Class Status.');
@@ -4205,7 +4518,8 @@ function getDashboardDataInner_(sessionToken) {
   // Dashboard.html.
   ctx.isClassroomTeacher = courses.some(function (c) { return courseHasTeacherEmail_(c, ctx.email); });
   ctx.apsRole = apsRoleFor_({ email: ctx.email, role: ctx.role }, courses); // VP / HM → "Class Support" label in the header
-  ctx.roleLabel = isOnCallCoordinatorEmail_(ctx.email) ? ON_CALL_COORDINATOR_LABEL_ : ''; // r54: "On-Call Coordinator" badge (display only)
+  ctx.roleLabel = isOnCallCoordinatorEmail_(ctx.email) ? ON_CALL_COORDINATOR_LABEL_ : hmvpRoleLabel_(ctx); // r54: "On-Call Coordinator" badge (display only); r144: "Head Master" / "Vice Principal" (Admin list)
+  ctx.hmVpScope = hmvpScoped_(ctx) ? hmvpScopeText_(hmvpScopeForViewer_(ctx)) : ''; // r144: class groups of a limited HM / VP (display only)
   ctx.tabAccess = acEffectiveForRole_(ctx.role); // r56: Access Control (tabs turned off for this role)
   ctx.coverageAccess = tccCanUse_(ctx.role, ctx.email, courses); // r58: Temporary Class Coverage sub-tab
   ctx.coverageTrackingAccess = ctx.coverageAccess; // r70: Class Coverage Tracking sub-tab (Admin / Super Admin / HM / class VP-HM)
@@ -4472,7 +4786,7 @@ function setTeacherNotInClassStage(sessionToken, courseId, targetStage) {
   if (!course) throw new Error('Could not find that class — try Refresh and try again.');
   var viewer = { email: session.email, role: session.role };
   requireDashboardMutationPermission_(viewer, 'change teacher status');
-  var isStaff = isAdminOrHm_(viewer.role) || classSupportElevated_(viewer, course); // VP/HM of THIS class: HM-level here only
+  var isStaff = isAdminOrHmForCourse_(viewer, course) || classSupportElevated_(viewer, course); // VP/HM of THIS class: HM-level here only (r144: HM / VP within their class groups)
 
   var map = getTeacherNotInClassMap_();
   var currentEntry = normalizeStageEntry_(map[courseId]);
@@ -4576,7 +4890,7 @@ function setNeedsTechSupportStage(sessionToken, courseId, targetStage) {
   if (!course) throw new Error('Could not find that class — try Refresh and try again.');
   var viewer = { email: session.email, role: session.role };
   requireDashboardMutationPermission_(viewer, 'change tech support status');
-  var isStaff = isAdminOrHm_(viewer.role) || classSupportElevated_(viewer, course); // VP/HM of THIS class: HM-level here only
+  var isStaff = isAdminOrHmForCourse_(viewer, course) || classSupportElevated_(viewer, course); // VP/HM of THIS class: HM-level here only (r144: HM / VP within their class groups)
 
   var map = getNeedsTechSupportMap_();
   var currentEntry = normalizeStageEntry_(map[courseId]);
@@ -4915,7 +5229,7 @@ function setTeacherAvailabilityStatus(sessionToken, courseId, status, alternativ
   requireDashboardMutationPermission_(viewer, 'change teacher availability');
   if (viewer.role === 'teacher' && !classSupportElevated_(viewer, course) && isAPSSchoolHoliday(apsClassDateInWeek_(getCurrentWeekId_(), examQpParseClassName_(course.name).dayOfWeek))) // r110
     throw new Error('APS is on school leave for this class this week — no availability response is needed.');
-  var isStaff = isAdminOrHm_(viewer.role) || classSupportElevated_(viewer, course);
+  var isStaff = isAdminOrHmForCourse_(viewer, course) || classSupportElevated_(viewer, course); // r144: HM / VP within their class groups
   var isOwnClass = viewer.role === 'teacher' && userHasCourseAccess_(viewer.email, course);
   if (!isStaff && !isOwnClass) {
     classAccessDenied_(viewer, course, 'change teacher availability');
@@ -7441,6 +7755,7 @@ function attIsExcludedEmail_(email) {
     var extraList = [];
     if (extra) { try { extraList = JSON.parse(extra); if (!Array.isArray(extraList)) extraList = []; } catch (e) { extraList = []; } }
     ADMIN_EMAILS.concat(HEADMASTER_EMAILS, ATTENDANCE_ALWAYS_EXCLUDED_EMAILS_, APS_GRADING_TEAM_EMAILS_, extraList).forEach(function (x) { var n = normalizeEmail_(x); if (n) set[n] = true; });
+    Object.keys(hmvpActiveEmailSet_()).forEach(function (n) { set[n] = true; }); // r144: HM / VP (Admin list) are staff, like HEADMASTER_EMAILS
     // Role lists: excluded too, EXCEPT an on-call (TCS_/TTS_) account that also appears there
     // (e.g. a BOD member's tcs_ account) — on-call attendance must always be captured.
     var roleSet = {};
@@ -7709,6 +8024,7 @@ function saveCourseMeetLinkMapping(sessionToken, courseId, meetLinkOrCode, cours
   requireDashboardMutationPermission_(viewer, 'update the Course-Meet Link mapping');
   if (!isAdminOrHm_(viewer.role)) throw new Error('Only Admin/Headmaster/Super Admin can map a course to its Meet link.');
   if (!courseId) throw new Error('Course ID is required.');
+  if (hmvpScoped_(viewer) && !hmvpCourseAllowed_(viewer, readAllCoursesFromCache_().filter(function (c) { return String(c.id) === String(courseId); })[0])) throw new Error('This class is not in your Head Master / Vice Principal class groups.'); // r144
   var code = extractMeetCode_(meetLinkOrCode);
   if (!code) throw new Error('Could not recognize a Google Meet link/code (expected e.g. "abc-defg-hij" or a meet.google.com URL).');
 
@@ -7738,7 +8054,8 @@ function getCourseMeetLinkMappings(sessionToken) {
   var sheet = getOrCreateMeetLinkMapSheet_();
   var lastRow = sheet.getLastRow();
   if (lastRow < 2) return [];
-  return sheet.getRange(2, 1, lastRow - 1, 7).getValues().filter(function (r) { return r[0]; }).map(function (r) {
+  var hmIds = hmvpScoped_(viewer) ? hmvpCourseIdSet_(viewer, readAllCoursesFromCache_()) : null; // r144: limited HM / VP → their classes
+  return sheet.getRange(2, 1, lastRow - 1, 7).getValues().filter(function (r) { return r[0] && (!hmIds || hmIds[String(r[0])]); }).map(function (r) {
     return { courseId: String(r[0]), courseName: r[1] || '', meetCode: r[2] || '', updatedAt: r[3] || '', updatedBy: r[4] || '',
       source: String(r[5] || 'MANUAL'), joinLink: String(r[6] || '') };
   });
@@ -8252,6 +8569,7 @@ function getAttendanceRecordsForViewer(sessionToken, filters) {
 
   if (canSeeAll) {
     // unrestricted — identical course scope to getAttendanceRecordsForAdmin
+    if (hmvpScoped_(viewer)) allowed = hmvpCourseIdSet_(viewer, courses); // r144: a limited HM / VP sees (and edits) only their class groups
   } else if (viewer.role === 'teacher') {
     allowed = {};
     var elevatedCourse = {}; // VP / HM of the class (Class Support): every row of it, editable — HM-level for that class only
@@ -8343,8 +8661,10 @@ function getOnCallTeacherAttendance(sessionToken, filters) {
   var role = session.role;
   if (!isAdminOrHm_(role) && role !== VCFO_AMCHSTS_BOD_ROLE) throw new Error('Only Admin, Super Admin, Headmaster or BOD can view On-Call Teacher Attendance.');
   filters = filters || {};
+  var hmIds = hmvpScoped_({ email: session.email, role: role }) ? hmvpCourseIdSet_({ email: session.email, role: role }, readAllCoursesFromCache_()) : null; // r144
   var rows = attReadRecordsForFilters_({ weekOf: filters.weekOf || '' }, null).filter(function (r) {
     if (r.role !== ATTENDANCE_ROLE.TEACHER || !attIsOnCallEmail_(r.email)) return false;
+    if (hmIds && !hmIds[String(r.courseId)]) return false; // r144: limited HM / VP → their classes only
     return filters.includeNotJoined ? true : ((Number(r.activeMinutes) || 0) > 0 || !!r.overrideStatus);
   }).map(function (r) {
     return {
@@ -8465,6 +8785,7 @@ function getAttendanceAuditLog(sessionToken, filters) {
     };
   });
   if (filters.courseId) out = out.filter(function (r) { return r.courseId === String(filters.courseId); });
+  if (hmvpScoped_(viewer)) { var hmIds = hmvpCourseIdSet_(viewer, readAllCoursesFromCache_()); out = out.filter(function (r) { return !!hmIds[r.courseId]; }); } // r144
   out.sort(function (a, b) { return String(b.editedAt).localeCompare(String(a.editedAt)); });
   return out.slice(0, 500);
 }
@@ -8502,7 +8823,7 @@ function editAttendanceRecordStatus(sessionToken, courseId, dateStr, email, role
   reason = attValidateOverrideReason_(reason); // mandatory, 5-25 words
 
   var course = courses.filter(function (c) { return String(c.id) === String(courseId); })[0];
-  var isStaff = isAdminOrHm_(viewer.role) || classSupportElevated_(viewer, course); // VP/HM of this class may edit any row of it
+  var isStaff = isAdminOrHmForCourse_(viewer, course) || classSupportElevated_(viewer, course); // VP/HM of this class may edit any row of it (r144: HM / VP within their class groups)
   var isTeacherEditingOwnStudent = false;
   if (!isStaff && viewer.role === 'teacher') {
     isTeacherEditingOwnStudent = !!course && userHasCourseAccess_(viewer.email, course) && role === ATTENDANCE_ROLE.STUDENT;
@@ -11485,7 +11806,8 @@ function examQpViewer_(sessionToken) {
     email: normalizeEmail_(session.email), role: role, isAdmin: isAdmin, isHm: isHm, isReadOnly: isReadOnly,
     isTeacher: access === 'QUESTION_PAPER' && role === 'teacher', isStudent: access === 'QUESTION_PAPER' && role === 'student',
     canMonitorAll: isAdmin || isReadOnly || isHm, canManage: isAdmin || (isHm && cfg.hmCanManage),
-    canExport: isAdmin || isHm, canPreview: isAdmin, cfg: cfg, token: sessionToken
+    canExport: isAdmin || isHm, canPreview: isAdmin, cfg: cfg, token: sessionToken,
+    hmScope: isHm ? hmvpScopeForViewer_({ email: session.email, role: role }) : null // r144: a limited HM / VP — their class groups only (null = every class)
   };
   return v;
 }
@@ -11681,7 +12003,7 @@ function getExamQuestionPaperContext(sessionToken) {
     environment: getDashboardEnvironment_().key, serverNow: Date.now(), classes: []
   };
   if (v.isAdmin) { try { examQpEnsureSetup_(); } catch (e) { console.error('[ExamQP] setup failed: ' + (e && e.message)); } }
-  if (v.canManage || v.canMonitorAll) out.classes = examQpClassOptions_(readAllCoursesFromCache_());
+  if (v.canManage || v.canMonitorAll) out.classes = examQpClassOptions_(v.hmScope ? hmvpFilterCourses_(v, readAllCoursesFromCache_()) : readAllCoursesFromCache_()); // r144
   return out;
 }
 
@@ -12746,7 +13068,7 @@ function examQpCourseFor_(r) { return r ? readAllCoursesFromCache_().filter(func
 function examQpStaffAccess_(v, r, course) {
   if (!v || !r) return null;
   if (v.isAdmin) return { label: v.role === SUPERADMIN_ROLE ? 'Super Admin' : 'Admin' };
-  if (v.isHm) return { label: 'Head Master' };
+  if (v.isHm && (!v.hmScope || hmvpCourseAllowed_(v, course))) return { label: hmvpRoleLabel_(v) || 'Head Master' }; // r144: HM / VP — their class groups
   if (v.isTeacher && course && userHasCourseAccess_(v.email, course)) {
     const a = classAccessFor_(course, v.email);
     return { label: a && a.label ? a.label : 'Teacher' };
@@ -13737,6 +14059,7 @@ function getExamQuestionPaperMonitoring(sessionToken, filters) {
   courses.forEach(function (c) { courseById[String(c.id)] = c; });
   let records = examQpReadRecords_();
   if (!v.canMonitorAll) records = records.filter(function (r) { const c = courseById[r.Course_ID]; return c && userHasCourseAccess_(v.email, c); });
+  else if (v.hmScope) records = records.filter(function (r) { const c = courseById[r.Course_ID]; return !!c && hmvpCourseAllowed_(v, c); }); // r144: limited HM / VP
   const allScoped = records.slice();
   const f = {
     ay: String(filters.academicYear || ''), examId: String(filters.examId || ''), grade: String(filters.grade || ''), courseId: String(filters.courseId || ''),
@@ -13960,6 +14283,7 @@ function getExamQuestionPaperAuditLog(sessionToken, filters) {
   const rows = meta.sheet.getRange(last - n + 1, 1, n, meta.width).getValues();
   for (let i = rows.length - 1; i >= 0 && out.length < EXAM_QP_CONFIG.MAX_EVENTS_RETURNED; i--) {
     const o = examQpObjectFromRow_(meta, rows[i]);
+    if (v.hmScope && v.hmScope.indexOf(extractNilaiFromCourseName_(o.Class_Name)) < 0) continue; // r144: limited HM / VP — their class groups
     if (q && [o.Event_Type, o.Question_Paper_ID, o.Exam_ID, o.User_Email, o.APSID, o.Student_Name, o.Class_Name, o.Result, o.Reason].join(' ').toUpperCase().indexOf(q) === -1) continue;
     out.push({ auditId: o.Audit_ID, type: o.Event_Type, examId: o.Exam_ID, questionPaperId: o.Question_Paper_ID, user: o.User_Email, role: o.User_Role, apsId: o.APSID,
       studentName: o.Student_Name, className: o.Class_Name, at: o.Timestamp_EST, result: o.Result, reason: o.Reason });
@@ -14179,6 +14503,11 @@ function rosterCanSync_(ctx) {
  * listed in APS_GRADING_ALL_CLASSES_ROLES. teach[courseId] = sees the whole class (teacher there).
  */
 function gradingScope_(ctx, rds) {
+  if (ctx.seeAll && ctx.rawRole === 'headmaster' && hmvpScoped_({ email: ctx.email, role: 'headmaster' })) { // r144: a limited HM / VP sees only their class groups
+    var hs = { courses: {}, teach: {} }, ids = hmvpCourseIdSet_({ email: ctx.email, role: 'headmaster' }, readAllCoursesFromCache_());
+    Object.keys(ids).forEach(function (id) { hs.courses[id] = true; hs.teach[id] = true; });
+    return hs;
+  }
   if (ctx.seeAll) return null;
   var sc = { courses: {}, teach: {} };
   rds.teachers.forEach(function (t) { if (t.e === ctx.email && t.s === ROSTER_STATUS.ACTIVE) { sc.courses[t.c] = true; sc.teach[t.c] = true; } });
@@ -17401,7 +17730,7 @@ function tkClassChain_(course, courses) {
 /** Classes (AY26-27 course cache) the viewer may pick a student from. Students: only themselves. */
 function tkStudentScope_(v, courses) {
   if (v.role === 'student') return { self: true, courses: courses.filter(function (c) { return courseHasStudentEmail_(c, v.email); }) };
-  if (isAdminOrHm_(v.role) || v.role === VCFO_AMCHSTS_BOD_ROLE) return { self: false, courses: courses };
+  if (isAdminOrHm_(v.role) || v.role === VCFO_AMCHSTS_BOD_ROLE) return { self: false, courses: v.role === 'headmaster' ? hmvpFilterCourses_(v, courses) : courses }; // r144: limited HM / VP
   if (v.role === 'teacher') return { self: false, courses: courses.filter(function (c) { return userHasCourseAccess_(v.email, c); }) };
   return { self: false, courses: [] };
 }
@@ -17498,7 +17827,7 @@ function tkAccess_(v, t, parts, courses) {
   var course = t.Course_ID ? tkCourseById_(courses, t.Course_ID) : null;
   var classScope = false;
   if (course && v.role === 'teacher') classScope = userHasCourseAccess_(v.email, course);
-  if (course && v.role === 'headmaster') classScope = true; // school-wide Head Master: every class
+  if (course && v.role === 'headmaster') classScope = hmvpCourseAllowed_(v, course); // school-wide Head Master: every class; r144: an HM / VP from the Admin list — their class groups
   var staffRole = tkIsStaffRole_(v.role);
   var staff = admin || (staffRole && (assignee || classScope || active.length > 0));
   var view = admin || requester || active.length > 0 || classScope;
@@ -18350,6 +18679,7 @@ var AC_CATALOG_ = [
   { key: 'adminControl.userRoles', parent: 'adminControl', label: '👥 User Roles & Permissions', cells: 'ALLLLLL' },
   { key: 'adminControl.backup', parent: 'adminControl', label: '💾 Backup & Archive', cells: 'AYLLLLL' },
   { key: 'adminControl.schoolLeave', parent: 'adminControl', label: '🏖️ School Leave Management', cells: 'AYLLLLL' }, // r110: Admin / Super Admin only (server re-checks the role)
+  { key: 'adminControl.hmVp', parent: 'adminControl', label: '🎖️ Head Master & Vice Principal Access', cells: 'AYLLLLL' }, // r144: Admin / Super Admin only (server re-checks the role)
   { key: 'teacherMgmt', label: '👩‍🏫 Volunteer/Teacher Management', cells: 'AYLLLYL' }, // r114: Admin / Super Admin; BOD read-only (server re-checks the role on every call)
   { key: 'teacherMgmt.appreciation', parent: 'teacherMgmt', label: 'Weekly Teacher Appreciation', cells: 'AYLLLYL' }, // r114
   { key: 'teacherMgmt.userCountry', parent: 'teacherMgmt', label: '🌍 Users outside the USA', cells: 'AYLLLLL' } // r120: Admin / Super Admin only (server re-checks the role)
@@ -18633,14 +18963,16 @@ function tccCanUse_(role, email, courses) {
 }
 function tccViewer_(sessionToken, forMutation) {
   var s = apsRequireTabForToken_(sessionToken, 'classes.coverage');
-  var v = { email: normalizeEmail_(s.email), role: s.role, all: isAdminOrHm_(s.role), roleLabel: '' };
+  var hmScoped = hmvpScoped_(s); // r144: an HM / VP from the Admin list → their class groups only
+  var v = { email: normalizeEmail_(s.email), role: s.role, all: isAdminOrHm_(s.role) && !hmScoped, roleLabel: '' };
   var courses = readAllCoursesFromCache_();
-  if (!v.all) {
+  if (hmScoped) v.supported = hmvpCourseIdSet_(s, courses);
+  else if (!v.all) {
     if (s.role !== 'teacher' || !tccCanUse_(s.role, v.email, courses)) throw new Error('Only Admin, Super Admin, Head Master or a class VP / HM can arrange Temporary Class Coverage.');
     v.supported = {};
     courses.forEach(function (c) { if (courseHasSupportEmail_(c, v.email)) v.supported[String(c.id)] = true; });
   }
-  v.roleLabel = isAdminRole_(s.role) ? (s.role === SUPERADMIN_ROLE ? 'Super Admin' : 'Admin') : s.role === 'headmaster' ? 'Head Master' : 'Class VP / HM';
+  v.roleLabel = isAdminRole_(s.role) ? (s.role === SUPERADMIN_ROLE ? 'Super Admin' : 'Admin') : s.role === 'headmaster' ? (hmvpRoleLabel_(s) || 'Head Master') : 'Class VP / HM';
   if (forMutation) requireDashboardMutationPermission_({ email: v.email, role: v.role }, 'arrange Temporary Class Coverage');
   v.courses = courses;
   return v;
@@ -20019,7 +20351,7 @@ function apsClassLiveBoxesForViewer_(session) {
   // course-memo generation — every write to the Courses sheet invalidates the memo, a new generation follows, so a
   // roster change (re-map, removal, sync) is picked up on the very next poll. Same result as before, far less work.
   var role = session.role;
-  if (role === SUPERADMIN_ROLE || role === 'admin' || role === 'headmaster' || role === VCFO_AMCHSTS_BOD_ROLE) {
+  if ((role === SUPERADMIN_ROLE || role === 'admin' || role === 'headmaster' || role === VCFO_AMCHSTS_BOD_ROLE) && !hmvpScoped_({ email: session.email, role: role })) { // r144: limited HM / VP → their classes (below)
     var everyone = {};
     Object.keys(all).forEach(function (id) { everyone[id] = all[id]; });
     return everyone;
@@ -20076,14 +20408,16 @@ function cctCell_(v) { var s = String(v === null || v === undefined ? '' : v); r
 function cctNowEst_() { return Utilities.formatDate(new Date(), APS_TZ, 'MM/dd/yyyy HH:mm:ss'); }
 function cctViewer_(sessionToken, forMutation) {
   var s = apsRequireTabForToken_(sessionToken, 'classes.coverageTracking');
-  var v = { email: normalizeEmail_(s.email), role: s.role, all: isAdminOrHm_(s.role) };
+  var hmScoped = hmvpScoped_(s); // r144: an HM / VP from the Admin list → their class groups only
+  var v = { email: normalizeEmail_(s.email), role: s.role, all: isAdminOrHm_(s.role) && !hmScoped };
   var courses = readAllCoursesFromCache_();
-  if (!v.all) {
+  if (hmScoped) v.supported = hmvpCourseIdSet_(s, courses);
+  else if (!v.all) {
     if (s.role !== 'teacher' || !tccCanUse_(s.role, v.email, courses)) throw new Error('Only Admin, Super Admin, Head Master or a class VP / HM can use Class Coverage Tracking.');
     v.supported = {};
     courses.forEach(function (c) { if (courseHasSupportEmail_(c, v.email)) v.supported[String(c.id)] = true; });
   }
-  v.roleLabel = isAdminRole_(s.role) ? (s.role === SUPERADMIN_ROLE ? 'Super Admin' : 'Admin') : s.role === 'headmaster' ? 'Head Master' : 'Class VP / HM';
+  v.roleLabel = isAdminRole_(s.role) ? (s.role === SUPERADMIN_ROLE ? 'Super Admin' : 'Admin') : s.role === 'headmaster' ? (hmvpRoleLabel_(s) || 'Head Master') : 'Class VP / HM';
   if (forMutation) requireDashboardMutationPermission_({ email: v.email, role: v.role }, 'update Class Coverage Tracking');
   v.courses = courses.filter(function (c) { return courseNameMatches_(c.name) && (v.all || v.supported[String(c.id)]); });
   v.courses.sort(function (a, b) { return naturalCompareJs_(a.name, b.name); });
@@ -22694,6 +23028,7 @@ function amViewer_(sessionToken, needAdmin) {
     throw new Error(AC_OFF_MSG_);
   }
   v.courses = courses;
+  if (s.role === 'headmaster' && hmvpScoped_(s)) { v.ids = hmvpCourseIdSet_(s, courses); return v; } // r144: limited HM / VP → their class groups
   if (v.admin || s.role === 'headmaster' || s.role === VCFO_AMCHSTS_BOD_ROLE) { v.all = true; return v; }
   v.ids = {};
   if (s.role === 'student') { v.student = true; courses.forEach(function (c) { if (courseHasStudentEmail_(c, v.email)) v.ids[String(c.id)] = true; }); return v; }
@@ -23752,13 +24087,14 @@ function ttmViewer_(sessionToken, forMutation) {
   var s = apsRequireTabForToken_(sessionToken, 'classes.tempTeacher');
   var role = s.role, email = normalizeEmail_(s.email);
   var coord = ttmIsCoordinator_(role, email); // r98: On-Call Coordinator (BOD role, read-only elsewhere) manages Temp Teachers for every class
-  var v = { email: email, role: role, all: isAdminRole_(role) || role === 'headmaster' || coord, coordinator: coord };
-  if (!v.all && role !== 'teacher') throw new Error(TTM_MSG_.noPerm);
+  var hmScoped = role === 'headmaster' && hmvpScoped_({ email: email, role: role }); // r144: an HM / VP from the Admin list → their class groups only
+  var v = { email: email, role: role, all: (isAdminRole_(role) || role === 'headmaster' || coord) && !hmScoped, coordinator: coord, hmScoped: hmScoped };
+  if (!v.all && role !== 'teacher' && !hmScoped) throw new Error(TTM_MSG_.noPerm);
   if (forMutation && !coord) requireDashboardMutationPermission_({ email: email, role: role }, 'assign a temporary teacher');
   var courses = readAllCoursesFromCache_();
   v.courses = courses;
-  v.classes = courses.filter(function (c) { return courseNameMatches_(c.name) && (v.all || userHasCourseAccess_(email, c)); });
-  if (!v.all) { // r100: a temporary teacher is a Classroom teacher of the class they cover — that must never let them manage its assignments
+  v.classes = courses.filter(function (c) { return courseNameMatches_(c.name) && (v.all || (hmScoped ? hmvpCourseAllowed_(v, c) : userHasCourseAccess_(email, c))); });
+  if (!v.all && !hmScoped) { // r100: a temporary teacher is a Classroom teacher of the class they cover — that must never let them manage its assignments
     var covering = {};
     v.rows = ttmRows_(); // reused by getTempTeacherData (one sheet read per request)
     v.rows.forEach(function (r) { if (TTM_OPEN_[r.Status] && normalizeEmail_(r.Temp_Teacher_Email) === email) covering[r.Classroom_ID] = true; });
@@ -23766,8 +24102,8 @@ function ttmViewer_(sessionToken, forMutation) {
   }
   v.ids = {}; v.classes.forEach(function (c) { v.ids[String(c.id)] = true; });
   v.vp = role === 'teacher' && courses.some(function (c) { return courseHasSupportEmail_(c, email); });
-  v.anyEmail = v.all || v.vp; // r98: Admin / HM / On-Call Coordinator / VP may type any valid APS email (VP: own classes only)
-  v.roleLabel = isAdminRole_(role) ? (role === SUPERADMIN_ROLE ? 'Super Admin' : 'Admin') : role === 'headmaster' ? 'HM' : coord ? ON_CALL_COORDINATOR_LABEL_ : (v.vp ? 'VP / HM (class)' : 'Teacher');
+  v.anyEmail = v.all || v.vp || hmScoped; // r98; r144: HM / VP (Admin list) — their classes only: Admin / HM / On-Call Coordinator / VP may type any valid APS email (VP: own classes only)
+  v.roleLabel = isAdminRole_(role) ? (role === SUPERADMIN_ROLE ? 'Super Admin' : 'Admin') : role === 'headmaster' ? (hmScoped ? hmvpRoleLabel_({ email: email, role: role }) || 'HM' : 'HM') : coord ? ON_CALL_COORDINATOR_LABEL_ : (v.vp ? 'VP / HM (class)' : 'Teacher');
   v.name = findDisplayName_(courses, email) || (typeof getGoogleProfileName_ === 'function' && isAdminOrHm_(role) ? getGoogleProfileName_(email) : '') || localPartOfEmail_(email);
   return v;
 }
@@ -23954,7 +24290,7 @@ function getTempTeacherData(sessionToken) {
   list.forEach(function (a) { if (sum[a.status] !== undefined) sum[a.status]++; });
   return {
     canAll: v.all, roleLabel: v.roleLabel, canAnyEmail: !!v.anyEmail, emailDomains: v.anyEmail ? APS_ALLOWED_DOMAINS.slice() : [], /* r98 */ today: ttmToday_(now), removalHour: ttmRemovalHour_(), removalHourLabel: ttmHourLabel_(ttmRemovalHour_()), minWords: TTM_MIN_WORDS_, maxWords: TTM_MAX_WORDS_,
-    classes: v.classes.map(function (c) { var o = ttmClassInfo_(c, courses); o.anyEmail = !!(v.all || (v.anyEmail && courseHasSupportEmail_(c, v.email))); return o; }).sort(function (a, b) { return naturalCompareJs_(a.name, b.name); }),
+    classes: v.classes.map(function (c) { var o = ttmClassInfo_(c, courses); o.anyEmail = !!(v.all || v.hmScoped || (v.anyEmail && courseHasSupportEmail_(c, v.email))); return o; }).sort(function (a, b) { return naturalCompareJs_(a.name, b.name); }),
     teachers: Object.keys(teachers).map(function (k) { return teachers[k]; }).sort(function (a, b) { return ((a.tcsList ? 0 : 1) - (b.tcsList ? 0 : 1)) || (a.tcsList ? a.tcsOrder - b.tcsOrder : 0) || naturalCompareJs_(a.name, b.name); }), // r97: TCS on-call list first (sheet order), then Primary Teachers A-Z
     assignments: list, summary: sum
   };
@@ -23983,7 +24319,7 @@ function createTempTeacherAssignment(sessionToken, req) {
   if (!v.all && !v.ids[courseId]) throw new Error(TTM_MSG_.noPerm);
   var teachers = ttmTeachers_(v.courses), t = teachers[email];
   if (!t) {
-    if (!(v.all || (v.anyEmail && classSupportElevated_(v, course)))) throw new Error('Select a teacher from the APS teacher list.'); // r100: a VP / HM types an email only for the classes they support
+    if (!(v.all || (v.hmScoped && v.ids[String(courseId)]) || (v.anyEmail && classSupportElevated_(v, course)))) throw new Error('Select a teacher from the APS teacher list.'); // r100: a VP / HM types an email only for the classes they support
     t = ttmTypedTeacher_(email, v.courses); // r98: any valid APS email (Admin / HM / On-Call Coordinator / VP)
   }
   var info = ttmClassInfo_(course, v.courses);
@@ -28048,9 +28384,10 @@ function apsAllViewRole_(r) { return r === SUPERADMIN_ROLE || r === 'admin' || r
 function apsViewerScope_(session) {
   return apsReqMemo_('scope', function () {
     var role = session.role;
-    if (apsAllViewRole_(role)) return { all: true };
+    var hmScope = hmvpScopeForViewer_({ email: session.email, role: role }); // r144: a limited HM / VP sees only their class groups
+    if (apsAllViewRole_(role) && hmScope === null) return { all: true };
     var cache = CacheService.getScriptCache(), gen = apsCoursesMemoGen_();
-    var key = gen ? 'aps_vsc1_' + gen + '_' + String(role) + '_' + normalizeEmail_(session.email) : '', sc = null;
+    var key = gen ? 'aps_vsc1_' + gen + '_' + String(role) + '_' + normalizeEmail_(session.email) + (hmScope ? '_' + hmScope.join('.').replace(/[^A-Z0-9.]/gi, '') : '') : '', sc = null;
     if (key) { try { sc = JSON.parse(cache.get(key) || 'null'); } catch (e) { sc = null; } }
     if (!sc || !Array.isArray(sc.ids) || !Array.isArray(sc.em)) {
       var cs = getViewerContext_(readAllCoursesFromCache_(), { email: session.email, role: role }).courses || [], em = {};

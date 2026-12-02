@@ -30,7 +30,8 @@ export const LIVE_READS = ['getRealtimeStatusSnapshot'];
 export const ATTENDANCE_READS = ['getAttendanceWeekOptions', 'getAttendanceCourseAwkMap', 'getAttendanceRecordsForViewer', 'getOnCallTeacherAttendance',
   'getAttendanceAuditLog', 'getAttendanceSyncDiagnostics', 'getAttendanceLastSyncInfo'];
 import { acEffectiveForRole, apsTabAllowed } from '../../auth/accessControl';
-import { viewerBadgeName, rolePermission, canViewAllDashboardFilters, isAdminRole, userHasCourseAccess, courseHasStudentEmail } from '../../auth/roles';
+import { viewerBadgeName, rolePermission, canViewAllDashboardFilters, isAdminRole, userHasCourseAccess, courseHasStudentEmail, hmvpRows, hmvpScope, hmvpFilterCourses, hmvpRoleLabel } from '../../auth/roles';
+import type { HmVpAssignment } from '../../data/types';
 
 /** Parts of the Classes view still empty on Azure (see the header). */
 export const CLASSES_NOT_YET = [
@@ -43,12 +44,14 @@ const ACCESS_STAFF_ROLES = new Set(['superadmin', 'admin', 'headmaster', 'vcfo_a
 /** Sheet names the copied readers open — taken from the copied Code.gs constants, never retyped. */
 const NAMES = makeGasScope(makeRuntime({ main: new SnapWorkbook('x', {}), attendance: null, settings: {}, isRosterHiddenStaffEmail_: () => false, apsTabAllowed_: () => false, isOnCallCoordinatorEmail_: () => false }));
 export const MAIN_SHEETS: string[] = [NAMES.TEACHER_AVAILABILITY_SHEET_NAME, NAMES.WHATSAPP_LINKS_SHEET_NAME, NAMES.SL_SHEET_, NAMES.TCC_SHEET_, NAMES.TTM_SHEET_, NAMES.UC_SHEET_,
-  NAMES.CTA_SELECTION_SHEET_, NAMES.USER_ROLE_SHEET_NAME];
+  NAMES.CTA_SELECTION_SHEET_, NAMES.USER_ROLE_SHEET_NAME, NAMES.HMVP_SHEET_]; // v0.26.0: Head Master & Vice Principal Access (scope of every copied screen)
 export const ATTENDANCE_SHEETS: string[] = [NAMES.ATTENDANCE_MEET_LINK_MAP_SHEET_NAME, NAMES.CLASS_MEET_DETECTED_SHEET_];
 
-/** Code.gs ROSTER_HIDDEN_STAFF_EMAIL_SET_: Headmaster + Admin lists + ROSTER_HIDDEN_STAFF_ADDITIONAL_EMAILS + grading team. */
-export function hiddenStaffSet(cfg: AppConfig): Record<string, true> {
-  const list = cfg.headmasterEmails.concat(cfg.adminEmails, cfg.rosterHiddenStaffAdditionalEmails, ['grading@avvaiyarpadasalai.org'], cfg.gradingTeamEmails);
+/** Code.gs ROSTER_HIDDEN_STAFF_EMAIL_SET_: Headmaster + Admin lists + ROSTER_HIDDEN_STAFF_ADDITIONAL_EMAILS + grading team;
+ *  v0.26.0 (Code.gs r144 isRosterHiddenStaffEmail_): + every ACTIVE Head Master / Vice Principal of the Admin list. */
+export function hiddenStaffSet(cfg: AppConfig, hmvp: HmVpAssignment[] = []): Record<string, true> {
+  const list = cfg.headmasterEmails.concat(cfg.adminEmails, cfg.rosterHiddenStaffAdditionalEmails, ['grading@avvaiyarpadasalai.org'], cfg.gradingTeamEmails,
+    hmvp.filter((a) => a.active).map((a) => a.email));
   const set: Record<string, true> = {};
   for (const e of list) { const n = G.normalizeEmail_(e); if (n) set[n] = true; }
   return set;
@@ -75,8 +78,8 @@ export function gasSettings(cfg: AppConfig): Record<string, string> {
  *  `session` = the session Azure already checked (for copied endpoints that call requireValidSession_ / apsRequireTabForToken_). */
 export async function gasRun<T>(ctx: AppContext, session: { email: string; role: string } | null, fn: (S: any) => T | Promise<T>,
   extra: { writable?: string[]; capture?: (books: Record<string, any>) => void; key?: string } = {}): Promise<T> {
-  const [ov, courses] = await Promise.all([ctx.data.readAccessOverrides(), ctx.data.readCourses()]);
-  const hidden = hiddenStaffSet(ctx.cfg);
+  const [ov, courses, hmvp] = await Promise.all([ctx.data.readAccessOverrides(), ctx.data.readCourses(), hmvpRows(ctx.data)]);
+  const hidden = hiddenStaffSet(ctx.cfg, hmvp);
   const json = JSON.stringify(courses);
   return runGas(ctx, {
     preload: { main: MAIN_SHEETS, attendance: ATTENDANCE_SHEETS }, writable: extra.writable, capture: extra.capture, key: extra.key,
@@ -143,8 +146,10 @@ export async function buildClassesView(ctx: AppContext, viewer: { email: string;
   if (!S) { const json = JSON.stringify(allCourses); return gasRun(ctx, null, (S2) => buildClassesView(ctx, viewer, JSON.parse(json), now, S2), { key: 'getDashboardData' }); } // fresh copy per run
   const scope = S;
   const courses = decorateCourses(ctx.cfg, allCourses, now, scope);
+  const hmvp = await hmvpRows(ctx.data), hs = hmvpScope(ctx.cfg, viewer, hmvp); // v0.26.0 (Code.gs r144 getViewerContext_): a Head Master / VP → their class groups
   let visible: C[];
-  if (ACCESS_STAFF_ROLES.has(viewer.role)) visible = courses;
+  if (viewer.role === 'headmaster') visible = hmvpFilterCourses(hs, courses);
+  else if (ACCESS_STAFF_ROLES.has(viewer.role)) visible = courses;
   else if (viewer.role === 'teacher') {
     visible = courses.filter((c) => userHasCourseAccess(viewer.email, c) || courseHasStudentEmail(c, viewer.email));
     for (const c of visible) c.viewerAccess = G.classAccessFor_(c, viewer.email);
@@ -157,7 +162,8 @@ export async function buildClassesView(ctx: AppContext, viewer: { email: string;
   out.apsId = G.extractAPSID_(viewer.email);
   out.isClassroomTeacher = courses.some((c) => G.courseHasTeacherEmail_(c, G.normalizeEmail_(viewer.email)));
   out.apsRole = apsRoleFor({ email: viewer.email, role }, courses);
-  out.roleLabel = isOnCallCoordinator(ctx.cfg, viewer.email) ? 'On-Call Coordinator' : '';
+  out.roleLabel = isOnCallCoordinator(ctx.cfg, viewer.email) ? 'On-Call Coordinator' : hmvpRoleLabel(ctx.cfg, viewer, hmvp); // v0.26.0: "Head Master" / "Vice Principal"
+  out.hmVpScope = hs === null ? '' : String(G.hmvpScopeText_(hs)); // v0.26.0 (Code.gs ctx.hmVpScope)
   out.tabAccess = acEffectiveForRole(role, ov);
   out.coverageAccess = scope.tccCanUse_(role, viewer.email, courses);
   out.coverageTrackingAccess = out.coverageAccess;

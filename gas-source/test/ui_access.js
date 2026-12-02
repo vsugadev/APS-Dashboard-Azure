@@ -44,12 +44,12 @@ env.ctx.CacheService.getScriptCache().remove('aps_whatsapp_map_v1'); // r49: dir
     const A = await open('admin@aps.org', 'admin'); const p = A.page;
     assert.strictEqual(await p.isVisible('#tabAdminControl'), true);
     await p.click('#tabAdminControl');
-    await p.waitForFunction(() => document.querySelectorAll('#acTable tbody tr').length === 44);
-    assert.deepStrictEqual(await p.$$eval('#acSubTabs [role=tab]', b => b.filter(x => x.offsetParent).map(x => x.id)), ['subTabAccess', 'subTabBackup', 'subTabSchoolLeave'], 'User Roles is Super Admin only; r110: + School Leave Management');
+    await p.waitForFunction(() => document.querySelectorAll('#acTable tbody tr').length === 45);
+    assert.deepStrictEqual(await p.$$eval('#acSubTabs [role=tab]', b => b.filter(x => x.offsetParent).map(x => x.id)), ['subTabAccess', 'subTabBackup', 'subTabHmVp', 'subTabSchoolLeave'], 'r144: + Head Master & Vice Principal Access; User Roles is Super Admin only; r110: + School Leave Management');
     assert.deepStrictEqual(await p.$$eval('#acTable thead th', b => b.map(x => x.textContent)), ['Tab / Sub-tab', 'Super Admin', 'Admin', 'Headmaster', 'Teacher', 'Student', 'BOD / On-Call Coordinator', 'Authorized']);
     // r91: no 🔒 anywhere; every cell of the five roles is a working switch; former locked cells are dashed and OFF
     assert.ok(!(await p.textContent('#acTable')).includes('🔒'), 'no lock icon');
-    for (const role of ['headmaster', 'teacher', 'student', 'vcfo_amchsts_bod', 'authorized']) assert.strictEqual(await p.$$eval('#acTable .ac-sw[data-role="' + role + '"]', b => b.length), 44, role + ': every cell switchable');
+    for (const role of ['headmaster', 'teacher', 'student', 'vcfo_amchsts_bod', 'authorized']) assert.strictEqual(await p.$$eval('#acTable .ac-sw[data-role="' + role + '"]', b => b.length), 45, role + ': every cell switchable');
     assert.ok((await p.$$('#acTable .ac-sw.ac-opt[aria-checked="false"]')).length > 40, 'optional (former locked) cells start OFF');
     assert.ok(/not built for Student yet/.test(await p.getAttribute('#acTable .ac-sw[data-role="student"][data-key="zohoSync"]', 'data-tooltip') || await p.$eval('#acTable .ac-sw[data-role="student"][data-key="zohoSync"]', b => b.outerHTML)));
     assert.strictEqual(await p.$$eval('#acTable .ac-sw[disabled]', b => b.filter(x => / – Admin$/.test(x.getAttribute('aria-label'))).length) > 0, true, 'Admin column keeps its fixed cells (as pale switches)');
@@ -103,7 +103,7 @@ env.ctx.CacheService.getScriptCache().remove('aps_whatsapp_map_v1'); // r49: dir
   await t('phone: the table scrolls inside its card (no page-wide horizontal scroll)', async () => {
     const A = await open('admin@aps.org', 'admin', { vp: { width: 390, height: 840 } }); const p = A.page;
     await p.evaluate(() => switchView('accessControl'));
-    await p.waitForFunction(() => document.querySelectorAll('#acTable tbody tr').length === 44);
+    await p.waitForFunction(() => document.querySelectorAll('#acTable tbody tr').length === 45);
     assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'no page scroll');
     assert.ok(await p.$eval('.ac-scroll', e => e.scrollWidth > e.clientWidth), 'table scrolls inside');
     await p.screenshot({ path: __dirname + '/access_control_phone.png', fullPage: false });
@@ -127,7 +127,7 @@ env.ctx.CacheService.getScriptCache().remove('aps_whatsapp_map_v1'); // r49: dir
   await t('r75 Super Admin: "always on" cells become switches (own Access Control stays locked); Admin still sees them fixed', async () => {
     const S = await open('super@aps.org', 'superadmin'); const p = S.page;
     await p.click('#tabAdminControl');
-    await p.waitForFunction(() => document.querySelectorAll('#acTable tbody tr').length === 44);
+    await p.waitForFunction(() => document.querySelectorAll('#acTable tbody tr').length === 45);
     assert.strictEqual(await p.isVisible('#acSuperNote'), true);
     assert.ok(await p.$('#acTable .ac-sw.ac-sa[data-role="admin"][data-key="classes"]'), 'Classes (always on) switchable for Admin by Super Admin');
     assert.ok(await p.$('#acTable .ac-sw[data-role="teacher"][data-key="classes"]:not(.ac-sa)'), 'r91: Teacher Classes is a normal switch');
@@ -147,7 +147,7 @@ env.ctx.CacheService.getScriptCache().remove('aps_whatsapp_map_v1'); // r49: dir
     await p.screenshot({ path: __dirname + '/r75_access_superadmin.png', clip: await p.$eval('#acCard', e => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y + scrollY, width: r.width, height: Math.min(r.height, 1400) }; }) });
     assert.deepStrictEqual(S.errors, []); await p.close();
     const A = await open('admin@aps.org', 'admin'); const q = A.page;
-    await q.click('#tabAdminControl'); await q.waitForFunction(() => document.querySelectorAll('#acTable tbody tr').length === 44);
+    await q.click('#tabAdminControl'); await q.waitForFunction(() => document.querySelectorAll('#acTable tbody tr').length === 45);
     assert.strictEqual(await q.isVisible('#acSuperNote'), false);
     assert.ok(await q.$('#acTable .ac-sw[data-role="student"][data-key="classes"]'), 'r91: Admin can switch the five roles\' always-on cells');
     assert.strictEqual(await q.$('#acTable .ac-sw[data-role="admin"][data-key="classes"]'), null, 'Admin still cannot switch its own always-on cells');
