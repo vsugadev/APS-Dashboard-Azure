@@ -106,3 +106,44 @@ The 12 daily / weekly jobs that run at a configured time can now run on Azure's 
 2. After one good day, the daily summaries and the CTA report.
 3. Then Mark-Complete and PTA.
 
+## Phase 4 step 3 (v0.29.0, Apps Script r147): the daily syncs run natively on Azure — shadow first
+
+| Handler | Code.gs body run on Azure | Google APIs (service account) |
+|---|---|---|
+| `apsDailyForceSync` | `syncClassroomData_()` — the class list → the Courses cache sheet | Classroom courses / teachers / students (read), Reports (Meet, Classroom activity) |
+| `apsDailyAttendanceSync` | `syncAttendanceForAllCourses_({ full: true })` | Reports (Meet audit), Meet REST, Classroom (read) |
+| `classroomRosterAutoSync` | `gradingRunSync_('SCHEDULED', 'trigger', false)` | Classroom rosters, invitations, coursework / submissions (read) |
+| `apsDailyMeetLinkAutoMap` | `classMeetAutoMap_({ budgetMs: 270000 })` | Classroom announcements / coursework / materials (read) |
+
+**How it runs.**
+
+- The job bodies are copied word for word into `src/gas/jobs.generated.ts` (`tools/gen-gas-jobs.js`: every function the four entries can reach). They run in `src/gas/jobsRuntime.ts`.
+- A Google GET the code asks for is recorded, every request of that pass is fetched in parallel (classes in a course list are pre-fetched together), and the job runs again with the answers.
+- The clock is fixed for the whole run, so the time windows stay the same between passes.
+- A class sync of 123 classes takes about 5 passes and about 380 API calls (test).
+
+**Shadow mode (`NATIVE_SHADOW`).** About a minute after Apps Script has run the job (`AZURE_TIMED_JOBS`), Azure runs it natively in memory. Then it compares:
+
+- **Class list:** every class, teacher and student list in the Courses cache (`Detail JSON`).
+- **Other sheets:** row and cell counts. Time stamps and live data differ between the two runs, so the class list is the meaningful check.
+- **Outside the sheets:** anything Apps Script would also do (add a co-teacher, send mail, create a trigger) is listed, never done. A class whose teacher list differs only by the co-teacher Apps Script adds from the Room field counts as expected.
+
+**Report:** a `[NativeJobs] shadow <job>: MATCH | DIFFERENT | FAILED | SKIPPED` log block and a row in `dbo.native_job_run`:
+
+```sql
+SELECT TOP 20 job, run_at, verdict, summary FROM dbo.native_job_run ORDER BY id DESC;
+```
+
+**Settings the jobs read.** These now come through the bridge (r147 export list): `APS_DAILY_SYNC_ENABLED`, the class-support, roster, grading, Meet auto-map and attendance state keys.
+
+- Three keys can't come through, because their names contain "REFRESH" and the bridge never sends names that look like secrets: `APS_GRADING_ROSTER_REFRESH_HOURS`, `APS_MEET_AUTOMAP_REFRESH_DAYS` and `attendanceFullRefreshCursor_v1`.
+- If you changed either of the two settings from its default, add it as an Azure app setting with the same value.
+
+**Next step (after a week of MATCH):** the job writes its result on Azure (Sheets through the `spreadsheets` scope; the Apps Script copy stays the fallback). Then its Apps Script trigger is switched off.
+
+**Tests:** `test/nativejobs.test.ts` runs the real Code.gs jobs in the Apps Script mock, then the same code on Azure with every request going over REST to the same mock services.
+
+- **Class list:** identical.
+- **Roster and grades:** the grading sheets are identical.
+- **Meet auto-map:** identical.
+- **Attendance:** no change detected (the attendance test data has no new Meet sessions).

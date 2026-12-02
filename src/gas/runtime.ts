@@ -60,6 +60,18 @@ export class SnapSheet {
     return this;
   }
   deleteRow(r: number): this { return this.deleteRows(r, 1); }
+  /** v0.29.0 (writable sheets of the native jobs): whole-sheet clear, as Code.gs's cache writers do before rewriting. */
+  clearContents(): this { if (this.readOnly) throw new Error(READ_ONLY_MSG); this.rows = []; if (this.onDirty) this.onDirty(this.name); return this; }
+  clear(): this { return this.clearContents(); }
+  clearRange(r: number, c: number, nr: number, nc: number): void { if (this.readOnly) throw new Error(READ_ONLY_MSG); for (let i = 0; i < nr; i++) { const row = this.rows[r - 1 + i]; if (row) for (let j = 0; j < nc; j++) row[c - 1 + j] = ''; } if (this.onDirty) this.onDirty(this.name); }
+  // layout-only calls (no cell value changes): allowed on writable sheets, nothing to do in memory
+  insertRowsAfter(): this { return this.guard(); }
+  insertRowsBefore(): this { return this.guard(); }
+  insertColumnsBefore(): this { return this.guard(); }
+  setColumnWidth(): this { return this.guard(); }
+  setColumnWidths(): this { return this.guard(); }
+  hideSheet(): this { return this.guard(); }
+  setTabColor(): this { return this.guard(); }
   autoResizeColumns(): this { return this.guard(); }
 }
 
@@ -78,6 +90,14 @@ export class SnapRange {
   // Number format only (no value change): Code.gs re-applies it on every read as a self-heal (e.g. the reference-letter
   // date columns). Azure never sends it to Google — a no-op here, so the read continues exactly as Apps Script's.
   setNumberFormat(): this { return this; }
+  setNumberFormats(): this { return this; }
+  clearContent(): this { this.sh.clearRange(this.r, this.c, this.nr, this.nc); return this; }
+  clear(): this { return this.clearContent(); }
+  // v0.29.0: formatting only (no values) — nothing to do in memory
+  setBackground(): this { return this; } setBackgrounds(): this { return this; } setFontColor(): this { return this; } setFontColors(): this { return this; }
+  setFontWeights(): this { return this; } setWrap(): this { return this; } setHorizontalAlignment(): this { return this; } setVerticalAlignment(): this { return this; }
+  setNote(): this { return this; } setDataValidation(): this { return this; } setFontStyle(): this { return this; } setBorder(): this { return this; }
+  getNumRows(): number { return this.nr; } getNumColumns(): number { return this.nc; } getRow(): number { return this.r; } getColumn(): number { return this.c; }
 }
 
 export class SnapWorkbook {

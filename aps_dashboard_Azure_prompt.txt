@@ -1314,4 +1314,14 @@ header is longer, or Code.gs fails quietly in the mock.
   Access_Control_Audit), ctaSelection (Teacher_Availability_Selection). DbBackedDataSource.readHmVpAssignments / readAccessOverrides answer
   from the owned grid (cellText → parseHmVpRows / parseAccessRows). saveAccessControl's answer is rebuilt with a fresh getAccessControl run
   after the store (the copied code reads switches through the runtime's ov). TABLE_KEYS has 7 keys; 'all' includes them.
+- v0.29.0 (Apps Script r147): PHASE 4 STEP 3 — NATIVE DAILY SYNCS, SHADOW. tools/gen-gas-jobs.js copies the AUTOMATIC closure of
+  syncClassroomData_ / syncAttendanceForAllCourses_ / gradingRunSync_ / classMeetAutoMap_ into src/gas/jobs.generated.ts (makeJobsScope;
+  Apps Script globals + getWorkbook_/getAttendanceWorkbook_/Date provided). src/gas/jobsRuntime.ts: Classroom advanced service → REST
+  (generic resource chain; list/get = GET with need/NeedData; create/patch/remove recorded, never executed), AdminReports.Activities.list,
+  AdminDirectory.Users.get, UrlFetchApp GET for meet/classroom/admin hosts, frozen Date per run, writable in-memory sheets
+  (clearContents, clearContent, formatting no-ops). src/jobs/nativeJobs.ts: pass loop (sheets/values/api needs; sibling-course prefetch;
+  ≤80 passes; 6 parallel), googleApiFetcher (per-request scopes; 429/5xx retry), compareShadow (Courses Detail JSON: classes/teachers/
+  students; co-teacher adds expected; other sheets cell counts; outside writes listed). src/jobs/nativeShadow.ts: NATIVE_SHADOW (+_ON_START),
+  run 60 s after the timed job (TimedJobScheduler.onRan), scope check at start, dbo.native_job_run. Bridge export list + 18 job settings
+  (names containing REFRESH are never exported). RULE: native jobs never write in shadow; real mode is a later release per job.
 

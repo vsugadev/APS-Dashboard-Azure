@@ -1,6 +1,6 @@
 {
   "copiedAt": "2026-12-02T17:55:09.000Z",
-  "from": "APS-Classroom-Dashboard (release r146 = r145 + Head Master & VP access, Access Control, Teacher Availability form owned by Azure SQL)",
+  "from": "APS-Classroom-Dashboard (release r147 = r146 + the daily-sync settings in the bridge export list)",
   "files": {
     "Code.gs": {
       "bytes": 2060966,
@@ -23,8 +23,8 @@
       "md5": "b6a5417adbb0a22730b0c4c8700266f2"
     },
     "AzureBridge.gs": {
-      "bytes": 68507,
-      "md5": "7f3994a3e24fd7640b4b931e8df3cf94"
+      "bytes": 69253,
+      "md5": "64da31d3e5c177f7fc6da295831d3b55"
     }
   }
 }

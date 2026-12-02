@@ -189,4 +189,5 @@ export const SCOPE_FEATURES = ${JSON.stringify(FEATURES)};
   if (changed) fs.writeFileSync(OUT, out);
   console.log('[gen-gas-scope] ' + (changed ? 'written' : 'up to date') + ': ' + fns.length + ' functions, ' + VARS.length + ' vars');
 }
-main();
+if (require.main === module) main();
+module.exports = { blockAt, varWithSetup, strip, APPS_SCRIPT_GLOBALS }; // v0.29.0: shared with tools/gen-gas-jobs.js

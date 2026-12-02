@@ -1,4 +1,4 @@
-# APS Dashboard → Azure: migration runbook (v0.28.0 + Apps Script r146)
+# APS Dashboard → Azure: migration runbook (v0.29.0 + Apps Script r147)
 
 *2026-12-02. The remaining migration work, in order. Every step can be undone, and Code.gs (the Apps Script dashboard) stays
 the working backup the whole time. Scripts in `tools/` only read, unless a step says otherwise. None of them prints a secret.*
@@ -76,7 +76,17 @@ Apps Script (it continues in batches with its own triggers).
 
 `docs/MAIL.md` has the details.
 
-**Job bodies on Azure (next releases)** need these scopes first: Google Admin console → Security → API controls →
+**Job bodies on Azure (v0.29.0: shadow).** With the Domain-wide delegation scopes in place:
+
+1. Azure: set `NATIVE_SHADOW` = `all`, and `NATIVE_SHADOW_ON_START` = `on` for the first day → Apply.
+2. **Log:** check `[NativeJobs] … Google scopes granted: …`. Nothing should be listed as MISSING.
+3. **Log, about 3 minutes later:** look for one `[NativeJobs] shadow <job>: MATCH | DIFFERENT …` block per job.
+4. **Every day after Apps Script's runs:** look for the same blocks. Send me any DIFFERENT or FAILED block.
+5. After a week of MATCH, the next release lets Azure write the result itself.
+
+Nothing is written to Google, no Classroom change and no mail in shadow mode. Remove `NATIVE_SHADOW` to stop.
+
+**Scopes:** the job bodies need these scopes first: Google Admin console → Security → API controls →
 Domain-wide delegation → the Azure service account → add the scopes in `docs/FINAL_SETUP.md` §6. Add them one group at a
 time, when that job is moved:
 

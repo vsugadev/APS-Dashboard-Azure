@@ -49,6 +49,8 @@ import { createMailSender, checkMail } from './mail/gmailSender';
 import { registerParallelRun, MssqlFeedbackStore, readinessLines, type ReadinessFacts } from './parallel/parallelRun';
 import { ShadowComparer, MssqlShadowStore, bridgeAppsScriptRunner } from './parallel/shadow';
 import { TimedJobScheduler, bridgeScheduleSource, parseTimedList } from './jobs/timed';
+import { NativeShadow, MssqlShadowRunStore } from './jobs/nativeShadow';
+import { parseNativeList } from './jobs/nativeJobs';
 import { MailJobRunner, MssqlMailJobStore, liveMailJobDeps, parseMailJobList } from './mail/mailJobs';
 
 /** v0.24.0 (performance #2): read screens Azure answers itself whose answers may be reused for PERF_CACHE_SECONDS.
@@ -301,8 +303,17 @@ if (require.main === module) {
       if (timed.on.length && ctx.data instanceof DbBackedDataSource && bridgeUsable(cfg)) {
         const db = ctx.data;
         facts.timedJobs = timed.on;
-        new TimedJobScheduler(timed.on, new MssqlJobStore(() => (db.storeRef() as unknown as MssqlSheetStore).connectPool()), bridgeJobRunner(cfg.appsScriptBridgeUrl, cfg.appsScriptBridgeSecret),
-          bridgeScheduleSource(cfg.appsScriptBridgeUrl, cfg.appsScriptBridgeSecret)).start();
+        const timedSched = new TimedJobScheduler(timed.on, new MssqlJobStore(() => (db.storeRef() as unknown as MssqlSheetStore).connectPool()), bridgeJobRunner(cfg.appsScriptBridgeUrl, cfg.appsScriptBridgeSecret),
+          bridgeScheduleSource(cfg.appsScriptBridgeUrl, cfg.appsScriptBridgeSecret));
+        // v0.29.0 (Phase 4 step 3): the daily syncs run natively on Azure in SHADOW mode after Apps Script's run (compare only)
+        const native = parseNativeList(cfg.nativeShadow);
+        if (native.unknown.length) console.warn('[NativeJobs] NATIVE_SHADOW names not known (ignored): ' + native.unknown.join(', '));
+        if (native.on.length) {
+          const ns = new NativeShadow(ctx, native.on, serviceAccountTokenProvider(cfg), new MssqlShadowRunStore(() => (db.storeRef() as unknown as MssqlSheetStore).connectPool()));
+          timedSched.onRan = (h, ok) => ns.afterAppsScript(h, ok);
+          void ns.start(cfg.nativeShadowOnStart);
+        }
+        timedSched.start();
       } else if (timed.on.length) console.warn('[Jobs] AZURE_TIMED_JOBS is set but Azure SQL or the Apps Script bridge is not — Apps Script keeps running them.');
     }
     if (ctx.data instanceof DbBackedDataSource) { // v0.24.1: remembered screen needs survive restarts + one background warm-up

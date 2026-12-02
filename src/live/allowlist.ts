@@ -32,6 +32,8 @@ export const LIVE_KEYS: string[] = [
   'classStatusMap', 'lastLoginMap', 'lastSync', 'lastSyncError', 'onCallTeachers_v1', 'onboardedStudents',
   'presenceMap', 'rosterHiddenStaffVisible_v1', 'liveMap', 'teacherNotInClassMap', 'needsTechSupportMap',
   'teacherAvailabilityRealtimeMap', 'externalActivityRealtimeMap',
+  // v0.29.0 / r147: settings + state the daily syncs read (native shadow runs on Azure)
+  'ON_CALL_NAMED_TEACHER_EMAIL', 'ON_CALL_ADDITIONAL_NAMED_TEACHER_EMAILS', 'APS_DAILY_SYNC_ENABLED', 'APS_CLASS_SUPPORT_ENABLED', 'APS_CLASS_SUPPORT_ADD_TO_CLASSROOM', 'attendanceSheetLayout_v1', 'attendanceFinalizedThrough_v3', 'ATTENDANCE_PREVIOUS_WEEK_GRACE_HOURS', 'ROSTER_SYNC_RUNNING', 'ROSTER_LAST_SYNC_JSON', 'APS_GRADING_EXCLUDE_PREFIXES', 'ROSTER_DEFERRED', 'APS_CLASSROOM_ROSTER_INCLUDE_INVITATIONS', 'NEW_STUDENT_EMAIL_ENABLED', 'NEW_STUDENT_EMAIL_SINCE', 'GRADES_DEFERRED', 'APS_MEET_AUTOMAP_RETRY_DAYS', 'APS_MEET_AUTOMAP_NOTFOUND',
 ];
 /** Per-person keys: Google review prompt, student notice accepted. */
 export const LIVE_PREFIXES: string[] = ['GOOGLE_REVIEW_PROMPT_', 'apsStudentNoticeAccepted_v1:'];

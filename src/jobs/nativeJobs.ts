@@ -1,0 +1,179 @@
+/**
+ * v0.29.0 (Phase 4 step 3) — the four Code.gs DAILY SYNCS run natively on Azure, in SHADOW mode first.
+ *
+ *   apsDailyForceSync        → syncClassroomData_()                 class list (Classroom → the "Courses" cache sheet)
+ *   apsDailyAttendanceSync   → syncAttendanceForAllCourses_({full})  attendance (Meet / Reports → attendance sheets)
+ *   classroomRosterAutoSync  → gradingRunSync_('SCHEDULED', …)      roster + grades
+ *   apsDailyMeetLinkAutoMap  → classMeetAutoMap_({budgetMs})         Meet links from the class stream
+ *
+ * The job bodies are the Code.gs functions themselves (src/gas/jobs.generated.ts), run in src/gas/jobsRuntime.ts with the
+ * Google APIs through the service account (domain-wide delegation). SHADOW (NATIVE_SHADOW): after Apps Script has run the
+ * job on Azure's timetable, Azure runs the same code against the same Google data and COMPARES its result with what Apps
+ * Script wrote — sheets in memory only, no Classroom change, no mail, no trigger, nothing written to Google. The report says
+ * which classes / rows match, what differs, and what Apps Script would have changed outside the sheets. When a job has
+ * matched for a week, the next release lets Azure write its result (Apps Script stays the fallback).
+ */
+import type { SheetSnapshot, WorkbookKey, ValuesRequest } from '../data/types';
+import type { LiveProps } from '../live/liveSource';
+import { makeJobsScope } from '../gas/jobs.generated';
+import { makeJobsRuntime, SnapWorkbook, apiKey, type ApiAnswer, type ApiRequest, type RecordedWrite } from '../gas/jobsRuntime';
+import { valuesKey, type NeedRequest } from '../gas/runtime';
+import { normGrid } from '../db/tablesOwner';
+import type { AccessTokenProvider } from '../google/serviceAccount';
+
+export interface NativeJobSpec { entry: string; args: unknown[]; enabled: (S: any) => boolean }
+export const NATIVE_JOBS: Record<string, NativeJobSpec> = {
+  apsDailyForceSync: { entry: 'syncClassroomData_', args: [], enabled: (S) => !!S.apsDailySyncEnabled_() },
+  apsDailyAttendanceSync: { entry: 'syncAttendanceForAllCourses_', args: [{ full: true }], enabled: (S) => !!S.apsDailySyncEnabled_() },
+  classroomRosterAutoSync: { entry: 'gradingRunSync_', args: ['SCHEDULED', 'trigger', false], enabled: (S) => !!S.apsDailySyncEnabled_() && !!S.rosterEnabled_() },
+  apsDailyMeetLinkAutoMap: { entry: 'classMeetAutoMap_', args: [{ budgetMs: 270000 }], enabled: (S) => !!S.apsDailySyncEnabled_() },
+};
+export function parseNativeList(raw: unknown): { on: string[]; unknown: string[] } {
+  const parts = String(raw || '').split(/[\s,]+/).map((x) => x.trim()).filter(Boolean);
+  if (parts.some((p) => p.toLowerCase() === 'all')) return { on: Object.keys(NATIVE_JOBS), unknown: [] };
+  return { on: parts.filter((p) => NATIVE_JOBS[p]), unknown: parts.filter((p) => !NATIVE_JOBS[p]) };
+}
+
+export interface NativeDeps {
+  readSheets: (book: WorkbookKey, names: string[]) => Promise<SheetSnapshot>;
+  readValues?: (book: WorkbookKey, req: ValuesRequest) => Promise<unknown>;
+  fetchApi: (r: ApiRequest) => Promise<ApiAnswer>;
+  settings: Record<string, string>;
+  live: LiveProps;
+  bookIds: Record<string, WorkbookKey>;
+  maxPasses?: number;
+  concurrency?: number;
+  now?: () => number;
+}
+export interface NativeRun {
+  job: string; ok: boolean; skipped?: boolean; error?: string; value?: unknown; ms: number; passes: number; apiCalls: number; apiErrors: number;
+  dirty: Record<string, { book: WorkbookKey; grid: unknown[][] }>; scriptWrites: Record<string, string | null>; writes: RecordedWrite[];
+}
+
+/** Runs one job natively (in memory). Never writes anything anywhere. */
+export async function runNativeJob(job: string, d: NativeDeps): Promise<NativeRun> {
+  const spec = NATIVE_JOBS[job]; if (!spec) throw new Error('Unknown native job: ' + job);
+  const now = d.now || Date.now, t0 = now(), max = d.maxPasses || 80, conc = d.concurrency || 6;
+  const loaded: Record<string, Set<string>> = { main: new Set(), attendance: new Set() };
+  const api = new Map<string, ApiAnswer>(); const values: Record<string, unknown> = {};
+  let apiCalls = 0, apiErrors = 0; const courseIds = new Set<string>();
+  const idOf = (b: WorkbookKey) => Object.keys(d.bookIds).find((k) => d.bookIds[k] === b) || String(b);
+  for (let pass = 1; pass <= max; pass++) {
+    const pendingSheets: NeedRequest[] = [], pendingApi = new Map<string, ApiRequest>(), pendingValues: NeedRequest[] = [];
+    const need = (n: NeedRequest) => { if (n.kind === 'sheet') pendingSheets.push(n); else if (n.kind === 'values') pendingValues.push(n); };
+    const [m, a] = await Promise.all([d.readSheets('main', Array.from(loaded.main)), d.readSheets('attendance', Array.from(loaded.attendance)).catch(() => null)]);
+    const main = new SnapWorkbook(idOf('main'), m.sheets, m.timeZone, m.titles, 'main', need, true);
+    const att = a ? new SnapWorkbook(idOf('attendance'), a.sheets, a.timeZone, a.titles, 'attendance', need, true) : null;
+    const writes: RecordedWrite[] = [];
+    const rt = makeJobsRuntime({ main, attendance: att, settings: d.settings, liveProps: { script: { ...d.live.script }, user: { ...d.live.user } }, session: null,
+      values, bookIds: d.bookIds, need, extra: {}, extraIds: [], api, writes, runAt: t0, needApi: (r) => { if (!pendingApi.has(apiKey(r))) pendingApi.set(apiKey(r), r); } });
+    const S = makeJobsScope(rt);
+    let value: unknown, error: unknown = null, skipped = false;
+    try { if (!spec.enabled(S)) skipped = true; else value = await Promise.resolve(S[spec.entry](...JSON.parse(JSON.stringify(spec.args)))); } catch (e) { error = e; }
+    if (!pendingSheets.length && !pendingApi.size && !pendingValues.length) {
+      const dirty: NativeRun['dirty'] = {};
+      for (const [book, wb] of [['main', main], ['attendance', att]] as [WorkbookKey, SnapWorkbook | null][]) if (wb) for (const [n, g] of Object.entries(wb.dirtySheets())) dirty[n] = { book, grid: g };
+      return { job, ok: !error, skipped, error: error ? String((error as Error).message || error).slice(0, 300) : undefined, value: skipped ? undefined : value, ms: now() - t0, passes: pass, apiCalls, apiErrors,
+        dirty, scriptWrites: (rt as any).__scriptPropWrites(), writes };
+    }
+    let progressed = false;
+    for (const n of pendingSheets) if (n.kind === 'sheet' && !loaded[n.book]?.has(n.sheet)) { (loaded[n.book] = loaded[n.book] || new Set()).add(n.sheet); progressed = true; }
+    for (const n of pendingValues) if (n.kind === 'values' && d.readValues) { const k = n.book + ':' + valuesKey(n.req); if (!(k in values)) { values[k] = await d.readValues(n.book, n.req); progressed = true; } }
+    // Sibling prefetch: Code.gs reads one class after another; a request for one class is made for every class seen in a
+    // course list, so all classes load in the same pass (exactly the URL Code.gs builds, only the class id differs).
+    for (const r of Array.from(pendingApi.values())) {
+      const m = /^(https:\/\/classroom\.googleapis\.com\/v1\/courses\/)([^/?]+)(\/.*)$/.exec(r.url);
+      if (!m || !courseIds.has(decodeURIComponent(m[2]))) continue;
+      for (const id of courseIds) { const url = m[1] + encodeURIComponent(id) + m[3]; if (!pendingApi.has(url) && !api.has(url)) pendingApi.set(url, { ...r, url }); }
+    }
+    const list = Array.from(pendingApi.values()).filter((r) => !api.has(apiKey(r)));
+    for (let i = 0; i < list.length; i += conc) {
+      await Promise.all(list.slice(i, i + conc).map(async (r) => {
+        const ans = await d.fetchApi(r); apiCalls++; if (!ans.ok) apiErrors++; api.set(apiKey(r), ans);
+        const cs = ans.ok && ans.body && (ans.body as any).courses; if (Array.isArray(cs)) for (const c of cs) if (c && c.id) courseIds.add(String(c.id));
+      }));
+      progressed = true;
+    }
+    if (!progressed) return { job, ok: false, error: 'the job asked for the same data again (stopped)', ms: now() - t0, passes: pass, apiCalls, apiErrors, dirty: {}, scriptWrites: {}, writes: [] };
+  }
+  return { job, ok: false, error: 'too many passes (' + max + ')', ms: now() - t0, passes: max, apiCalls, apiErrors, dirty: {}, scriptWrites: {}, writes: [] };
+}
+
+/** Google REST GET with the service account (only the scopes the request needs); retried on 429 / 5xx. Never throws. */
+export function googleApiFetcher(tokens: AccessTokenProvider, f: typeof fetch = fetch, sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))): (r: ApiRequest) => Promise<ApiAnswer> {
+  return async (r) => {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        const res = await f(r.url, { headers: { Authorization: 'Bearer ' + (await tokens(r.scopes)) } });
+        const text = await res.text(); let body: any; try { body = text ? JSON.parse(text) : {}; } catch { body = text; }
+        if (res.ok) return { ok: true, status: res.status, body };
+        if ((res.status === 429 || res.status >= 500) && attempt < 3) { await sleep(1000 * attempt * attempt); continue; }
+        return { ok: false, status: res.status, body, error: String((body && body.error && body.error.message) || ('HTTP ' + res.status)).slice(0, 200) };
+      } catch (e) {
+        if (attempt < 3) { await sleep(1000 * attempt); continue; }
+        return { ok: false, status: 0, body: null, error: String((e as Error).message || e).slice(0, 200) };
+      }
+    }
+  };
+}
+
+/* ---------------- shadow comparison ---------------- */
+interface CourseKey { name: string; section: string; room: string; teachers: string[]; students: string[] }
+function coursesFromCache(grid: unknown[][]): Map<string, CourseKey> {
+  const out = new Map<string, CourseKey>();
+  for (const r of (grid || []).slice(1)) {
+    const j = r && r[17]; if (!j) continue;
+    try {
+      const c = JSON.parse(String(j));
+      const em = (l: any[]) => (l || []).map((p) => String(p && p.email || '').toLowerCase()).filter(Boolean).sort();
+      out.set(String(c.id), { name: String(c.name || ''), section: String(c.section || ''), room: String(c.room || ''), teachers: em(c.teachers), students: em(c.students) });
+    } catch { /* a bad row is skipped, as Code.gs does */ }
+  }
+  return out;
+}
+export interface ShadowReport { job: string; verdict: 'MATCH' | 'DIFFERENT' | 'FAILED' | 'SKIPPED'; lines: string[]; detail: Record<string, unknown> }
+
+/** Compares a native run with the sheets as Apps Script left them. */
+export function compareShadow(run: NativeRun, google: Record<string, unknown[][] | null>): ShadowReport {
+  const lines: string[] = [], detail: Record<string, unknown> = {};
+  if (run.skipped) return { job: run.job, verdict: 'SKIPPED', lines: ['the job is switched off in the Apps Script settings (same as Apps Script)'], detail };
+  if (!run.ok) return { job: run.job, verdict: 'FAILED', lines: ['native run failed: ' + run.error], detail };
+  let different = false;
+  for (const [name, d] of Object.entries(run.dirty)) {
+    const g = google[name] || [];
+    if (name === 'Courses' || (d.grid[0] && String(d.grid[0][17]) === 'Detail JSON')) {
+      const az = coursesFromCache(d.grid), gs = coursesFromCache(g);
+      const missing = Array.from(gs.keys()).filter((k) => !az.has(k)), extra = Array.from(az.keys()).filter((k) => !gs.has(k));
+      const changed: string[] = []; let explained = 0;
+      // co-teachers the class Room field asks for (Classroom Teachers.create): done by Apps Script, only recorded here —
+      // a teacher list that differs ONLY by those is expected (Apps Script also skips a failed add for 6 hours)
+      const adds: Record<string, Set<string>> = {};
+      for (const w of run.writes) if (w.kind === 'Classroom Courses.Teachers.create') { try { const a = JSON.parse(w.detail); (adds[String(a[1])] = adds[String(a[1])] || new Set()).add(String(a[0].userId).toLowerCase()); } catch { /* not parsable */ } }
+      for (const [id, c] of az) {
+        const o = gs.get(id); if (!o || JSON.stringify(o) === JSON.stringify(c)) continue;
+        const fields = ['name', 'section', 'room', 'teachers', 'students'].filter((f) => JSON.stringify((o as any)[f]) !== JSON.stringify((c as any)[f]));
+        const onlyAdds = fields.length === 1 && fields[0] === 'teachers' && adds[id] && c.teachers.filter((e) => !o.teachers.includes(e)).every((e) => adds[id].has(e)) && o.teachers.every((e) => c.teachers.includes(e));
+        if (onlyAdds) { explained++; continue; }
+        changed.push(id + ' (' + fields.join(', ') + ')');
+      }
+      detail[name] = { azureClasses: az.size, appsScriptClasses: gs.size, missing, extra, changed, explainedByCoTeacherAdds: explained };
+      const same = !missing.length && !extra.length && !changed.length;
+      if (explained) lines.push(name + ': ' + explained + ' class(es) differ only by the co-teacher that Apps Script adds from the Room field (not done by the shadow run) — expected');
+      if (!same) different = true;
+      lines.push(name + ': ' + az.size + ' classes on Azure vs ' + gs.size + ' in the Sheet — ' + (same ? 'every class, teacher and student list IDENTICAL'
+        : (missing.length ? missing.length + ' missing on Azure (' + missing.slice(0, 5).join(', ') + ') ' : '') + (extra.length ? extra.length + ' extra on Azure (' + extra.slice(0, 5).join(', ') + ') ' : '') + (changed.length ? changed.length + ' different: ' + changed.slice(0, 5).join('; ') : '')));
+      continue;
+    }
+    const a = normGrid(d.grid), b = normGrid(g);
+    let cells = 0; for (let i = 0; i < Math.max(a.length, b.length); i++) { const x = a[i] || [], y = b[i] || []; for (let j = 0; j < Math.max(x.length, y.length); j++) if ((x[j] || '') !== (y[j] || '')) cells++; }
+    detail[name] = { azureRows: a.length, sheetRows: b.length, differentCells: cells };
+    if (cells) different = true;
+    lines.push(name + ': ' + a.length + ' rows on Azure vs ' + b.length + ' in the Sheet — ' + (cells ? cells + ' cell(s) differ (time stamps and live data change between the two runs)' : 'IDENTICAL'));
+  }
+  if (!Object.keys(run.dirty).length) lines.push('no sheet changed');
+  const outside = run.writes.reduce((m, w) => { m[w.kind] = (m[w.kind] || 0) + 1; return m; }, {} as Record<string, number>);
+  if (Object.keys(outside).length) lines.push('Apps Script would also: ' + Object.entries(outside).map(([k, n]) => n + '× ' + k).join(', ') + ' (not done by the shadow run)');
+  detail.outside = run.writes.slice(0, 50);
+  lines.push(run.passes + ' passes, ' + run.apiCalls + ' Google API calls' + (run.apiErrors ? ' (' + run.apiErrors + ' failed)' : '') + ', ' + Math.round(run.ms / 1000) + ' s');
+  return { job: run.job, verdict: different ? 'DIFFERENT' : 'MATCH', lines, detail };
+}

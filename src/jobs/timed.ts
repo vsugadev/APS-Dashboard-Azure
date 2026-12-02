@@ -70,6 +70,8 @@ export class TimedJobScheduler {
   private doneSlot: Record<string, number> = {};
   private lastNote: Record<string, string> = {};
   readonly holder = randomUUID();
+  /** v0.29.0: told after each run (the native shadow run of a daily sync starts after Apps Script's run). */
+  onRan: ((handler: string, ok: boolean) => void) | null = null;
   constructor(private handlers: string[], private store: JobStore, private run: JobRunner, private source: ScheduleSource,
     private now: () => number = Date.now, private log: (m: string) => void = console.log) {}
 
@@ -107,6 +109,7 @@ export class TimedJobScheduler {
       const finishedAt = this.now();
       await this.store.record({ handler: h, runId, startedAt: t, finishedAt, ok: r.ok, summary: r.summary }).catch(() => undefined);
       const late = Math.round((t - s) / 60_000);
+      try { this.onRan?.(h, r.ok); } catch { /* never affects the job */ }
       this.log('[Jobs] ' + h + ' (fixed time' + (late > 1 ? ', ' + late + ' min after its slot' : '') + ') ran on Azure\'s timetable: ' + (r.ok ? 'ok' : 'FAILED') + ' (' + Math.round((finishedAt - t) / 1000) + ' s)' + (r.ok ? (/RAN_BY_TRIGGER/.test(r.summary) ? ' — already run by the Apps Script trigger (skipped)' : '') : ' — ' + r.summary.slice(0, 160)));
     } finally { this.running.delete(h); }
   }
