@@ -55,6 +55,8 @@ export interface AppConfig {
   tablesUnknown: string[];             // TABLES_OWNER names that are not tables (warned at start)
   tablesCheckSeconds: number;          // TABLES_CHECK_SECONDS — how often the Sheet copies are compared with Azure SQL (default 120, 30–3600)
   classLiveEnabled: boolean;
+  /** v0.30.0: AZURE_CLASS_LIVE = on (Apps Script's answer) | compare | native (worked out on Azure) | off */
+  classLiveMode: 'on' | 'compare' | 'native' | 'off';
   timedJobsOnAzure: string;           // AZURE_TIMED_JOBS — v0.23.0: fixed-time daily / weekly jobs on Azure's timetable (src/jobs/timed.ts)
   jobsOnAzure: string;                // AZURE_JOBS — v0.17.0: comma list of Apps Script job handlers run on Azure's timetable (src/jobs/scheduler.ts)          // AZURE_CLASS_LIVE (default on) — v0.17.0: live Google Meet class status from Apps Script // CHAT_OWNER — v0.16.0: 'azure' = Azure SQL OWNS the chat (dbo.chat_message); default apps-script   // SC_OWNER — v0.13.0 database stage 3: 'azure' = Azure SQL OWNS Special Classes (programs + audit); default apps-script
   dbSyncMinutes: number;
@@ -194,6 +196,7 @@ export function loadConfig(envIn: NodeJS.ProcessEnv = process.env): AppConfig {
     jobsOnAzure: String(env.AZURE_JOBS || '').trim(),
     timedJobsOnAzure: String(env.AZURE_TIMED_JOBS || '').trim(),
     classLiveEnabled: String(env.AZURE_CLASS_LIVE || 'on').trim().toLowerCase() !== 'off',
+    classLiveMode: (['compare', 'native', 'off'].indexOf(String(env.AZURE_CLASS_LIVE || 'on').trim().toLowerCase()) > -1 ? String(env.AZURE_CLASS_LIVE).trim().toLowerCase() : 'on') as 'on' | 'compare' | 'native' | 'off',
     chatOwner: String(env.CHAT_OWNER || '').trim().toLowerCase() === 'azure' ? 'azure' : 'apps-script',
     scOwner: String(env.SC_OWNER || '').trim().toLowerCase() === 'azure' ? 'azure' : 'apps-script',
     nativeShadow: String(env.NATIVE_SHADOW || '').trim(),

@@ -29,6 +29,10 @@ var LAST_LOGIN_TIMEZONE = 'America/New_York';
 
 var CLASS_STATUS_PROP_KEY = 'classStatusMap';
 
+var CLASS_STARTED_MARK_PROP_KEY = 'classStartedMarkMap';
+
+var CLASS_STATUS_COMPLETION_MINUTES = 90;
+
 var CLASS_SCHEDULE_DAY_TOKENS = {
   SUN: 0, SUNDAY: 0, MON: 1, MONDAY: 1, TUE: 2, TUES: 2, TUESDAY: 2,
   WED: 3, WEDS: 3, WEDNESDAY: 3, THU: 4, THUR: 4, THURS: 4, THURSDAY: 4,
@@ -302,6 +306,22 @@ var CLASS_MEET_DETECTED_SHEET_ = 'Course_Meet_Link_Detected';
 var CLASS_MEET_DETECTED_HEADER_ = ['Course ID', 'Course Name', 'Meet Code', 'Source', 'Class Date', 'Detected At'];
 
 var CLASS_MEET_CACHE_KEY_ = 'aps_class_meet_links_v2';
+
+var CLASS_MEET_LIVE_CACHE_KEY_ = 'aps_class_meet_live_v1';
+
+var CLASS_MEET_JOIN_CACHE_PREFIX_ = 'aps_meet_join_v1_';
+
+var CLASS_MEET_REST_NOACCESS_KEY_ = 'aps_meet_rest_noaccess_v1';
+
+var CLASS_MEET_ENDED_PROP_KEY = 'classMeetEndedMarkMap';
+
+var CLASS_MEET_LIVE_DIAGNOSTIC_KEY = 'classMeetLiveDiagnostic';
+
+var CLASS_MEET_LIVE_REFRESH_SECONDS = 45;
+
+var CLASS_MEET_ENDED_GRACE_MIN = 10;
+
+var CLASS_MEET_HARD_STOP_AFTER_END_MIN = 60;
 
 var TCC_SHEET_ = 'Temporary_Class_Coverage';
 
@@ -784,12 +804,39 @@ function extractNilaiFromCourseName_(rawName) {
   return '';
 }
 
+function easternDayOfWeek_(date) {
+  // Java SimpleDateFormat pattern 'u': ISO day-of-week, 1=Monday...7=Sunday.
+  var u = Number(Utilities.formatDate(date, LAST_LOGIN_TIMEZONE, 'u'));
+  return u === 7 ? 0 : u;
+}
+
 function easternWallTimeToDate_(yyyyMmDd, hour, minute) {
   var noonUtc = new Date(yyyyMmDd + 'T12:00:00Z');
   var offset = Utilities.formatDate(noonUtc, LAST_LOGIN_TIMEZONE, 'XXX'); // e.g. "-04:00" / "-05:00"
   var hh = ('0' + hour).slice(-2);
   var mm = ('0' + minute).slice(-2);
   return new Date(yyyyMmDd + 'T' + hh + ':' + mm + ':00' + offset);
+}
+
+function computeAutomaticClassStatus_(schedule, now, anyoneInMeet) {
+  if (!schedule || !schedule.start || !schedule.end) {
+    return { code: 'scheduled', scheduledStartIso: null };
+  }
+  if (easternDayOfWeek_(now) !== schedule.dayOfWeek) {
+    return { code: 'scheduled', scheduledStartIso: null };
+  }
+
+  var todayStr = Utilities.formatDate(now, LAST_LOGIN_TIMEZONE, 'yyyy-MM-dd');
+  var startDate = easternWallTimeToDate_(todayStr, schedule.start.hour, schedule.start.minute);
+  var completionDate = new Date(startDate.getTime() + CLASS_STATUS_COMPLETION_MINUTES * 60000);
+
+  if (now.getTime() < startDate.getTime()) {
+    return { code: 'scheduled', scheduledStartIso: startDate.toISOString() };
+  }
+  if (now.getTime() >= completionDate.getTime()) {
+    return { code: 'completed', scheduledStartIso: startDate.toISOString() };
+  }
+  return { code: anyoneInMeet ? 'started' : 'yet_to_start', scheduledStartIso: startDate.toISOString() };
 }
 
 function getClassStatusOverrideMap_() {
@@ -3445,6 +3492,51 @@ function classMeetDetectedSave_(store) {
 
 function classMeetLinksInvalidate_() { try { CacheService.getScriptCache().remove(CLASS_MEET_CACHE_KEY_); } catch (e) { /* ignore */ } }
 
+function classMeetLinkMaps_() {
+  var cache = CacheService.getScriptCache();
+  try { var hit = cache.get(CLASS_MEET_CACHE_KEY_); if (hit) return JSON.parse(hit); } catch (e) { /* re-read */ }
+  var out = { mapped: {}, auto: {}, detected: {} };
+  try {
+    var ss = getAttendanceWorkbook_();
+    var read = function (name, codeCol, target) {
+      var sh = ss.getSheetByName(name);
+      if (!sh || sh.getLastRow() < 2) return;
+      sh.getRange(2, 1, sh.getLastRow() - 1, codeCol).getValues().forEach(function (r) {
+        var url = r[0] !== '' ? classMeetUrl_(r[codeCol - 1]) : '';
+        if (url) target[String(r[0])] = url;
+      });
+    };
+    // Course_Meet_Link_Map: MANUAL rows (Admin/HM) win over everything; AUTO_CLASSROOM rows (auto-fill from the
+    // Google Classroom stream) come after the class's own Description / Room / Section link.
+    var mapSh = ss.getSheetByName(ATTENDANCE_MEET_LINK_MAP_SHEET_NAME);
+    if (mapSh && mapSh.getLastRow() >= 2) {
+      mapSh.getRange(2, 1, mapSh.getLastRow() - 1, 7).getValues().forEach(function (r) {
+        if (r[0] === '') return;
+        var url = classMeetUrl_(r[2]) || classMeetJoinUrl_(r[6]);
+        if (!url) return;
+        if (String(r[5] || 'MANUAL').indexOf('AUTO') === 0) out.auto[String(r[0])] = url; else out.mapped[String(r[0])] = url;
+      });
+    }
+    read(CLASS_MEET_DETECTED_SHEET_, 3, out.detected);
+  } catch (e) {
+    console.warn('[ClassMeet] Meet link sheets not readable: ' + (e && e.message));
+  }
+  try { cache.put(CLASS_MEET_CACHE_KEY_, JSON.stringify(out), 600); } catch (e) { /* too big / cache down — fine */ }
+  return out;
+}
+
+function applyMeetLinks_(courses) {
+  var maps = classMeetLinkMaps_();
+  (courses || []).forEach(function (c) {
+    var id = String(c.id);
+    var auto = (maps.auto || {})[id];
+    var url = maps.mapped[id] || c.meetLinkInClassroom || auto || maps.detected[id] || '';
+    c.meetLink = url;
+    c.meetLinkSource = !url ? '' : maps.mapped[id] ? 'ADMIN_MAPPED' : c.meetLinkInClassroom ? 'CLASSROOM' : auto ? 'CLASSROOM_STREAM' : 'AUTO_DETECTED';
+  });
+  return courses;
+}
+
 function classMeetJoinUrl_(text) {
   var m = String(text || '').match(/meet\.google\.com\/lookup\/([a-z0-9_-]{4,64})/i);
   return m ? 'https://meet.google.com/lookup/' + m[1] : '';
@@ -3529,6 +3621,233 @@ function classMeetAutoMap_(opts) {
   res.seconds = Math.round((Date.now() - started) / 1000);
   console.log('[ClassMeet] auto-fill: ' + JSON.stringify(res));
   return res;
+}
+
+function classMeetOccurrence_(schedule, now) {
+  if (!schedule || !schedule.start || !schedule.end) return null;
+  if (easternDayOfWeek_(now) !== schedule.dayOfWeek) return null;
+  var todayStr = Utilities.formatDate(now, LAST_LOGIN_TIMEZONE, 'yyyy-MM-dd');
+  var start = easternWallTimeToDate_(todayStr, schedule.start.hour, schedule.start.minute);
+  var end = easternWallTimeToDate_(todayStr, schedule.end.hour, schedule.end.minute);
+  if (end.getTime() <= start.getTime()) end = new Date(start.getTime() + CLASS_STATUS_COMPLETION_MINUTES * 60000);
+  return {
+    startIso: start.toISOString(), startMs: start.getTime(), endMs: end.getTime(),
+    winStartMs: start.getTime() - ATTENDANCE_CALL_WINDOW_EARLY_MIN * 60000,
+    hardStopMs: end.getTime() + CLASS_MEET_HARD_STOP_AFTER_END_MIN * 60000
+  };
+}
+
+function classMeetJsonGet_(cache, key) { try { var v = cache.get(key); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
+
+function classMeetRoleOf_(course, email) {
+  var e = normalizeEmail_(email);
+  if (!e || attIsExcludedEmail_(e) || isRosterHiddenStaffEmail_(e)) return '';
+  if ((course.teachers || []).some(function (t) { return normalizeEmail_(t.email) === e; })) return 'T';
+  if ((course.students || []).some(function (s) { return normalizeEmail_(s.email) === e; })) return 'S';
+  return '';
+}
+
+function classMeetLiveSnapshot_(courses, now, force) {
+  var cache = CacheService.getScriptCache();
+  var prev = classMeetJsonGet_(cache, CLASS_MEET_LIVE_CACHE_KEY_);
+  var nowMs = now.getTime();
+  var active = [];
+  (courses || []).forEach(function (c) {
+    if (c.courseState && c.courseState !== 'ACTIVE') return;
+    var occ = classMeetOccurrence_(parseCourseSchedule_(c.name), now);
+    if (occ && nowMs >= occ.winStartMs && nowMs <= occ.hardStopMs) active.push({ c: c, occ: occ });
+  });
+  if (!active.length) {
+    // r65: leave a diagnostic even when no class is in its Meet window (at most every 5 min — never a write per request)
+    try { if (!cache.get('aps_meet_diag_idle_v1')) { cache.put('aps_meet_diag_idle_v1', '1', 300);
+      PropertiesService.getScriptProperties().setProperty(CLASS_MEET_LIVE_DIAGNOSTIC_KEY, JSON.stringify({ at: new Date(nowMs).toISOString(), classesInWindow: 0, note: 'No class is inside its Google Meet window right now (30 min before start until 60 min after end).' })); } } catch (eIdle) { /* diagnostics only */ }
+    return { at: nowMs, byCourse: {} };
+  }
+  // r65: the 45-second cadence applies only while at least one class is in its scheduled class time (start → end,
+  // e.g. FRI 6:30 - 8:00 PM EST); in the early / late detection window around it the check stays at 120 s.
+  var inClassTime = active.some(function (a) { return nowMs >= a.occ.startMs && nowMs <= a.occ.endMs; });
+  var refreshSec = inClassTime ? Math.max(30, Number(PropertiesService.getScriptProperties().getProperty('MEET_LIVE_REFRESH_SECONDS')) || CLASS_MEET_LIVE_REFRESH_SECONDS) : 120;
+  if (prev && !force && nowMs - prev.at < refreshSec * 1000) return prev;
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(0)) return prev || { at: 0, byCourse: {} };
+  var diag = { at: new Date(nowMs).toISOString(), classesInWindow: active.length, audit: '', rest: { ok: 0, noAccess: 0, live: 0 } };
+  try {
+    var out = { at: nowMs, byCourse: {} };
+    // ---- 2. Meet audit log: one query for the whole evening ----
+    var rosterSet = {}, minWin = nowMs;
+    active.forEach(function (a) {
+      minWin = Math.min(minWin, a.occ.winStartMs);
+      (a.c.teachers || []).concat(a.c.students || []).forEach(function (p) { var e = normalizeEmail_(p.email); if (e) rosterSet[e] = true; });
+    });
+    var audit = fetchMeetAuditSessions_(new Date(minWin), new Date(nowMs), rosterSet, {});
+    diag.audit = audit.ok ? 'ok' : ('failed: ' + audit.error);
+    try { applyMeetLinks_(active.map(function (a) { return a.c; })); } catch (eLinks) { /* links are optional here */ }
+    // ---- 1. Meet REST (live) for classes with a standard Meet code ----
+    var noAccess = classMeetJsonGet_(cache, CLASS_MEET_REST_NOACCESS_KEY_) || {};
+    // r65: a refused Meet code is re-checked after MEET_REST_RETRY_SECONDS (default 45 s; was 6 h)
+    var retryMs = Math.max(15, Number(PropertiesService.getScriptProperties().getProperty('MEET_REST_RETRY_SECONDS')) || 45) * 1000;
+    diag.rest.retrySeconds = retryMs / 1000; diag.rest.skipped = 0; diag.rest.noCode = 0; diag.rest.outsideClassTime = 0; diag.refreshSeconds = refreshSec;
+    var token = '';
+    try { token = ScriptApp.getOAuthToken(); } catch (eTok) { token = ''; }
+    var restReq = [], restIdx = [];
+    active.forEach(function (a, i) {
+      var m = String(a.c.meetLink || '').match(/^https:\/\/meet\.google\.com\/([a-z]{3}-[a-z]{4}-[a-z]{3})$/i);
+      a.code = m ? m[1].toLowerCase() : '';
+      if (!a.code) diag.rest.noCode++;
+      var inTime = nowMs >= a.occ.startMs && nowMs <= a.occ.endMs; // r65: Meet live check only during the class's own class time
+      if (a.code && !inTime) diag.rest.outsideClassTime++;
+      if (a.code && inTime && token && noAccess[a.code] && nowMs - noAccess[a.code] < retryMs) diag.rest.skipped++;
+      if (a.code && inTime && token && !(noAccess[a.code] && nowMs - noAccess[a.code] < retryMs)) {
+        restReq.push({ url: MEET_API_BASE_ + '/spaces/' + encodeURIComponent(a.code), headers: { Authorization: 'Bearer ' + token }, muteHttpExceptions: true });
+        restIdx.push(i);
+      }
+    });
+    var restResp = [];
+    if (restReq.length) { try { restResp = UrlFetchApp.fetchAll(restReq); } catch (eRest) { restResp = []; diag.restError = String(eRest && eRest.message || eRest); } }
+    var partReq = [], partIdx = [];
+    restResp.forEach(function (r, k) {
+      var a = active[restIdx[k]];
+      if (r.getResponseCode() !== 200) {
+        noAccess[a.code] = nowMs; diag.rest.noAccess++;
+        if (!diag.rest.lastError) { var t = ''; try { t = String(r.getContentText() || ''); } catch (eT) { t = ''; } diag.rest.lastError = 'HTTP ' + r.getResponseCode() + ' for ' + a.code + ': ' + t.replace(/\s+/g, ' ').replace(/(Bearer|token|secret|private_key)[^\s,)]*/gi, '$1 [hidden]').slice(0, 160); }
+        return;
+      }
+      delete noAccess[a.code];
+      diag.rest.ok++;
+      var space = {}; try { space = JSON.parse(r.getContentText()); } catch (eP) { space = {}; }
+      var conf = space.activeConference && space.activeConference.conferenceRecord;
+      a.restKnown = true;
+      a.live = !!conf;
+      if (conf) {
+        diag.rest.live++;
+        partReq.push({ url: MEET_API_BASE_ + '/' + conf + '/participants?pageSize=100&filter=' + encodeURIComponent('latest_end_time IS NULL'), headers: { Authorization: 'Bearer ' + token }, muteHttpExceptions: true });
+        partIdx.push(restIdx[k]);
+      }
+    });
+    cache.put(CLASS_MEET_REST_NOACCESS_KEY_, JSON.stringify(noAccess), 21600);
+    var partResp = [];
+    if (partReq.length) { try { partResp = UrlFetchApp.fetchAll(partReq); } catch (ePart) { partResp = []; } }
+    var userIdEmailCache = {};
+    partResp.forEach(function (r, k) {
+      var a = active[partIdx[k]];
+      a.liveEmails = [];
+      if (r.getResponseCode() !== 200) return;
+      var body = {}; try { body = JSON.parse(r.getContentText()); } catch (eB) { body = {}; }
+      (body.participants || []).forEach(function (p) {
+        var email = p.signedinUser ? resolveSignedInUserEmail_(p.signedinUser, userIdEmailCache) : null;
+        if (email) a.liveEmails.push({ email: normalizeEmail_(email), since: p.earliestStartTime ? new Date(p.earliestStartTime).getTime() : nowMs });
+      });
+    });
+    // ---- compose per class ----
+    active.forEach(function (a) {
+      var c = a.c, occ = a.occ;
+      var entry = { startIso: occ.startIso, people: {}, live: a.restKnown ? !!a.live : null, sources: [] };
+      var add = function (email, first, last, isLive, src) {
+        var role = classMeetRoleOf_(c, email);
+        if (!role) return;
+        var p = entry.people[email] || (entry.people[email] = { r: role, first: first, last: last, live: false });
+        p.first = Math.min(p.first, first);
+        p.last = Math.max(p.last, last);
+        if (isLive) p.live = true;
+        if (entry.sources.indexOf(src) === -1) entry.sources.push(src);
+      };
+      if (audit.ok) {
+        var mapped = (c.meetLinkSource === 'ADMIN_MAPPED' || c.meetLinkSource === 'CLASSROOM' || c.meetLinkSource === 'CLASSROOM_STREAM') ? c.meetLink : '';
+        var attr = attAttributeSessionsToClass_(c, { startDate: new Date(occ.startMs), endDate: new Date(occ.endMs) }, audit.byEmail, mapped);
+        Object.keys(attr.sessionsByEmail || {}).forEach(function (email) {
+          (attr.sessionsByEmail[email] || []).forEach(function (s) { add(email, s.start, s.end, false, 'Meet audit log'); });
+        });
+      }
+      (a.liveEmails || []).forEach(function (x) { add(x.email, x.since, nowMs, true, 'Google Meet (live)'); });
+      out.byCourse[String(c.id)] = entry;
+    });
+    cache.put(CLASS_MEET_LIVE_CACHE_KEY_, JSON.stringify(out), 21600);
+    try { PropertiesService.getScriptProperties().setProperty(CLASS_MEET_LIVE_DIAGNOSTIC_KEY, JSON.stringify(diag)); } catch (eD) { /* diagnostics only */ }
+    return out;
+  } catch (e) {
+    diag.error = String(e && e.message || e);
+    console.warn('[Class Meet Live] ' + diag.error);
+    try { PropertiesService.getScriptProperties().setProperty(CLASS_MEET_LIVE_DIAGNOSTIC_KEY, JSON.stringify(diag)); } catch (eD2) { /* diagnostics only */ }
+    return prev || { at: 0, byCourse: {} };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function classMeetJoinClicks_(cache, courseId, startIso) {
+  var list = classMeetJsonGet_(cache, CLASS_MEET_JOIN_CACHE_PREFIX_ + courseId) || [];
+  return list.filter(function (x) { return x && x.o === startIso; });
+}
+
+function classMeetApplyLive_(c, schedule, now, snapshot, cache, startedMark, endedMark) {
+  var occ = classMeetOccurrence_(schedule, now);
+  if (!occ) return null;
+  var nowMs = now.getTime();
+  if (nowMs < occ.winStartMs) return null;
+  var entry = (snapshot.byCourse || {})[String(c.id)] || { people: {}, live: null, sources: [] };
+  var people = {};
+  Object.keys(entry.people || {}).forEach(function (e) { people[e] = entry.people[e]; });
+  var sources = (entry.sources || []).slice();
+  classMeetJoinClicks_(cache, c.id, occ.startIso).forEach(function (x) {
+    if (!people[x.e]) people[x.e] = { r: x.r, first: x.at, last: x.at, live: false };
+    else { people[x.e].first = Math.min(people[x.e].first, x.at); people[x.e].last = Math.max(people[x.e].last, x.at); }
+    if (sources.indexOf('Dashboard Join') === -1) sources.push('Dashboard Join');
+  });
+  var teacherFirst = null, studentFirst = null, students = 0, teachers = 0, lastActivity = 0, liveTeacher = false, liveStudents = 0;
+  Object.keys(people).forEach(function (e) {
+    var p = people[e];
+    lastActivity = Math.max(lastActivity, p.last);
+    if (p.r === 'T') { teachers++; teacherFirst = teacherFirst === null ? p.first : Math.min(teacherFirst, p.first); if (p.live) liveTeacher = true; }
+    else { students++; studentFirst = studentFirst === null ? p.first : Math.min(studentFirst, p.first); if (p.live) liveStudents++; }
+  });
+  var startedNow = teachers > 0 && students > 0;
+  var key = String(c.id);
+  if (startedNow && startedMark[key] !== occ.startIso) { startedMark[key] = occ.startIso; startedMark.__changed = true; }
+  var hasStarted = startedNow || startedMark[key] === occ.startIso;
+  var ended = endedMark[key] === occ.startIso;
+  if (hasStarted && !ended) {
+    var restEnded = entry.live === false && nowMs >= occ.startMs; // Meet REST: the conference is no longer running
+    var quietAfterEnd = nowMs >= occ.endMs + CLASS_MEET_ENDED_GRACE_MIN * 60000 && entry.live !== true &&
+      nowMs - lastActivity >= CLASS_MEET_ENDED_GRACE_MIN * 60000;
+    if (restEnded || quietAfterEnd || nowMs >= occ.hardStopMs) { endedMark[key] = occ.startIso; endedMark.__changed = true; ended = true; }
+  }
+  // People seen in THIS class's Meet light up "in Meet" until the class ends.
+  if (!ended) {
+    (c.teachers || []).concat(c.students || []).forEach(function (p) {
+      var e = normalizeEmail_(p.email);
+      var x = e && people[e];
+      if (x && (x.live || entry.live !== false)) { p.inMeet = true; p.online = true; p.meetSince = p.meetSince || new Date(x.first).toISOString(); }
+    });
+  }
+  var code;
+  if (ended) code = 'completed';
+  else if (hasStarted) code = 'started';
+  else if (nowMs < occ.startMs) code = 'scheduled';
+  else if (nowMs >= occ.endMs + CLASS_MEET_ENDED_GRACE_MIN * 60000) code = 'completed';
+  else code = 'yet_to_start';
+  var fmt = function (ms) { return ms ? Utilities.formatDate(new Date(ms), LAST_LOGIN_TIMEZONE, 'h:mm a') : ''; };
+  var detail = {
+    meetStarted: teachers > 0 || students > 0,
+    teacherJoined: teachers > 0, teacherJoinedAt: fmt(teacherFirst),
+    studentsJoined: students, firstStudentAt: fmt(studentFirst),
+    liveNow: entry.live === true, liveTeacher: liveTeacher, liveStudents: liveStudents,
+    endedAt: ended ? fmt(lastActivity || nowMs) : '',
+    sources: sources, checkedAt: snapshot.at ? fmt(snapshot.at) : ''
+  };
+  var text;
+  if (code === 'completed') text = hasStarted ? 'Class ended' + (detail.endedAt ? ' around ' + detail.endedAt : '') : 'No Google Meet activity was detected for this class today';
+  else if (code === 'started') text = 'Teacher joined' + (detail.teacherJoinedAt ? ' ' + detail.teacherJoinedAt : '') + ' · ' + students + ' student' + (students === 1 ? '' : 's') + ' joined';
+  else if (teachers > 0) text = 'Meet started — teacher joined' + (detail.teacherJoinedAt ? ' ' + detail.teacherJoinedAt : '') + ', waiting for students';
+  else if (students > 0) text = students + ' student' + (students === 1 ? '' : 's') + ' in Meet — waiting for the teacher';
+  // r65: during class time with NO evidence at all, only say "not started" when the live Meet check could
+  // actually see this class (Meet REST: no active conference). Otherwise the dashboard simply cannot tell —
+  // Classroom Meet links belong to the teachers, and the Meet audit log only records people when they LEAVE.
+  else if (code === 'yet_to_start' && entry.live === true) { text = 'Google Meet is running — participants not identified yet'; detail.statusUnknown = true; }
+  else if (code === 'yet_to_start' && entry.live !== false) { text = 'Live Google Meet status not available for this class'; detail.statusUnknown = true; }
+  else text = 'Google Meet not started yet';
+  detail.liveKnown = entry.live === true || entry.live === false; // r65: the live Meet check can see this class
+  detail.text = text;
+  return { code: code, detail: detail };
 }
 
 function tkNameFor_(email, courses) {
@@ -3999,8 +4318,8 @@ function apcEncodeRaw_(key, value) {
   } catch (err) { console.warn('[Storage] compact skipped for ' + key + ': ' + saSafeErr_(err)); return value; }
 }
 
-  return { getConfigString_, getConfigList_, isRosterHiddenStaffEmail_, hmvpScopeOptions_, hmvpParseScope_, hmvpBool_, hmvpCellText_, hmvpReadAll_, hmvpReadAllRaw_, hmvpActiveEmailSet_, isSyntacticallyValidEmail_, isApsEmailAllowed_, extractAPSID_, normalizeEmail_, isInEmailList_, fixPhoto_, courseNameMatches_, isHiddenTeacherName_, classesAlwaysShowEmails_, classesPrimaryOnlyPrefix_, classesAlwaysShowEmail_, splitNameAndPhone_, isOnCallTeacherEmail_, getOnCallTeachers_, callWithBackoff_, syncClassroomData_, normalizeLastLoginEntry_, mergeLastLoginActivity_, parseClockTime_, parseCourseSchedule_, inferMissingMeridiem_, extractNilaiFromCourseName_, easternWallTimeToDate_, getClassStatusOverrideMap_, getMeetPresenceMap_, getClassroomActivityMap_, buildCourseRecord_, normalizeStageEntry_, getOrCreateCacheSheet_, localPartOfEmail_, writeCache_, readAllCoursesFromCache_, coursesMemoGet_, coursesMemoPut_, invalidateCoursesMemo_, apsBigStore_, apsBigGetStored_, apsBigGet_, apsBigSet_, apsBigSetSafe_, updateExternalActivityRealtimeCache_, getLiveMap_, getTeacherNotInClassMap_, getNeedsTechSupportMap_, parseClassroomTitle_, apsDashboardUrl_, htmlEscape_, apsEmailShell_, attOnCallPrefixes_, attIsOnCallEmail_, attIsExcludedEmail_, getAPSIdFromEmail, getEffectiveClassMinutes, attAttendedPct_, attScoreForPct_, attStatusForScore_, attEffectiveScore_, attRecordWeight_, attScheduledMinutesFromLabels_, readCourseAwkMap_, formatAwkSheetName_, getAttendanceWeek1Start_, attWeekNumberForWeekId_, attWeekSheetNameForDate_, getOrCreateAttendanceWeekSheet_, ensureSheetHeader_, attListWeekSheets_, getOrCreateMeetLinkMapSheet_, extractMeetCode_, readCourseMeetLinkMap_, parseAttendanceCourseInfo_, attendanceScheduledWindowForDate_, attShiftDateStr_, attWeekIdForDateStr_, attendancePendingOccurrences_, attMergeAndBoundSessions_, attRecordKey_, attFormatSessionDetails_, attBuildRecord_, attRecordToRow_, attCellToText_, attRowToRecord_, attApplyClassDurationRule_, attReadSheetRecords_, attWriteTextRows_, attCaptureSignature_, upsertAttendanceRecordsForWeekSheet_, attReadRecordsForSheets_, attColumnLetter_, attCompareRecordsForSheet_, logAttendanceSyncDiagnostic_, resolveSignedInUserEmail_, fetchParticipantSessions_, mergeParticipantSessionsIntoMap_, fetchMeetSessionsForCourse_, attAuditParam_, attNormalizeMeetCode_, fetchMeetAuditSessions_, attAttributeSessionsToClass_, attClassCallWindow_, attClassWindowForOccurrence_, attOnCallGuestSessions_, attNameFromEmail_, attRosterTeachers_, attCurrentSyncWeek_, readAttendanceFinalizedMap_, syncAttendanceForAllCourses_, getOrCreateAttendanceSummarySheet_, attSummaryKey_, attSummaryOverall_, rebuildAttendanceSummary_, migrateAttendanceToWeekSheets_, attMailAdminCc_, examQpParseClassName_, rosterProp_, rosterEnabled_, rosterAcademicYear_, rosterNameMatches_, rosterTs_, rosterLabel_, rosterDuration_, parseAPSClassroomName, rosterSheet_, rosterLoadTable_, rosterGet_, rosterSet_, rosterNewRow_, rosterWriteTable_, rosterListAll_, rosterPermissionHint_, rosterRunSync_, apsDailySyncEnabled_, rosterInvalidate_, rosterDataset_, rosterLastSync_, gradesCategory_, gradesExcludePrefixes_, gradesIsExcluded_, gradesLessonNo_, gradesDue_, gradesIso_, gradesList_, gradesHistoryTime_, gradesSyncCore_, gradingRunSync_, gradesInvalidate_, ctaSheet_, classSupportEnabled_, classSupportAddEnabled_, classSupportExecId_, classRolesPrimary_, classSupportParse_, classSupportForCourse_, classPrimaryNameFromEmail_, teacherDisplayName_, classSupportRoomDisplay_, classAccessSheet_, classAccessAuditRows_, classSupportWriteMapping_, classMeetUrl_, classMeetLinkFromClassroom_, classMeetNoteDetected_, classMeetDetectedSave_, classMeetLinksInvalidate_, classMeetJoinUrl_, classMeetFindInText_, classMeetMapEnsureHeader_, classMeetAutoMap_, tkNameFor_, tkClassChain_, tccPrimary_, tccRows_, tccCoverageMap_, tccAttributeMergedSession_, getGoogleReviewUrl, getGoogleReviewEmailFooter, nsaEnabled_, nsaTs_, nsaSentKeys_, nsaNotifyAfterSync_, nsaDateLabel_, nsaMessage_, amDefaults_, amSanitize_, amConfig_, amClassify_, amOvRows_, amOverrides_, amCell_, amCaptureFn_, amWriteUnclassified_, ttmFmtDate_, lvIsDate_, lvFmt_, lvComment_, lvRows_, lvStudentLeaveIndex_, lvApplyToNewRecord_, saSafeErr_, slEnabled_, slDateStr_, slSheet_, slReadAll_, apsSchoolLeaves_, slCovering_, apsLeaveSkip_, slAudit_, apcT_, apcIso_, apcIsC_, apcKeyOut_, apcVal_, apcValIn_, apcDecodeObj_, apcDecodeRaw_, apcEncodeRaw_, LIVE_PROP_KEY, TEACHER_NOT_IN_CLASS_PROP_KEY, NEEDS_TECH_SUPPORT_PROP_KEY, LAST_SYNC_KEY, LAST_SYNC_ERROR_KEY, ON_CALL_TEACHERS_PROP_KEY, ON_CALL_NAMED_TEACHER_EMAIL, ON_CALL_ADDITIONAL_NAMED_TEACHER_EMAILS, LAST_LOGIN_PROP_KEY, EXTERNAL_ACTIVITY_REALTIME_PROP_KEY, LAST_LOGIN_TIMEZONE, CLASS_STATUS_PROP_KEY, CLASS_SCHEDULE_DAY_TOKENS, ONBOARDED_STUDENTS_PROP_KEY, PLACEHOLDER_PHOTO, SYNC_THROTTLE_MS, COURSE_NAME_SUFFIX, HIDDEN_TEACHER_NAMES, HIDDEN_TEACHER_NAME_PREFIXES, HIDDEN_TEACHER_EMAIL_PREFIXES, AUTO_LIVE_DETECTION, MEET_ACTIVE_WINDOW_MINUTES, MEET_PRESENCE_DIAGNOSTIC_KEY, AUTO_CLASSROOM_PRESENCE_DETECTION, CLASSROOM_ACTIVE_WINDOW_MINUTES, COURSE_ID_LOG_PARAM, SUPERADMIN_EMAILS, ADMIN_EMAILS, HEADMASTER_EMAILS, ROSTER_HIDDEN_STAFF_ADDITIONAL_EMAILS, APS_GRADING_TEAM_EMAILS_, ROSTER_HIDDEN_STAFF_EMAILS, ROSTER_HIDDEN_STAFF_EMAIL_SET_, APS_ALLOWED_DOMAINS, VCFO_AMCHATS_BOD_EMAILS, HMVP_SHEET_, HMVP_HEADER_, HMVP_CACHE_KEY_, HMVP_CACHE_SECONDS_, HMVP_ROLE_LABELS_, HMVP_ALL_, HMVP_MEMO_, HMVP_EMAILS_MEMO_, CLASSES_ALWAYS_SHOW_CACHE_, CLASSES_PRIMARY_ONLY_PREFIXES_CACHE_, NILAI_FILTER_OPTIONS, COURSES_MEMO_KEY_, COURSES_MEMO_SECONDS_, COURSES_MEMO_CHUNK_, APS_BIG_MOVED_, APS_SCHOOL_LOGO_URL, ATTENDANCE_SPREADSHEET_ID, ATTENDANCE_SHEET_PREFIX, APS_TZ, MEET_API_BASE_, ATTENDANCE_COURSE_MAP_SHEET_NAME, ATTENDANCE_MEET_LINK_MAP_SHEET_NAME, ATTENDANCE_SYNC_ERROR_KEY, ATTENDANCE_SYNC_DIAGNOSTIC_KEY, ATTENDANCE_LAST_SYNC_SUMMARY_KEY, ATTENDANCE_SCORE_TIERS_, ATTENDANCE_OVERRIDE_SCORES_, ATTENDANCE_CALL_WINDOW_EARLY_MIN, ATTENDANCE_CALL_WINDOW_LATE_MIN, ATTENDANCE_SUMMARY_SHEET_NAME, ATTENDANCE_SUMMARY_HEADER_ROW, ATTENDANCE_SYNC_LOOKBACK_HOURS, ATTENDANCE_ROLE, ATTENDANCE_STATUS, ATTENDANCE_DAY_LABELS_, ATTENDANCE_HEADER_ROW, ATTENDANCE_COL_, ATTENDANCE_WEEK1_START_DEFAULT_, ATTENDANCE_WEEK_SHEET_PATTERN_, ATTENDANCE_LEGACY_SHEET_PREFIX_, ATTENDANCE_LAYOUT_PROP_KEY, ATTENDANCE_MAX_DATES_PER_RUN, ATTENDANCE_MAX_DATES_PER_FULL_RUN, ATTENDANCE_FULL_REFRESH_CURSOR_KEY, ATTENDANCE_FINALIZE_AFTER_END_HOURS, ATTENDANCE_FINALIZED_PROP_KEY, ATTENDANCE_SYNC_TIME_BUDGET_MS, ATTENDANCE_SOURCE, ATTENDANCE_EXCLUDED_MEMO_, ATTENDANCE_ALWAYS_EXCLUDED_EMAILS_, ATTENDANCE_ON_CALL_PREFIXES_DEFAULT_, ATTENDANCE_ON_CALL_PREFIXES_MEMO_, ATTENDANCE_EFFECTIVE_CAP_FROM_MIN, ATTENDANCE_EFFECTIVE_CAP_MIN, ATTENDANCE_PREVIOUS_WEEK_GRACE_DEFAULT_HOURS_, ATTENDANCE_MAIL_ADMIN_CC_DEFAULT_, EXAM_QP_DAY_TOKENS_, ROSTER_CONFIG, ROSTER_STATUS, ROSTER_CLASSROOM_HEADER, ROSTER_TEACHER_HEADER, ROSTER_STUDENT_HEADER, ROSTER_SYNC_LOG_HEADER, ROSTER_MEMO_, GRADES_CONFIG, GRADES_WORK_HEADER, GRADES_SUB_HEADER, GRADES_MEMO_, GRADES_CATEGORY_PREFIXES_, CLASS_ROLE_ORDER_, CLASS_ROLE_RANK_, CLASS_SUPPORT_EMAIL_RE_, CLASS_ACCESS_MAP_SHEET_, CLASS_ACCESS_MAP_HEADER_, CLASS_ACCESS_AUDIT_SHEET_, CLASS_ACCESS_AUDIT_HEADER_, CLASS_SUPPORT_SYNC_EVENTS_, CLASS_SUPPORT_EXEC_ID_, CLASS_MEET_DETECTED_SHEET_, CLASS_MEET_DETECTED_HEADER_, CLASS_MEET_CACHE_KEY_, TCC_SHEET_, TCC_HEADER_, TCC_CACHE_KEY_, GR_URL_DEFAULT_, NSA_LOG_SHEET_, NSA_LOG_HEADER_, NSA_SINCE_PROP_, NSA_MAX_CLASSES_PER_RUN_, AM_CONFIG_PROP_, AM_OV_SHEET_, AM_OV_HEADER_, AM_UNCL_SHEET_, AM_UNCL_HEADER_, AM_STAGES_, AM_MEMO_, AM_NUM_LIMITS_, LV_SHEET_, LV_HEADER_, LV_STATUS_, SL_SHEET_, SL_HEADER_, SL_AUDIT_SHEET_, SL_AUDIT_HEADER_, SL_STATUS_, SL_CACHE_KEY_, SL_MEMO_, APC_KEYS_, APC_DOMAIN_, APC_ISO_RE_, APC_LL_SLOTS_ };
+  return { getConfigString_, getConfigList_, isRosterHiddenStaffEmail_, hmvpScopeOptions_, hmvpParseScope_, hmvpBool_, hmvpCellText_, hmvpReadAll_, hmvpReadAllRaw_, hmvpActiveEmailSet_, isSyntacticallyValidEmail_, isApsEmailAllowed_, extractAPSID_, normalizeEmail_, isInEmailList_, fixPhoto_, courseNameMatches_, isHiddenTeacherName_, classesAlwaysShowEmails_, classesPrimaryOnlyPrefix_, classesAlwaysShowEmail_, splitNameAndPhone_, isOnCallTeacherEmail_, getOnCallTeachers_, callWithBackoff_, syncClassroomData_, normalizeLastLoginEntry_, mergeLastLoginActivity_, parseClockTime_, parseCourseSchedule_, inferMissingMeridiem_, extractNilaiFromCourseName_, easternDayOfWeek_, easternWallTimeToDate_, computeAutomaticClassStatus_, getClassStatusOverrideMap_, getMeetPresenceMap_, getClassroomActivityMap_, buildCourseRecord_, normalizeStageEntry_, getOrCreateCacheSheet_, localPartOfEmail_, writeCache_, readAllCoursesFromCache_, coursesMemoGet_, coursesMemoPut_, invalidateCoursesMemo_, apsBigStore_, apsBigGetStored_, apsBigGet_, apsBigSet_, apsBigSetSafe_, updateExternalActivityRealtimeCache_, getLiveMap_, getTeacherNotInClassMap_, getNeedsTechSupportMap_, parseClassroomTitle_, apsDashboardUrl_, htmlEscape_, apsEmailShell_, attOnCallPrefixes_, attIsOnCallEmail_, attIsExcludedEmail_, getAPSIdFromEmail, getEffectiveClassMinutes, attAttendedPct_, attScoreForPct_, attStatusForScore_, attEffectiveScore_, attRecordWeight_, attScheduledMinutesFromLabels_, readCourseAwkMap_, formatAwkSheetName_, getAttendanceWeek1Start_, attWeekNumberForWeekId_, attWeekSheetNameForDate_, getOrCreateAttendanceWeekSheet_, ensureSheetHeader_, attListWeekSheets_, getOrCreateMeetLinkMapSheet_, extractMeetCode_, readCourseMeetLinkMap_, parseAttendanceCourseInfo_, attendanceScheduledWindowForDate_, attShiftDateStr_, attWeekIdForDateStr_, attendancePendingOccurrences_, attMergeAndBoundSessions_, attRecordKey_, attFormatSessionDetails_, attBuildRecord_, attRecordToRow_, attCellToText_, attRowToRecord_, attApplyClassDurationRule_, attReadSheetRecords_, attWriteTextRows_, attCaptureSignature_, upsertAttendanceRecordsForWeekSheet_, attReadRecordsForSheets_, attColumnLetter_, attCompareRecordsForSheet_, logAttendanceSyncDiagnostic_, resolveSignedInUserEmail_, fetchParticipantSessions_, mergeParticipantSessionsIntoMap_, fetchMeetSessionsForCourse_, attAuditParam_, attNormalizeMeetCode_, fetchMeetAuditSessions_, attAttributeSessionsToClass_, attClassCallWindow_, attClassWindowForOccurrence_, attOnCallGuestSessions_, attNameFromEmail_, attRosterTeachers_, attCurrentSyncWeek_, readAttendanceFinalizedMap_, syncAttendanceForAllCourses_, getOrCreateAttendanceSummarySheet_, attSummaryKey_, attSummaryOverall_, rebuildAttendanceSummary_, migrateAttendanceToWeekSheets_, attMailAdminCc_, examQpParseClassName_, rosterProp_, rosterEnabled_, rosterAcademicYear_, rosterNameMatches_, rosterTs_, rosterLabel_, rosterDuration_, parseAPSClassroomName, rosterSheet_, rosterLoadTable_, rosterGet_, rosterSet_, rosterNewRow_, rosterWriteTable_, rosterListAll_, rosterPermissionHint_, rosterRunSync_, apsDailySyncEnabled_, rosterInvalidate_, rosterDataset_, rosterLastSync_, gradesCategory_, gradesExcludePrefixes_, gradesIsExcluded_, gradesLessonNo_, gradesDue_, gradesIso_, gradesList_, gradesHistoryTime_, gradesSyncCore_, gradingRunSync_, gradesInvalidate_, ctaSheet_, classSupportEnabled_, classSupportAddEnabled_, classSupportExecId_, classRolesPrimary_, classSupportParse_, classSupportForCourse_, classPrimaryNameFromEmail_, teacherDisplayName_, classSupportRoomDisplay_, classAccessSheet_, classAccessAuditRows_, classSupportWriteMapping_, classMeetUrl_, classMeetLinkFromClassroom_, classMeetNoteDetected_, classMeetDetectedSave_, classMeetLinksInvalidate_, classMeetLinkMaps_, applyMeetLinks_, classMeetJoinUrl_, classMeetFindInText_, classMeetMapEnsureHeader_, classMeetAutoMap_, classMeetOccurrence_, classMeetJsonGet_, classMeetRoleOf_, classMeetLiveSnapshot_, classMeetJoinClicks_, classMeetApplyLive_, tkNameFor_, tkClassChain_, tccPrimary_, tccRows_, tccCoverageMap_, tccAttributeMergedSession_, getGoogleReviewUrl, getGoogleReviewEmailFooter, nsaEnabled_, nsaTs_, nsaSentKeys_, nsaNotifyAfterSync_, nsaDateLabel_, nsaMessage_, amDefaults_, amSanitize_, amConfig_, amClassify_, amOvRows_, amOverrides_, amCell_, amCaptureFn_, amWriteUnclassified_, ttmFmtDate_, lvIsDate_, lvFmt_, lvComment_, lvRows_, lvStudentLeaveIndex_, lvApplyToNewRecord_, saSafeErr_, slEnabled_, slDateStr_, slSheet_, slReadAll_, apsSchoolLeaves_, slCovering_, apsLeaveSkip_, slAudit_, apcT_, apcIso_, apcIsC_, apcKeyOut_, apcVal_, apcValIn_, apcDecodeObj_, apcDecodeRaw_, apcEncodeRaw_, LIVE_PROP_KEY, TEACHER_NOT_IN_CLASS_PROP_KEY, NEEDS_TECH_SUPPORT_PROP_KEY, LAST_SYNC_KEY, LAST_SYNC_ERROR_KEY, ON_CALL_TEACHERS_PROP_KEY, ON_CALL_NAMED_TEACHER_EMAIL, ON_CALL_ADDITIONAL_NAMED_TEACHER_EMAILS, LAST_LOGIN_PROP_KEY, EXTERNAL_ACTIVITY_REALTIME_PROP_KEY, LAST_LOGIN_TIMEZONE, CLASS_STATUS_PROP_KEY, CLASS_STARTED_MARK_PROP_KEY, CLASS_STATUS_COMPLETION_MINUTES, CLASS_SCHEDULE_DAY_TOKENS, ONBOARDED_STUDENTS_PROP_KEY, PLACEHOLDER_PHOTO, SYNC_THROTTLE_MS, COURSE_NAME_SUFFIX, HIDDEN_TEACHER_NAMES, HIDDEN_TEACHER_NAME_PREFIXES, HIDDEN_TEACHER_EMAIL_PREFIXES, AUTO_LIVE_DETECTION, MEET_ACTIVE_WINDOW_MINUTES, MEET_PRESENCE_DIAGNOSTIC_KEY, AUTO_CLASSROOM_PRESENCE_DETECTION, CLASSROOM_ACTIVE_WINDOW_MINUTES, COURSE_ID_LOG_PARAM, SUPERADMIN_EMAILS, ADMIN_EMAILS, HEADMASTER_EMAILS, ROSTER_HIDDEN_STAFF_ADDITIONAL_EMAILS, APS_GRADING_TEAM_EMAILS_, ROSTER_HIDDEN_STAFF_EMAILS, ROSTER_HIDDEN_STAFF_EMAIL_SET_, APS_ALLOWED_DOMAINS, VCFO_AMCHATS_BOD_EMAILS, HMVP_SHEET_, HMVP_HEADER_, HMVP_CACHE_KEY_, HMVP_CACHE_SECONDS_, HMVP_ROLE_LABELS_, HMVP_ALL_, HMVP_MEMO_, HMVP_EMAILS_MEMO_, CLASSES_ALWAYS_SHOW_CACHE_, CLASSES_PRIMARY_ONLY_PREFIXES_CACHE_, NILAI_FILTER_OPTIONS, COURSES_MEMO_KEY_, COURSES_MEMO_SECONDS_, COURSES_MEMO_CHUNK_, APS_BIG_MOVED_, APS_SCHOOL_LOGO_URL, ATTENDANCE_SPREADSHEET_ID, ATTENDANCE_SHEET_PREFIX, APS_TZ, MEET_API_BASE_, ATTENDANCE_COURSE_MAP_SHEET_NAME, ATTENDANCE_MEET_LINK_MAP_SHEET_NAME, ATTENDANCE_SYNC_ERROR_KEY, ATTENDANCE_SYNC_DIAGNOSTIC_KEY, ATTENDANCE_LAST_SYNC_SUMMARY_KEY, ATTENDANCE_SCORE_TIERS_, ATTENDANCE_OVERRIDE_SCORES_, ATTENDANCE_CALL_WINDOW_EARLY_MIN, ATTENDANCE_CALL_WINDOW_LATE_MIN, ATTENDANCE_SUMMARY_SHEET_NAME, ATTENDANCE_SUMMARY_HEADER_ROW, ATTENDANCE_SYNC_LOOKBACK_HOURS, ATTENDANCE_ROLE, ATTENDANCE_STATUS, ATTENDANCE_DAY_LABELS_, ATTENDANCE_HEADER_ROW, ATTENDANCE_COL_, ATTENDANCE_WEEK1_START_DEFAULT_, ATTENDANCE_WEEK_SHEET_PATTERN_, ATTENDANCE_LEGACY_SHEET_PREFIX_, ATTENDANCE_LAYOUT_PROP_KEY, ATTENDANCE_MAX_DATES_PER_RUN, ATTENDANCE_MAX_DATES_PER_FULL_RUN, ATTENDANCE_FULL_REFRESH_CURSOR_KEY, ATTENDANCE_FINALIZE_AFTER_END_HOURS, ATTENDANCE_FINALIZED_PROP_KEY, ATTENDANCE_SYNC_TIME_BUDGET_MS, ATTENDANCE_SOURCE, ATTENDANCE_EXCLUDED_MEMO_, ATTENDANCE_ALWAYS_EXCLUDED_EMAILS_, ATTENDANCE_ON_CALL_PREFIXES_DEFAULT_, ATTENDANCE_ON_CALL_PREFIXES_MEMO_, ATTENDANCE_EFFECTIVE_CAP_FROM_MIN, ATTENDANCE_EFFECTIVE_CAP_MIN, ATTENDANCE_PREVIOUS_WEEK_GRACE_DEFAULT_HOURS_, ATTENDANCE_MAIL_ADMIN_CC_DEFAULT_, EXAM_QP_DAY_TOKENS_, ROSTER_CONFIG, ROSTER_STATUS, ROSTER_CLASSROOM_HEADER, ROSTER_TEACHER_HEADER, ROSTER_STUDENT_HEADER, ROSTER_SYNC_LOG_HEADER, ROSTER_MEMO_, GRADES_CONFIG, GRADES_WORK_HEADER, GRADES_SUB_HEADER, GRADES_MEMO_, GRADES_CATEGORY_PREFIXES_, CLASS_ROLE_ORDER_, CLASS_ROLE_RANK_, CLASS_SUPPORT_EMAIL_RE_, CLASS_ACCESS_MAP_SHEET_, CLASS_ACCESS_MAP_HEADER_, CLASS_ACCESS_AUDIT_SHEET_, CLASS_ACCESS_AUDIT_HEADER_, CLASS_SUPPORT_SYNC_EVENTS_, CLASS_SUPPORT_EXEC_ID_, CLASS_MEET_DETECTED_SHEET_, CLASS_MEET_DETECTED_HEADER_, CLASS_MEET_CACHE_KEY_, CLASS_MEET_LIVE_CACHE_KEY_, CLASS_MEET_JOIN_CACHE_PREFIX_, CLASS_MEET_REST_NOACCESS_KEY_, CLASS_MEET_ENDED_PROP_KEY, CLASS_MEET_LIVE_DIAGNOSTIC_KEY, CLASS_MEET_LIVE_REFRESH_SECONDS, CLASS_MEET_ENDED_GRACE_MIN, CLASS_MEET_HARD_STOP_AFTER_END_MIN, TCC_SHEET_, TCC_HEADER_, TCC_CACHE_KEY_, GR_URL_DEFAULT_, NSA_LOG_SHEET_, NSA_LOG_HEADER_, NSA_SINCE_PROP_, NSA_MAX_CLASSES_PER_RUN_, AM_CONFIG_PROP_, AM_OV_SHEET_, AM_OV_HEADER_, AM_UNCL_SHEET_, AM_UNCL_HEADER_, AM_STAGES_, AM_MEMO_, AM_NUM_LIMITS_, LV_SHEET_, LV_HEADER_, LV_STATUS_, SL_SHEET_, SL_HEADER_, SL_AUDIT_SHEET_, SL_AUDIT_HEADER_, SL_STATUS_, SL_CACHE_KEY_, SL_MEMO_, APC_KEYS_, APC_DOMAIN_, APC_ISO_RE_, APC_LL_SLOTS_ };
 }
 export const JOBS_SOURCE_MD5 = '741ebbc28738f7b65bf24013e0326a68';
-export const JOBS_ENTRIES = ["syncClassroomData_","syncAttendanceForAllCourses_","gradingRunSync_","classMeetAutoMap_","apsDailySyncEnabled_","rosterEnabled_","readAllCoursesFromCache_"];
-export const JOBS_COUNTS = { functions: 226, vars: 146 };
+export const JOBS_ENTRIES = ["syncClassroomData_","syncAttendanceForAllCourses_","gradingRunSync_","classMeetAutoMap_","apsDailySyncEnabled_","rosterEnabled_","readAllCoursesFromCache_","classMeetLiveSnapshot_","classMeetApplyLive_","classMeetOccurrence_","classMeetRoleOf_","computeAutomaticClassStatus_","getClassStatusOverrideMap_","parseCourseSchedule_","normalizeEmail_","CLASS_STARTED_MARK_PROP_KEY","CLASS_MEET_ENDED_PROP_KEY","CLASS_MEET_JOIN_CACHE_PREFIX_","CLASS_MEET_LIVE_CACHE_KEY_"];
+export const JOBS_COUNTS = { functions: 236, vars: 156 };

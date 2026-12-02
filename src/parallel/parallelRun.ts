@@ -76,7 +76,8 @@ export function readinessLines(cfg: AppConfig, f: ReadinessFacts): string[] {
   ok(f.sessionsSql, 'Lasting sign-ins in Azure SQL', 'set SQL_SERVER + SQL_DATABASE');
   ok(cfg.scOwner === 'azure', 'Special Classes owned by Azure SQL', 'optional: SC_OWNER=azure (+ Apps Script SPECIAL_CLASSES_OWNER)');
   ok(cfg.chatOwner === 'azure' && f.chatReady === true, 'Chat owned by Azure SQL', cfg.chatOwner === 'azure' ? 'chat table not ready — see the [Chat] line' : 'optional: CHAT_OWNER=azure on both sides');
-  ok(cfg.classLiveEnabled && !f.classLiveError, 'Live Google Meet class status', f.classLiveError ? 'Apps Script answered ' + f.classLiveError : 'AZURE_CLASS_LIVE is off');
+  ok(cfg.classLiveEnabled && !f.classLiveError, 'Live Google Meet class status' + (cfg.classLiveMode === 'native' ? ' (worked out on Azure)' : cfg.classLiveMode === 'compare' ? ' (Apps Script; Azure compares)' : ''),
+    f.classLiveError ? (cfg.classLiveMode === 'native' ? 'Azure: ' : 'Apps Script answered ') + f.classLiveError : 'AZURE_CLASS_LIVE is off');
   ok(f.jobs.length > 0, 'Jobs on Azure\'s timetable: ' + (f.jobs.join(', ') || 'none'), 'optional: AZURE_JOBS (+ APS_JOBS_ON_AZURE)');
   ok((f.timedJobs || []).length > 0, 'Fixed-time jobs on Azure\'s timetable: ' + ((f.timedJobs || []).join(', ') || 'none'), 'optional: AZURE_TIMED_JOBS (+ APS_JOBS_ON_AZURE)');
   ok(f.mailOk === true, 'Email From donotreply@ by Azure', cfg.mailEnabled ? 'see the [Mail] line' : 'AZURE_MAIL is not on');

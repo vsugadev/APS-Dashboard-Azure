@@ -1,4 +1,4 @@
-# APS Dashboard → Azure: migration runbook (v0.29.1 + Apps Script r148)
+# APS Dashboard → Azure: migration runbook (v0.30.0 + Apps Script r148)
 
 *2026-12-02. The remaining migration work, in order. Every step can be undone, and Code.gs (the Apps Script dashboard) stays
 the working backup the whole time. Scripts in `tools/` only read, unless a step says otherwise. None of them prints a secret.*
@@ -143,9 +143,22 @@ the Phase 4 scopes.
 
 | Feature | Today | Needs |
 |---|---|---|
-| Live Google Meet status | Azure shows Apps Script's result | Reports + Meet scopes (§3) |
+| Live Google Meet status | **v0.30.0: can be worked out on Azure** — see below | Scopes are granted (reports, meet, directory) |
 | Chat (native) | `CHAT_OWNER=azure` already stores it in Azure SQL. Switch it on if not done (`docs/FINAL_SETUP.md` §5.3) | — |
 | Exam question paper download / preview | Through Apps Script | Drive scope |
+
+**Live Google Meet status on Azure (v0.30.0).** Switch in two steps:
+
+1. Azure app setting `AZURE_CLASS_LIVE` = `compare` → Apply. During the next classes (Friday evening, weekend) the log shows
+   `[Live] live Google Meet class status: Apps Script's answer is shown; Azure works it out too …` at start, then every hour
+   with a class in its Meet window: `[Live] native vs Apps Script, last hour: N class check(s) — same status X%, same people in Meet Y%`.
+   A class that just changed can differ for a minute (the two sides refresh at different moments). Send me the lines.
+2. When the lines are ~95 %+ for a weekend: `AZURE_CLASS_LIVE` = `native` → Apply. Azure's own answer is shown; Apps Script's is used
+   only while Azure's cannot be worked out. The busiest Apps Script call (`classLive`, every 30 s) stops.
+
+Meet REST sees the Meet rooms that `GOOGLE_IMPERSONATE_USER` can see. If that is not the account that owns the Apps Script
+project, "same status" may be lower for classes whose Meet room only one of them can read — tell me and we align it.
+Switch back: `AZURE_CLASS_LIVE` = `on`.
 
 ## 6. Phase 6: retire Apps Script as the back end
 

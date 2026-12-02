@@ -44,6 +44,11 @@ export interface NativeDeps {
   maxPasses?: number;
   concurrency?: number;
   now?: () => number;
+  /** v0.30.0: answers kept from earlier runs (e.g. directory look-ups) and a CacheService that lasts between runs */
+  api?: Map<string, ApiAnswer>;
+  cache?: Map<string, { v: string; exp: number }>;
+  /** v0.30.0: the instant the run is for (default: now) */
+  runAt?: number;
 }
 export interface NativeRun {
   job: string; ok: boolean; skipped?: boolean; error?: string; value?: unknown; ms: number; passes: number; apiCalls: number; apiErrors: number;
@@ -53,9 +58,16 @@ export interface NativeRun {
 /** Runs one job natively (in memory). Never writes anything anywhere. */
 export async function runNativeJob(job: string, d: NativeDeps): Promise<NativeRun> {
   const spec = NATIVE_JOBS[job]; if (!spec) throw new Error('Unknown native job: ' + job);
+  return runNativeBody(job, (S) => (spec.enabled(S) ? S[spec.entry](...JSON.parse(JSON.stringify(spec.args))) : SKIP), d);
+}
+/** v0.30.0: the body answers SKIP when the job is switched off. */
+export const SKIP = Symbol('skip');
+
+/** Runs any body over the copied Code.gs scope with need-based passes (every Google GET fetched between passes). */
+export async function runNativeBody(job: string, body: (S: any, rt: any) => unknown, d: NativeDeps): Promise<NativeRun> {
   const now = d.now || Date.now, t0 = now(), max = d.maxPasses || 80, conc = d.concurrency || 6;
   const loaded: Record<string, Set<string>> = { main: new Set(), attendance: new Set() };
-  const api = new Map<string, ApiAnswer>(); const values: Record<string, unknown> = {};
+  const api = d.api || new Map<string, ApiAnswer>(); const values: Record<string, unknown> = {};
   let apiCalls = 0, apiErrors = 0; const courseIds = new Set<string>();
   const idOf = (b: WorkbookKey) => Object.keys(d.bookIds).find((k) => d.bookIds[k] === b) || String(b);
   for (let pass = 1; pass <= max; pass++) {
@@ -65,12 +77,16 @@ export async function runNativeJob(job: string, d: NativeDeps): Promise<NativeRu
     const main = new SnapWorkbook(idOf('main'), m.sheets, m.timeZone, m.titles, 'main', need, true);
     const att = a ? new SnapWorkbook(idOf('attendance'), a.sheets, a.timeZone, a.titles, 'attendance', need, true) : null;
     const writes: RecordedWrite[] = []; const logs: string[] = [];
+    // v0.30.0: cache writes of a pass that still needed data are dropped (Code.gs may have caught the need and cached a
+    // half-done answer); only the last, complete pass is kept
+    const passCache = d.cache ? new Map(d.cache) : undefined;
     const rt = makeJobsRuntime({ logs, main, attendance: att, settings: d.settings, liveProps: { script: { ...d.live.script }, user: { ...d.live.user } }, session: null,
-      values, bookIds: d.bookIds, need, extra: {}, extraIds: [], api, writes, runAt: t0, needApi: (r) => { if (!pendingApi.has(apiKey(r))) pendingApi.set(apiKey(r), r); } });
+      values, bookIds: d.bookIds, need, extra: {}, extraIds: [], api, writes, runAt: d.runAt || t0, cache: passCache, needApi: (r) => { if (!pendingApi.has(apiKey(r))) pendingApi.set(apiKey(r), r); } });
     const S = makeJobsScope(rt);
     let value: unknown, error: unknown = null, skipped = false;
-    try { if (!spec.enabled(S)) skipped = true; else value = await Promise.resolve(S[spec.entry](...JSON.parse(JSON.stringify(spec.args)))); } catch (e) { error = e; }
+    try { value = await Promise.resolve(body(S, rt)); if (value === SKIP) { skipped = true; value = undefined; } } catch (e) { error = e; }
     if (!pendingSheets.length && !pendingApi.size && !pendingValues.length) {
+      if (d.cache && passCache) { d.cache.clear(); for (const [k, v] of passCache) d.cache.set(k, v); }
       const dirty: NativeRun['dirty'] = {};
       for (const [book, wb] of [['main', main], ['attendance', att]] as [WorkbookKey, SnapWorkbook | null][]) if (wb) for (const [n, g] of Object.entries(wb.dirtySheets())) dirty[n] = { book, grid: g };
       return { job, ok: !error, skipped, error: error ? String((error as Error).message || error).slice(0, 300) : undefined, value: skipped ? undefined : value, ms: now() - t0, passes: pass, apiCalls, apiErrors,

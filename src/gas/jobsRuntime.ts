@@ -84,6 +84,16 @@ export interface JobsRuntimeDeps extends Omit<RuntimeDeps, 'isRosterHiddenStaffE
   needApi: (r: ApiRequest) => void;
   runAt: number;
   logs?: string[];
+  /** v0.30.0: a CacheService that lasts between runs (live Meet status: the snapshot throttle, refused Meet codes, Join clicks) */
+  cache?: Map<string, { v: string; exp: number }>;
+}
+
+/** Apps Script CacheService over a Map (expiry in real time; max 6 h like Apps Script). */
+export function mapCache(m: Map<string, { v: string; exp: number }>, now: () => number = Date.now) {
+  const get = (k: string) => { const x = m.get(String(k)); if (!x) return null; if (x.exp <= now()) { m.delete(String(k)); return null; } return x.v; };
+  const put = (k: string, v: unknown, sec?: number) => { m.set(String(k), { v: String(v), exp: now() + Math.min(21600, Math.max(1, Number(sec) || 600)) * 1000 }); };
+  return { get, put, remove: (k: string) => { m.delete(String(k)); }, getAll: (ks: string[]) => { const o: Record<string, string> = {}; for (const k of ks || []) { const v = get(k); if (v !== null) o[k] = v; } return o; },
+    putAll: (o: Record<string, unknown>, sec?: number) => { for (const k of Object.keys(o || {})) put(k, o[k], sec); }, removeAll: (ks: string[]) => { for (const k of ks || []) m.delete(String(k)); } };
 }
 
 export function makeJobsRuntime(d: JobsRuntimeDeps): Record<string, unknown> {
@@ -129,6 +139,7 @@ export function makeJobsRuntime(d: JobsRuntimeDeps): Record<string, unknown> {
   const triggerBuilder: any = new Proxy({}, { get: (_t, p) => (p === 'create' ? () => { record('ScriptApp.newTrigger', 'trigger not created on Azure'); return { getUniqueId: () => 'azure' }; } : () => triggerBuilder) });
   return Object.assign(base, {
     Date: frozenDate(d.runAt),
+    ...(d.cache ? { CacheService: { getScriptCache: () => mapCache(d.cache!), getUserCache: () => mapCache(d.cache!), getDocumentCache: () => mapCache(d.cache!) } } : {}),
     Classroom: classroomNode([]),
     AdminReports: { Activities: { list: (userKey: string, app: string, o: unknown) => get({ service: 'reports', url: 'https://admin.googleapis.com/admin/reports/v1/activity/users/' + seg(userKey) + '/applications/' + seg(app) + queryString(o), scopes: [SCOPE.reports] }, 'reports.activities.list') } },
     AdminDirectory: { Users: { get: (userKey: string, o: unknown) => get({ service: 'directory', url: 'https://admin.googleapis.com/admin/directory/v1/users/' + seg(userKey) + queryString(o), scopes: [SCOPE.directory] }, 'directory.users.get') } },

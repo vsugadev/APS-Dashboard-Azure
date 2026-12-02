@@ -529,3 +529,11 @@ header is longer, or Code.gs fails quietly in the mock.
   apsGmailSend_ is PROVIDED by jobsRuntime (records "Mail (<profile>)", returns ok); compareShadow keyedCompare (first column a key on
   both sides → common / only Azure / only Sheet / differing columns; note about Apps Script's 6-minute limit); job console warn/error →
   report detail.jobLog, never the server log.
+- v0.30.0 (no Apps Script change): PHASE 4 STEP 4 — LIVE GOOGLE MEET STATUS ON AZURE. gen-gas-jobs ENTRIES + classMeetLiveSnapshot_,
+  classMeetApplyLive_, classMeetOccurrence_, classMeetRoleOf_, computeAutomaticClassStatus_, getClassStatusOverrideMap_, parseCourseSchedule_ (+ mark
+  / cache key vars). jobsRuntime: optional persistent CacheService (mapCache). nativeJobs.runNativeBody(job, body, deps) generalises the pass
+  loop (api seed, cache, runAt); cache writes of a pass that still needed data are dropped (only the complete last pass commits).
+  src/live/nativeClassLive.ts: NativeClassLive = AzureBridge.gs azureBridgeClassLive_ over the copied scope (snapshot throttle / refused
+  codes in the persistent cache; started/ended marks = Apps Script's live marks merged with Azure's own, 2 days; directory answers kept 6 h;
+  Join clicks from the Azure session, roster/window rules of Code.gs). RoutedClassLive: AZURE_CLASS_LIVE on | compare (Apps Script shown,
+  compared ≤1/min, hourly line) | native (Azure; Apps Script fallback) | off. writes.ts: recordMeetJoinClick also noteJoin (session email).

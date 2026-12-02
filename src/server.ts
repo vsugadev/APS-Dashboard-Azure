@@ -25,6 +25,7 @@ const APP_VERSION: string = (() => { try { return String(require(path.join(__dir
 import { DurableSessionStore, MssqlSessionDb } from './auth/sqlSessions';
 import { ChatOwner, readChatSheet } from './db/chatOwner';
 import { BridgeClassLive } from './live/classLive';
+import { NativeClassLive, RoutedClassLive } from './live/nativeClassLive';
 import { MssqlLiveMirror } from './db/liveMirror';
 import { JobScheduler, MssqlJobStore, bridgeJobRunner, parseJobList } from './jobs/scheduler';
 import { MssqlChatStore } from './db/chatStore';
@@ -90,7 +91,12 @@ export function createContext(cfg: AppConfig): AppContext {
     ? new ChatOwner(new MssqlChatStore(() => (data.storeRef() as unknown as MssqlSheetStore).connectPool()),
         async () => { if (bridgeUsable(cfg)) await bridgeCall(cfg.appsScriptBridgeUrl, cfg.appsScriptBridgeSecret, { action: 'chatChanged', v: 1 }, fetch as unknown as FetchLike, Date.now, 15_000).catch((e: unknown) => console.warn('[Chat] Apps Script not told about the new message: ' + String((e as Error).message).slice(0, 40))); })
     : undefined;
-  const classLive = cfg.dataMode !== 'fixture' && cfg.classLiveEnabled && bridgeUsable(cfg) ? new BridgeClassLive(cfg.appsScriptBridgeUrl, cfg.appsScriptBridgeSecret) : undefined;
+  // v0.30.0: AZURE_CLASS_LIVE = on → Apps Script's answer; compare → also worked out on Azure and compared; native → Azure's own
+  let ctxRef: AppContext | null = null;
+  const appsLive = cfg.dataMode !== 'fixture' && cfg.classLiveEnabled && bridgeUsable(cfg) ? new BridgeClassLive(cfg.appsScriptBridgeUrl, cfg.appsScriptBridgeSecret) : null;
+  const nativeLive = cfg.dataMode !== 'fixture' && (cfg.classLiveMode === 'compare' || cfg.classLiveMode === 'native') && cfg.serviceAccountJson
+    ? new NativeClassLive({ ctx: () => ctxRef as AppContext, tokens: serviceAccountTokenProvider(cfg) }) : null;
+  const classLive = appsLive || nativeLive ? new RoutedClassLive(cfg.classLiveMode, appsLive, nativeLive) : undefined;
   const feedback = data instanceof DbBackedDataSource ? new MssqlFeedbackStore(() => (data.storeRef() as unknown as MssqlSheetStore).connectPool()) : undefined;
   // v0.27.0 (Phase 5 step 2): tables owned by Azure SQL; every save mirrored to the Google Sheet through Apps Script (backup)
   let tables: TablesOwner | undefined;
@@ -98,7 +104,9 @@ export function createContext(cfg: AppConfig): AppContext {
     if (bridgeUsable(cfg)) { tables = new TablesOwner(data.storeRef() as unknown as import('./db/sheetStore').OwnedStore, bridgeMirror(cfg.appsScriptBridgeUrl, cfg.appsScriptBridgeSecret), cfg.tablesOwned); data.tables = tables; }
     else console.warn('[Tables] TABLES_OWNER is set but the Apps Script bridge is not — without it the Google Sheet backup could not be kept current, so Apps Script keeps owning these tables.');
   }
-  return { cfg, data, live, heartbeat, sessions, chat, classLive, feedback, tables, google: googleAuth(cfg), nonces: new StateNonces(600_000, Date.now, StateNonces.keyFromSecret(cfg.oauthClientSecret)) };
+  const out: AppContext = { cfg, data, live, heartbeat, sessions, chat, classLive, feedback, tables, google: googleAuth(cfg), nonces: new StateNonces(600_000, Date.now, StateNonces.keyFromSecret(cfg.oauthClientSecret)) } as AppContext;
+  ctxRef = out;
+  return out;
 }
 
 /** Start-up self-check of the Apps Script live-data bridge (Phase 3): key counts only, never names' values. */
@@ -262,6 +270,14 @@ if (require.main === module) {
       jobs: [], timedJobs: [], mailOk: null, mailJobs: [], mailJobsPreview: !!cfg.mailJobsPreviewTo, dbCopy: cfg.dbCopyBooks, dbReads: cfg.dbReadBooks, feedbackReady: !!ctx.feedback };
     void checkGoogleAccess(ctx).then((ok) => { facts.googleOk = ok; });
     void checkLiveBridge(ctx).then((ok) => { facts.bridgeOk = ok; });
+    if (ctx.classLive instanceof RoutedClassLive) { // v0.30.0
+      const rl = ctx.classLive;
+      if (rl.mode === 'compare' || rl.mode === 'native') {
+        console.log('[Live] live Google Meet class status: ' + (rl.mode === 'native' ? 'worked out on Azure (Meet audit log + Meet REST, service account); Apps Script\'s answer only while Azure\'s is not available'
+          : 'Apps Script\'s answer is shown; Azure works it out too and compares (hourly "[Live] native vs Apps Script" line)') + (rl.native ? '.' : ' — NOT POSSIBLE: GOOGLE_SERVICE_ACCOUNT_JSON is not set.'));
+        setInterval(() => rl.hourly(), 3_600_000).unref?.();
+      }
+    }
     { // v0.21.0: parallel-run readiness — one block ~90 s after start, then daily
       const report = () => {
         facts.chatReady = ctx.chat ? ctx.chat.ready : null;
