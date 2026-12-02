@@ -49,7 +49,7 @@ import { createMailSender, checkMail } from './mail/gmailSender';
 import { registerParallelRun, MssqlFeedbackStore, readinessLines, type ReadinessFacts } from './parallel/parallelRun';
 import { ShadowComparer, MssqlShadowStore, bridgeAppsScriptRunner } from './parallel/shadow';
 import { TimedJobScheduler, bridgeScheduleSource, parseTimedList } from './jobs/timed';
-import { NativeShadow, MssqlShadowRunStore } from './jobs/nativeShadow';
+import { NativeShadow, MssqlShadowRunStore, noteUserActivity } from './jobs/nativeShadow';
 import { parseNativeList } from './jobs/nativeJobs';
 import { MailJobRunner, MssqlMailJobStore, liveMailJobDeps, parseMailJobList } from './mail/mailJobs';
 
@@ -133,7 +133,8 @@ export function createApp(ctx: AppContext, page: DashboardPage | null, reg: Regi
   app.disable('x-powered-by');
   app.use(compression({ threshold: 1024 })); // v0.24.0 (performance #3): gzip / brotli — the page 1.4 MB → ~250 KB
   app.set('trust proxy', 1); // App Service front end
-  app.use((_req: Request, res: Response, next: NextFunction) => {
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    if (req.path.startsWith('/api/')) noteUserActivity(); // v0.29.1: heavy background work waits for a quiet moment
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Content-Security-Policy', "frame-ancestors 'self' https://namaps.org https://*.namaps.org");
@@ -238,7 +239,8 @@ if (require.main === module) {
     { // v0.24.1: the hourly line also says how many Google Sheets calls were made for people vs background, and how long people waited
       const inner = ctx.data instanceof DbBackedDataSource ? ctx.data.innerSource() : ctx.data;
       const gate = (inner as unknown as { gate?: ApiGate }).gate;
-      perf.extra = () => [gate && typeof gate.takeStats === 'function' ? gate.takeStats() : '', copySyncs.length ? 'database copies: ' + copySyncs.map((c) => c.takeStats()).join('; ') : ''].filter(Boolean).join(' | ');
+      perf.extra = () => [gate && typeof gate.takeStats === 'function' ? gate.takeStats() : '', copySyncs.length ? 'database copies: ' + copySyncs.map((c) => c.takeStats()).join('; ') : '',
+        (() => { const m = process.memoryUsage(); return 'memory: ' + Math.round(m.rss / 1048576) + ' MB in use, JavaScript heap ' + Math.round(m.heapUsed / 1048576) + ' MB'; })()].filter(Boolean).join(' | '); // v0.29.1: memory (the container was "Killed" twice)
     }
     reg.addObserver((_c, name, _a, out, ms, cached, info) => perf.record(name, ms, !('err' in out), !!cached, () => { // v0.24.2: where the time went (only for slow calls)
       let kb = 0; try { kb = Math.round(JSON.stringify(out).length / 1024); } catch { /* size unknown */ }

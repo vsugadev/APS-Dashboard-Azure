@@ -47,7 +47,7 @@ export interface NativeDeps {
 }
 export interface NativeRun {
   job: string; ok: boolean; skipped?: boolean; error?: string; value?: unknown; ms: number; passes: number; apiCalls: number; apiErrors: number;
-  dirty: Record<string, { book: WorkbookKey; grid: unknown[][] }>; scriptWrites: Record<string, string | null>; writes: RecordedWrite[];
+  dirty: Record<string, { book: WorkbookKey; grid: unknown[][] }>; scriptWrites: Record<string, string | null>; writes: RecordedWrite[]; logs?: string[];
 }
 
 /** Runs one job natively (in memory). Never writes anything anywhere. */
@@ -64,8 +64,8 @@ export async function runNativeJob(job: string, d: NativeDeps): Promise<NativeRu
     const [m, a] = await Promise.all([d.readSheets('main', Array.from(loaded.main)), d.readSheets('attendance', Array.from(loaded.attendance)).catch(() => null)]);
     const main = new SnapWorkbook(idOf('main'), m.sheets, m.timeZone, m.titles, 'main', need, true);
     const att = a ? new SnapWorkbook(idOf('attendance'), a.sheets, a.timeZone, a.titles, 'attendance', need, true) : null;
-    const writes: RecordedWrite[] = [];
-    const rt = makeJobsRuntime({ main, attendance: att, settings: d.settings, liveProps: { script: { ...d.live.script }, user: { ...d.live.user } }, session: null,
+    const writes: RecordedWrite[] = []; const logs: string[] = [];
+    const rt = makeJobsRuntime({ logs, main, attendance: att, settings: d.settings, liveProps: { script: { ...d.live.script }, user: { ...d.live.user } }, session: null,
       values, bookIds: d.bookIds, need, extra: {}, extraIds: [], api, writes, runAt: t0, needApi: (r) => { if (!pendingApi.has(apiKey(r))) pendingApi.set(apiKey(r), r); } });
     const S = makeJobsScope(rt);
     let value: unknown, error: unknown = null, skipped = false;
@@ -74,7 +74,7 @@ export async function runNativeJob(job: string, d: NativeDeps): Promise<NativeRu
       const dirty: NativeRun['dirty'] = {};
       for (const [book, wb] of [['main', main], ['attendance', att]] as [WorkbookKey, SnapWorkbook | null][]) if (wb) for (const [n, g] of Object.entries(wb.dirtySheets())) dirty[n] = { book, grid: g };
       return { job, ok: !error, skipped, error: error ? String((error as Error).message || error).slice(0, 300) : undefined, value: skipped ? undefined : value, ms: now() - t0, passes: pass, apiCalls, apiErrors,
-        dirty, scriptWrites: (rt as any).__scriptPropWrites(), writes };
+        dirty, scriptWrites: (rt as any).__scriptPropWrites(), writes, logs };
     }
     let progressed = false;
     for (const n of pendingSheets) if (n.kind === 'sheet' && !loaded[n.book]?.has(n.sheet)) { (loaded[n.book] = loaded[n.book] || new Set()).add(n.sheet); progressed = true; }
@@ -131,6 +131,20 @@ function coursesFromCache(grid: unknown[][]): Map<string, CourseKey> {
   }
   return out;
 }
+/** Rows matched by the first column when it is a key on both sides (non-empty, no repeats, same header); else null. */
+export function keyedCompare(a: string[][], b: string[][]): { common: number; onlyAzure: number; onlySheet: number; rowsDiffer: number; columns: string[] } | null {
+  if (a.length < 2 || b.length < 2 || JSON.stringify(a[0]) !== JSON.stringify(b[0])) return null;
+  const index = (g: string[][]) => { const m = new Map<string, string[]>(); for (const r of g.slice(1)) { const k = r[0] || ''; if (!k || m.has(k)) return null; m.set(k, r); } return m; };
+  const A = index(a), B = index(b); if (!A || !B) return null;
+  const head = a[0], cols = new Map<string, number>(); let common = 0, rowsDiffer = 0, onlyAzure = 0;
+  for (const [k, x] of A) {
+    const y = B.get(k); if (!y) { onlyAzure++; continue; }
+    common++; let diff = false;
+    for (let j = 0; j < Math.max(x.length, y.length); j++) if ((x[j] || '') !== (y[j] || '')) { diff = true; const c = head[j] || ('column ' + (j + 1)); cols.set(c, (cols.get(c) || 0) + 1); }
+    if (diff) rowsDiffer++;
+  }
+  return { common, onlyAzure, onlySheet: B.size - common, rowsDiffer, columns: Array.from(cols.entries()).sort((p, q) => q[1] - p[1]).map(([c]) => c) };
+}
 export interface ShadowReport { job: string; verdict: 'MATCH' | 'DIFFERENT' | 'FAILED' | 'SKIPPED'; lines: string[]; detail: Record<string, unknown> }
 
 /** Compares a native run with the sheets as Apps Script left them. */
@@ -165,6 +179,17 @@ export function compareShadow(run: NativeRun, google: Record<string, unknown[][]
       continue;
     }
     const a = normGrid(d.grid), b = normGrid(g);
+    const k = keyedCompare(a, b);
+    if (k) { // v0.29.1: rows matched by their key (first column) — "Azure did more" is told apart from "rows differ"
+      detail[name] = { azureRows: a.length, sheetRows: b.length, keyed: true, ...k };
+      const same = !k.onlyAzure && !k.onlySheet && !k.rowsDiffer;
+      if (!same) different = true;
+      lines.push(name + ': ' + a.length + ' rows on Azure vs ' + b.length + ' in the Sheet — ' + (same ? 'IDENTICAL' : [
+        k.common + ' row(s) in both' + (k.rowsDiffer ? ' (' + k.rowsDiffer + ' with different values' + (k.columns.length ? ': ' + k.columns.slice(0, 4).join(', ') : '') + ')' : ', same values'),
+        k.onlyAzure ? k.onlyAzure + ' only on Azure' : '', k.onlySheet ? k.onlySheet + ' only in the Sheet' : ''].filter(Boolean).join('; ')));
+      if (k.onlyAzure && !k.onlySheet && !lines.some((l) => l.startsWith('note:'))) lines.push('note: rows only on Azure are expected when Apps Script stopped at its 6-minute limit and left the rest of the classrooms for its next run (Azure has no such limit and does all of them in one run)');
+      continue;
+    }
     let cells = 0; for (let i = 0; i < Math.max(a.length, b.length); i++) { const x = a[i] || [], y = b[i] || []; for (let j = 0; j < Math.max(x.length, y.length); j++) if ((x[j] || '') !== (y[j] || '')) cells++; }
     detail[name] = { azureRows: a.length, sheetRows: b.length, differentCells: cells };
     if (cells) different = true;
@@ -174,6 +199,7 @@ export function compareShadow(run: NativeRun, google: Record<string, unknown[][]
   const outside = run.writes.reduce((m, w) => { m[w.kind] = (m[w.kind] || 0) + 1; return m; }, {} as Record<string, number>);
   if (Object.keys(outside).length) lines.push('Apps Script would also: ' + Object.entries(outside).map(([k, n]) => n + '× ' + k).join(', ') + ' (not done by the shadow run)');
   detail.outside = run.writes.slice(0, 50);
+  if (run.logs && run.logs.length) { detail.jobLog = run.logs.slice(0, 50); lines.push('job log (last pass): ' + run.logs.length + ' line(s), e.g. ' + run.logs[0].slice(0, 140)); }
   lines.push(run.passes + ' passes, ' + run.apiCalls + ' Google API calls' + (run.apiErrors ? ' (' + run.apiErrors + ' failed)' : '') + ', ' + Math.round(run.ms / 1000) + ' s');
   return { job: run.job, verdict: different ? 'DIFFERENT' : 'MATCH', lines, detail };
 }

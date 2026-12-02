@@ -99,8 +99,12 @@ export class AppsScriptLiveSource implements LiveSource {
  * One signed bridge request (shared by the snapshot and the r131 heartbeat): HMAC-SHA256(secret, ts.nonce.p).
  * Returns the bridge's `result`; throws Error(<SHORT_CODE>) — never the secret, the body or Google's page.
  */
+/** v0.29.1: JSON with every non-ASCII character written as \uXXXX — the same value after JSON.parse, but the signed text is
+ *  pure ASCII, so the HMAC is the same whatever character set Apps Script reads the request body in (Tamil names in a mirrored
+ *  sheet gave BAD_SIGNATURE). */
+export function asciiJson(v: unknown): string { return JSON.stringify(v).replace(/[\u007f-\uffff]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0')); }
 export async function bridgeCall(url: string, secret: string, payload: Record<string, unknown>, fetchImpl: FetchLike, now: () => number = Date.now, timeoutMs = 0): Promise<any> {
-  const p = JSON.stringify(payload);
+  const p = asciiJson(payload);
   const ts = String(now()), nonce = crypto.randomUUID();
   const sig = crypto.createHmac('sha256', secret).update(ts + '.' + nonce + '.' + p).digest('hex');
   let res: Awaited<ReturnType<FetchLike>>;

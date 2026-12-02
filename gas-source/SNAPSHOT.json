@@ -1,6 +1,6 @@
 {
-  "copiedAt": "2026-12-02T17:55:09.000Z",
-  "from": "APS-Classroom-Dashboard (release r147 = r146 + the daily-sync settings in the bridge export list)",
+  "copiedAt": "2026-12-02T23:00:00.000Z",
+  "from": "APS-Classroom-Dashboard (release r148 = r147 + reverse-bridge text signed as pure ASCII)",
   "files": {
     "Code.gs": {
       "bytes": 2060966,
@@ -23,8 +23,8 @@
       "md5": "b6a5417adbb0a22730b0c4c8700266f2"
     },
     "AzureBridge.gs": {
-      "bytes": 69253,
-      "md5": "64da31d3e5c177f7fc6da295831d3b55"
+      "bytes": 69648,
+      "md5": "bddd74c27b84bb105c9951a4d6edbdbc"
     }
   }
 }

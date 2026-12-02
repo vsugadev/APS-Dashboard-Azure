@@ -91,7 +91,7 @@ export async function startCopies(ctx: AppContext, store: SheetStore, db: DbBack
   let pending: NodeJS.Timeout | null = null, lastKick = 0;
   db.onDirty = () => { // after a save: one fresh copy of every book, at most every 60 s (v0.23.3: was 20 s — Sheets API budget)
     if (pending) return;
-    const wait = Math.max(0, 60_000 - (Date.now() - lastKick));
+    const wait = Math.max(0, 300_000 - (Date.now() - lastKick)); // v0.29.1: at most every 5 min (each copy reads and checks every tab — CPU)
     pending = setTimeout(() => { pending = null; lastKick = Date.now(); for (const s of syncs) void s.runOnce(); }, wait);
     pending.unref?.();
   };

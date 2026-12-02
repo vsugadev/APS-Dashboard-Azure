@@ -1,4 +1,4 @@
-# APS Dashboard → Azure: migration runbook (v0.29.0 + Apps Script r147)
+# APS Dashboard → Azure: migration runbook (v0.29.1 + Apps Script r148)
 
 *2026-12-02. The remaining migration work, in order. Every step can be undone, and Code.gs (the Apps Script dashboard) stays
 the working backup the whole time. Scripts in `tools/` only read, unless a step says otherwise. None of them prints a secret.*
@@ -78,7 +78,7 @@ Apps Script (it continues in batches with its own triggers).
 
 **Job bodies on Azure (v0.29.0: shadow).** With the Domain-wide delegation scopes in place:
 
-1. Azure: set `NATIVE_SHADOW` = `all`, and `NATIVE_SHADOW_ON_START` = `on` for the first day → Apply.
+1. Azure: set `NATIVE_SHADOW` = `all`, and `NATIVE_SHADOW_ON_START` = `on` for the first day only → Apply. (v0.29.1: a run waits until nobody has used the dashboard for 10 minutes.) Remove `NATIVE_SHADOW_ON_START` after the first report.
 2. **Log:** check `[NativeJobs] … Google scopes granted: …`. Nothing should be listed as MISSING.
 3. **Log, about 3 minutes later:** look for one `[NativeJobs] shadow <job>: MATCH | DIFFERENT …` block per job.
 4. **Every day after Apps Script's runs:** look for the same blocks. Send me any DIFFERENT or FAILED block.

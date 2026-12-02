@@ -3,7 +3,7 @@
  * The Code.gs daily sync jobs and everything they can reach, copied word for word; run inside src/gas/jobsRuntime.ts. */
 /* eslint-disable */
 export function makeJobsScope(rt: any): any {
-  const { Sheets, SpreadsheetApp, CacheService, PropertiesService, Utilities, Session, Logger, HtmlService, ContentService, Drive, People, Gmail, Calendar, XmlService, Charts, Maps, Classroom, ScriptApp, UrlFetchApp, DriveApp, GmailApp, MailApp, LockService, AdminDirectory, AdminReports, console, getWorkbook_, getAttendanceWorkbook_, Date } = rt;
+  const { Sheets, SpreadsheetApp, CacheService, PropertiesService, Utilities, Session, Logger, HtmlService, ContentService, Drive, People, Gmail, Calendar, XmlService, Charts, Maps, Classroom, ScriptApp, UrlFetchApp, DriveApp, GmailApp, MailApp, LockService, AdminDirectory, AdminReports, console, getWorkbook_, getAttendanceWorkbook_, Date, apsGmailSend_ } = rt;
 
 var LIVE_PROP_KEY = 'liveMap';
 
@@ -26,8 +26,6 @@ var LAST_LOGIN_PROP_KEY = 'lastLoginMap';
 var EXTERNAL_ACTIVITY_REALTIME_PROP_KEY = 'externalActivityRealtimeMap';
 
 var LAST_LOGIN_TIMEZONE = 'America/New_York';
-
-var APS_ENV_PROPERTY = 'APS_ENVIRONMENT';
 
 var CLASS_STATUS_PROP_KEY = 'classStatusMap';
 
@@ -305,23 +303,6 @@ var CLASS_MEET_DETECTED_HEADER_ = ['Course ID', 'Course Name', 'Meet Code', 'Sou
 
 var CLASS_MEET_CACHE_KEY_ = 'aps_class_meet_links_v2';
 
-var APS_MAIL_PROFILES_ = {
-  TICKETS: { label: 'Tickets', fromKey: 'TICKET_MAIL_FROM', fromDefault: 'donotreply@avvaiyarpadasalai.org', displayName: 'APS Dashboard Tickets',
-    idKey: 'TICKET_MAIL_OAUTH_CLIENT_ID', secretKey: 'TICKET_MAIL_OAUTH_CLIENT_SECRET', refreshKey: 'TICKET_MAIL_REFRESH_TOKEN',
-    saKey: 'TICKET_MAIL_SERVICE_ACCOUNT_JSON', fallbackKey: 'TICKET_MAIL_ALLOW_MAILAPP_FALLBACK', fallbackName: 'APS Dashboard Tickets (do not reply)',
-    notConfigured: 'Ticket email is not configured (Ticket Settings → Email).' },
-  ATTENDANCE: { label: 'Attendance', fromKey: 'ATTENDANCE_MAIL_FROM', fromDefault: 'attendance@avvaiyarpadasalai.org', displayName: 'APS Attendance',
-    idKey: 'ATTENDANCE_OAUTH_CLIENT_ID', secretKey: 'ATTENDANCE_OAUTH_CLIENT_SECRET', refreshKey: 'ATTENDANCE_REFRESH_TOKEN',
-    saKey: '', fallbackKey: '', fallbackName: '',
-    notConfigured: 'Attendance email is not configured: set ATTENDANCE_OAUTH_CLIENT_ID, ATTENDANCE_OAUTH_CLIENT_SECRET and ATTENDANCE_REFRESH_TOKEN in Script Properties.' }
-};
-
-var APS_MAIL_TOKEN_MEMO_ = {};
-
-var TEST_EMAIL_DEFAULT_TO_ = 'info@avvaiyarpadasalai.org';
-
-var TEST_EMAIL_COUNT_KEY_ = 'APS_TEST_EMAIL_COUNT';
-
 var TCC_SHEET_ = 'Temporary_Class_Coverage';
 
 var TCC_HEADER_ = ['Merge_ID', 'Created_At', 'Created_By', 'Requesting_Role', 'Original_Course_ID', 'Original_Course_Name', 'Original_Teacher',
@@ -413,15 +394,6 @@ function getConfigList_(key, fallback) {
     console.error('[Config] Script Property "' + key + '" is not valid JSON array text (' + e.message + ') — using fallback. Stored value was: ' + raw);
     return fallback || [];
   }
-}
-
-function getDashboardEnvironment_() {
-  var value = String(PropertiesService.getScriptProperties().getProperty(APS_ENV_PROPERTY) || '').trim().toUpperCase();
-  // 'TEST' accepted too, for backward compatibility with the old 'APS_ENV' property's value —
-  // this Script Property was renamed, so a deployment still using the old name/value degrades
-  // safely to the LIVE default below rather than silently keeping stale behavior either way.
-  if (value === 'TESTING' || value === 'TEST') return { key: 'TESTING', label: 'TESTING' };
-  return { key: 'LIVE', label: 'LIVE' };
 }
 
 function isRosterHiddenStaffEmail_(email) {
@@ -3585,135 +3557,6 @@ function tkClassChain_(course, courses) {
   return out;
 }
 
-function apsMailProfile_(name) { var pr = APS_MAIL_PROFILES_[name]; if (!pr) throw new Error('Unknown mail profile'); return pr; }
-
-function apsMailFrom_(name) { var pr = apsMailProfile_(name); return String(rosterProp_(pr.fromKey, pr.fromDefault)).trim().toLowerCase(); }
-
-function apsMailMode_(name) {
-  var pr = apsMailProfile_(name), p = PropertiesService.getScriptProperties();
-  if (pr.saKey && p.getProperty(pr.saKey)) return 'SERVICE_ACCOUNT';
-  if (p.getProperty(pr.refreshKey) && p.getProperty(pr.idKey) && p.getProperty(pr.secretKey)) return 'REFRESH_TOKEN';
-  if (pr.fallbackKey && String(p.getProperty(pr.fallbackKey) || '').toLowerCase() === 'true') return 'MAILAPP_FALLBACK';
-  return 'NOT_CONFIGURED';
-}
-
-function tkB64url_(s) { return Utilities.base64EncodeWebSafe(typeof s === 'string' ? Utilities.newBlob(s).getBytes() : s).replace(/=+$/, ''); }
-
-function apsMailAccessToken_(name, mode) {
-  var memo = APS_MAIL_TOKEN_MEMO_[name];
-  if (memo && memo.exp > Date.now() + 60000) return memo.token;
-  var pr = apsMailProfile_(name), p = PropertiesService.getScriptProperties(), resp;
-  if (mode === 'SERVICE_ACCOUNT') {
-    var sa; try { sa = JSON.parse(p.getProperty(pr.saKey)); } catch (e) { throw new Error('service account JSON is not valid'); }
-    var now = Math.floor(Date.now() / 1000);
-    var head = tkB64url_(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
-    var claims = tkB64url_(JSON.stringify({ iss: sa.client_email, sub: apsMailFrom_(name), scope: 'https://www.googleapis.com/auth/gmail.send', aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 }));
-    var sig = tkB64url_(Utilities.computeRsaSha256Signature(head + '.' + claims, sa.private_key));
-    resp = UrlFetchApp.fetch('https://oauth2.googleapis.com/token', { method: 'post', muteHttpExceptions: true, payload: { grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: head + '.' + claims + '.' + sig } });
-  } else {
-    resp = UrlFetchApp.fetch('https://oauth2.googleapis.com/token', { method: 'post', muteHttpExceptions: true, payload: { grant_type: 'refresh_token', refresh_token: p.getProperty(pr.refreshKey),
-      client_id: p.getProperty(pr.idKey), client_secret: p.getProperty(pr.secretKey) } });
-  }
-  var code = resp.getResponseCode();
-  var body = {}; try { body = JSON.parse(resp.getContentText()); } catch (e) { body = {}; }
-  if (code !== 200 || !body.access_token) { var err = new Error('mail authorization failed (HTTP ' + code + (body.error ? ', ' + String(body.error).slice(0, 60) : '') + ')'); err.apsAuth = true; throw err; }
-  APS_MAIL_TOKEN_MEMO_[name] = { token: body.access_token, exp: Date.now() + (Number(body.expires_in) || 3600) * 1000 };
-  return body.access_token;
-}
-
-function tkEncodeHeader_(s) { return /^[\x20-\x7e]*$/.test(s) ? s : '=?UTF-8?B?' + Utilities.base64Encode(Utilities.newBlob(s).getBytes()) + '?='; }
-
-function apsIsTestEnv_() { return getDashboardEnvironment_().key === 'TESTING'; }
-
-function apsAddrList_(v) { return (Array.isArray(v) ? v : String(v || '').split(',')).map(function (x) { return String(x || '').trim(); }).filter(Boolean); }
-
-function apsTestMailGuard_(m) {
-  if (!apsIsTestEnv_()) return { send: true, m: m, mode: 'LIVE' };
-  var props = PropertiesService.getScriptProperties();
-  var mode = String(props.getProperty('TEST_EMAIL_MODE') || 'REDIRECT').trim().toUpperCase() === 'OFF' ? 'OFF' : 'REDIRECT';
-  var dest = normalizeEmail_(props.getProperty('TEST_EMAIL_REDIRECT_TO') || TEST_EMAIL_DEFAULT_TO_);
-  if (!isSyntacticallyValidEmail_(dest)) dest = TEST_EMAIL_DEFAULT_TO_;
-  var capRaw = props.getProperty('TEST_EMAIL_DAILY_CAP'), cap = capRaw === null || capRaw === '' ? 30 : Math.floor(Number(capRaw));
-  if (!(cap >= 0)) cap = 30;
-  var to = apsAddrList_(m.to), cc = apsAddrList_(m.cc), bcc = apsAddrList_(m.bcc), subject = String(m.subject || '');
-  var day = Utilities.formatDate(new Date(), APS_TZ, 'yyyy-MM-dd'), used = 0;
-  try { var c = JSON.parse(props.getProperty(TEST_EMAIL_COUNT_KEY_) || 'null'); if (c && c.day === day) used = Number(c.n) || 0; } catch (e) { used = 0; }
-  var summary = subject.slice(0, 120) + ' (to ' + to.length + ', cc ' + cc.length + ', bcc ' + bcc.length + ')';
-  if (mode === 'OFF' || used >= cap) {
-    console.log('[TestEmail] SUPPRESSED (' + (mode === 'OFF' ? 'TEST_EMAIL_MODE=OFF' : 'daily cap ' + cap + ' reached') + '): ' + summary);
-    return { send: false, m: m, mode: mode === 'OFF' ? 'TEST_OFF' : 'TEST_CAP' };
-  }
-  props.setProperty(TEST_EMAIL_COUNT_KEY_, JSON.stringify({ day: day, n: used + 1 }));
-  console.log('[TestEmail] REDIRECTED to ' + dest + ': ' + summary);
-  var e = htmlEscape_, shown = function (list) { return list.length ? list.slice(0, 15).join(', ') + (list.length > 15 ? ' … +' + (list.length - 15) + ' more' : '') : 'none'; };
-  var when = Utilities.formatDate(new Date(), APS_TZ, 'MM/dd/yyyy h:mm a') + ' ET';
-  var banner = '<div style="font-family:Arial,sans-serif;background:#fce8e6;border:2px solid #c5221f;border-radius:8px;padding:12px 14px;margin:0 0 16px;color:#202124;">' +
-    '<div style="font-size:16px;font-weight:700;color:#c5221f;">&#9888; THIS EMAIL WAS SENT FROM THE TEST ENVIRONMENT</div>' +
-    '<div style="font-size:13px;margin-top:4px;">It was <b>not</b> delivered to the real recipients. In LIVE it would have gone to:</div>' +
-    '<table style="font-size:12px;margin-top:6px;border-collapse:collapse;">' +
-    '<tr><td style="padding:2px 8px 2px 0;color:#5f6368;vertical-align:top;">To (' + to.length + ')</td><td style="word-break:break-word;">' + e(shown(to)) + '</td></tr>' +
-    '<tr><td style="padding:2px 8px 2px 0;color:#5f6368;vertical-align:top;">CC (' + cc.length + ')</td><td style="word-break:break-word;">' + e(shown(cc)) + '</td></tr>' +
-    '<tr><td style="padding:2px 8px 2px 0;color:#5f6368;">BCC</td><td>' + (bcc.length ? bcc.length + ' hidden recipient' + (bcc.length === 1 ? '' : 's') : 'none') + '</td></tr>' +
-    '<tr><td style="padding:2px 8px 2px 0;color:#5f6368;">Sent</td><td>' + e(when) + ' · TEST Apps Script</td></tr></table></div>';
-  var textBanner = '*** THIS EMAIL WAS SENT FROM THE TEST ENVIRONMENT ***\nIt was NOT delivered to the real recipients. In LIVE it would have gone to:\n' +
-    'To (' + to.length + '): ' + shown(to) + '\nCC (' + cc.length + '): ' + shown(cc) + '\nBCC: ' + (bcc.length ? bcc.length + ' hidden' : 'none') + '\nSent: ' + when + '\n' + new Array(41).join('-') + '\n\n';
-  var out = {};
-  Object.keys(m).forEach(function (k) { out[k] = m[k]; });
-  out.to = [dest]; out.cc = []; out.bcc = [];
-  out.subject = /^\[TEST ENVIRONMENT\]/.test(subject) ? subject : '[TEST ENVIRONMENT] ' + subject;
-  if (m.html !== undefined) out.html = banner + String(m.html || '');
-  if (m.text !== undefined) out.text = textBanner + String(m.text || '');
-  return { send: true, m: out, mode: 'TEST_REDIRECT' };
-}
-
-function apsGmailSend_(name, m) {
-  var tg = apsTestMailGuard_(m); // r63: TEST environment → info@ only (LIVE unchanged)
-  if (!tg.send) return { ok: true, mode: tg.mode };
-  m = tg.m;
-  var pr = apsMailProfile_(name), mode = apsMailMode_(name), from = apsMailFrom_(name);
-  var cc = m.cc || [], bcc = m.bcc || [], replyTo = String(m.replyTo || from); // r58: bcc (never shown to other recipients)
-  try {
-    if (mode === 'NOT_CONFIGURED') return { ok: false, mode: mode, auth: true, error: pr.notConfigured };
-    if (mode === 'MAILAPP_FALLBACK') {
-      var params = { to: m.to.join(','), subject: m.subject, htmlBody: m.html, body: m.text, name: pr.fallbackName, replyTo: replyTo };
-      if (cc.length) params.cc = cc.join(',');
-      if (bcc.length) params.bcc = bcc.join(',');
-      if (m.attachments && m.attachments.length) params.attachments = m.attachments; // r67
-      MailApp.sendEmail(params);
-      return { ok: true, mode: mode };
-    }
-    var boundary = 'aps_' + Utilities.getUuid().replace(/-/g, '');
-    var att = m.attachments || []; // r67: optional file attachments (Blob-like: getBytes / getName / getContentType); none = the exact MIME as before
-    var mixed = att.length ? 'aps_mx' + Utilities.getUuid().replace(/-/g, '') : '';
-    var alt = ['--' + boundary, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', Utilities.base64Encode(Utilities.newBlob(m.text).getBytes()),
-      '--' + boundary, 'Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', Utilities.base64Encode(Utilities.newBlob(m.html).getBytes()), '--' + boundary + '--'];
-    var body = !att.length ? ['Content-Type: multipart/alternative; boundary="' + boundary + '"', ''].concat(alt)
-      : ['Content-Type: multipart/mixed; boundary="' + mixed + '"', '', '--' + mixed, 'Content-Type: multipart/alternative; boundary="' + boundary + '"', ''].concat(alt).concat(
-        [].concat.apply([], att.map(function (a) {
-          var name = String(a.getName ? a.getName() : 'attachment').replace(/["\r\n\\]/g, '');
-          var type = String(a.getContentType ? a.getContentType() : (a.mime || 'application/octet-stream')).replace(/[\r\n;]/g, '');
-          return ['--' + mixed, 'Content-Type: ' + type + '; name="' + name + '"', 'Content-Disposition: attachment; filename="' + name + '"', 'Content-Transfer-Encoding: base64', '',
-            Utilities.base64Encode(a.getBytes()).replace(/(.{76})/g, '$1\r\n')];
-        })), ['--' + mixed + '--']);
-    var mime = ['From: ' + tkEncodeHeader_(pr.displayName) + ' <' + from + '>', 'To: ' + m.to.join(', ')]
-      .concat(cc.length ? ['Cc: ' + cc.join(', ')] : [])
-      .concat(bcc.length ? ['Bcc: ' + bcc.join(', ')] : [])
-      .concat(['Reply-To: ' + replyTo.split(/\s*,\s*/).join(', '), 'Subject: ' + tkEncodeHeader_(m.subject), 'MIME-Version: 1.0'])
-      .concat(body).join('\r\n');
-    var token = apsMailAccessToken_(name, mode);
-    var resp = UrlFetchApp.fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
-      headers: { Authorization: 'Bearer ' + token }, payload: JSON.stringify({ raw: tkB64url_(mime) }) });
-    var code = resp.getResponseCode();
-    if (code >= 200 && code < 300) return { ok: true, mode: mode };
-    if (code === 401 || code === 403) delete APS_MAIL_TOKEN_MEMO_[name];
-    return { ok: false, mode: mode, auth: code === 401 || code === 403, error: 'Gmail API HTTP ' + code };
-  } catch (e) {
-    var msg = String(e && e.message || e).replace(/(Bearer|token|secret|private_key)[^\s,)]*/gi, '$1 [hidden]').slice(0, 160);
-    console.error('[' + pr.label + '] email send failed (' + mode + '): ' + msg);
-    return { ok: false, mode: mode, auth: !!(e && e.apsAuth), error: msg };
-  }
-}
-
 function tccPrimary_(course, courses) {
   var chain = tkClassChain_(course, courses);
   if (chain.primary.length) return chain.primary[0];
@@ -4156,8 +3999,8 @@ function apcEncodeRaw_(key, value) {
   } catch (err) { console.warn('[Storage] compact skipped for ' + key + ': ' + saSafeErr_(err)); return value; }
 }
 
-  return { getConfigString_, getConfigList_, getDashboardEnvironment_, isRosterHiddenStaffEmail_, hmvpScopeOptions_, hmvpParseScope_, hmvpBool_, hmvpCellText_, hmvpReadAll_, hmvpReadAllRaw_, hmvpActiveEmailSet_, isSyntacticallyValidEmail_, isApsEmailAllowed_, extractAPSID_, normalizeEmail_, isInEmailList_, fixPhoto_, courseNameMatches_, isHiddenTeacherName_, classesAlwaysShowEmails_, classesPrimaryOnlyPrefix_, classesAlwaysShowEmail_, splitNameAndPhone_, isOnCallTeacherEmail_, getOnCallTeachers_, callWithBackoff_, syncClassroomData_, normalizeLastLoginEntry_, mergeLastLoginActivity_, parseClockTime_, parseCourseSchedule_, inferMissingMeridiem_, extractNilaiFromCourseName_, easternWallTimeToDate_, getClassStatusOverrideMap_, getMeetPresenceMap_, getClassroomActivityMap_, buildCourseRecord_, normalizeStageEntry_, getOrCreateCacheSheet_, localPartOfEmail_, writeCache_, readAllCoursesFromCache_, coursesMemoGet_, coursesMemoPut_, invalidateCoursesMemo_, apsBigStore_, apsBigGetStored_, apsBigGet_, apsBigSet_, apsBigSetSafe_, updateExternalActivityRealtimeCache_, getLiveMap_, getTeacherNotInClassMap_, getNeedsTechSupportMap_, parseClassroomTitle_, apsDashboardUrl_, htmlEscape_, apsEmailShell_, attOnCallPrefixes_, attIsOnCallEmail_, attIsExcludedEmail_, getAPSIdFromEmail, getEffectiveClassMinutes, attAttendedPct_, attScoreForPct_, attStatusForScore_, attEffectiveScore_, attRecordWeight_, attScheduledMinutesFromLabels_, readCourseAwkMap_, formatAwkSheetName_, getAttendanceWeek1Start_, attWeekNumberForWeekId_, attWeekSheetNameForDate_, getOrCreateAttendanceWeekSheet_, ensureSheetHeader_, attListWeekSheets_, getOrCreateMeetLinkMapSheet_, extractMeetCode_, readCourseMeetLinkMap_, parseAttendanceCourseInfo_, attendanceScheduledWindowForDate_, attShiftDateStr_, attWeekIdForDateStr_, attendancePendingOccurrences_, attMergeAndBoundSessions_, attRecordKey_, attFormatSessionDetails_, attBuildRecord_, attRecordToRow_, attCellToText_, attRowToRecord_, attApplyClassDurationRule_, attReadSheetRecords_, attWriteTextRows_, attCaptureSignature_, upsertAttendanceRecordsForWeekSheet_, attReadRecordsForSheets_, attColumnLetter_, attCompareRecordsForSheet_, logAttendanceSyncDiagnostic_, resolveSignedInUserEmail_, fetchParticipantSessions_, mergeParticipantSessionsIntoMap_, fetchMeetSessionsForCourse_, attAuditParam_, attNormalizeMeetCode_, fetchMeetAuditSessions_, attAttributeSessionsToClass_, attClassCallWindow_, attClassWindowForOccurrence_, attOnCallGuestSessions_, attNameFromEmail_, attRosterTeachers_, attCurrentSyncWeek_, readAttendanceFinalizedMap_, syncAttendanceForAllCourses_, getOrCreateAttendanceSummarySheet_, attSummaryKey_, attSummaryOverall_, rebuildAttendanceSummary_, migrateAttendanceToWeekSheets_, attMailAdminCc_, examQpParseClassName_, rosterProp_, rosterEnabled_, rosterAcademicYear_, rosterNameMatches_, rosterTs_, rosterLabel_, rosterDuration_, parseAPSClassroomName, rosterSheet_, rosterLoadTable_, rosterGet_, rosterSet_, rosterNewRow_, rosterWriteTable_, rosterListAll_, rosterPermissionHint_, rosterRunSync_, apsDailySyncEnabled_, rosterInvalidate_, rosterDataset_, rosterLastSync_, gradesCategory_, gradesExcludePrefixes_, gradesIsExcluded_, gradesLessonNo_, gradesDue_, gradesIso_, gradesList_, gradesHistoryTime_, gradesSyncCore_, gradingRunSync_, gradesInvalidate_, ctaSheet_, classSupportEnabled_, classSupportAddEnabled_, classSupportExecId_, classRolesPrimary_, classSupportParse_, classSupportForCourse_, classPrimaryNameFromEmail_, teacherDisplayName_, classSupportRoomDisplay_, classAccessSheet_, classAccessAuditRows_, classSupportWriteMapping_, classMeetUrl_, classMeetLinkFromClassroom_, classMeetNoteDetected_, classMeetDetectedSave_, classMeetLinksInvalidate_, classMeetJoinUrl_, classMeetFindInText_, classMeetMapEnsureHeader_, classMeetAutoMap_, tkNameFor_, tkClassChain_, apsMailProfile_, apsMailFrom_, apsMailMode_, tkB64url_, apsMailAccessToken_, tkEncodeHeader_, apsIsTestEnv_, apsAddrList_, apsTestMailGuard_, apsGmailSend_, tccPrimary_, tccRows_, tccCoverageMap_, tccAttributeMergedSession_, getGoogleReviewUrl, getGoogleReviewEmailFooter, nsaEnabled_, nsaTs_, nsaSentKeys_, nsaNotifyAfterSync_, nsaDateLabel_, nsaMessage_, amDefaults_, amSanitize_, amConfig_, amClassify_, amOvRows_, amOverrides_, amCell_, amCaptureFn_, amWriteUnclassified_, ttmFmtDate_, lvIsDate_, lvFmt_, lvComment_, lvRows_, lvStudentLeaveIndex_, lvApplyToNewRecord_, saSafeErr_, slEnabled_, slDateStr_, slSheet_, slReadAll_, apsSchoolLeaves_, slCovering_, apsLeaveSkip_, slAudit_, apcT_, apcIso_, apcIsC_, apcKeyOut_, apcVal_, apcValIn_, apcDecodeObj_, apcDecodeRaw_, apcEncodeRaw_, LIVE_PROP_KEY, TEACHER_NOT_IN_CLASS_PROP_KEY, NEEDS_TECH_SUPPORT_PROP_KEY, LAST_SYNC_KEY, LAST_SYNC_ERROR_KEY, ON_CALL_TEACHERS_PROP_KEY, ON_CALL_NAMED_TEACHER_EMAIL, ON_CALL_ADDITIONAL_NAMED_TEACHER_EMAILS, LAST_LOGIN_PROP_KEY, EXTERNAL_ACTIVITY_REALTIME_PROP_KEY, LAST_LOGIN_TIMEZONE, APS_ENV_PROPERTY, CLASS_STATUS_PROP_KEY, CLASS_SCHEDULE_DAY_TOKENS, ONBOARDED_STUDENTS_PROP_KEY, PLACEHOLDER_PHOTO, SYNC_THROTTLE_MS, COURSE_NAME_SUFFIX, HIDDEN_TEACHER_NAMES, HIDDEN_TEACHER_NAME_PREFIXES, HIDDEN_TEACHER_EMAIL_PREFIXES, AUTO_LIVE_DETECTION, MEET_ACTIVE_WINDOW_MINUTES, MEET_PRESENCE_DIAGNOSTIC_KEY, AUTO_CLASSROOM_PRESENCE_DETECTION, CLASSROOM_ACTIVE_WINDOW_MINUTES, COURSE_ID_LOG_PARAM, SUPERADMIN_EMAILS, ADMIN_EMAILS, HEADMASTER_EMAILS, ROSTER_HIDDEN_STAFF_ADDITIONAL_EMAILS, APS_GRADING_TEAM_EMAILS_, ROSTER_HIDDEN_STAFF_EMAILS, ROSTER_HIDDEN_STAFF_EMAIL_SET_, APS_ALLOWED_DOMAINS, VCFO_AMCHATS_BOD_EMAILS, HMVP_SHEET_, HMVP_HEADER_, HMVP_CACHE_KEY_, HMVP_CACHE_SECONDS_, HMVP_ROLE_LABELS_, HMVP_ALL_, HMVP_MEMO_, HMVP_EMAILS_MEMO_, CLASSES_ALWAYS_SHOW_CACHE_, CLASSES_PRIMARY_ONLY_PREFIXES_CACHE_, NILAI_FILTER_OPTIONS, COURSES_MEMO_KEY_, COURSES_MEMO_SECONDS_, COURSES_MEMO_CHUNK_, APS_BIG_MOVED_, APS_SCHOOL_LOGO_URL, ATTENDANCE_SPREADSHEET_ID, ATTENDANCE_SHEET_PREFIX, APS_TZ, MEET_API_BASE_, ATTENDANCE_COURSE_MAP_SHEET_NAME, ATTENDANCE_MEET_LINK_MAP_SHEET_NAME, ATTENDANCE_SYNC_ERROR_KEY, ATTENDANCE_SYNC_DIAGNOSTIC_KEY, ATTENDANCE_LAST_SYNC_SUMMARY_KEY, ATTENDANCE_SCORE_TIERS_, ATTENDANCE_OVERRIDE_SCORES_, ATTENDANCE_CALL_WINDOW_EARLY_MIN, ATTENDANCE_CALL_WINDOW_LATE_MIN, ATTENDANCE_SUMMARY_SHEET_NAME, ATTENDANCE_SUMMARY_HEADER_ROW, ATTENDANCE_SYNC_LOOKBACK_HOURS, ATTENDANCE_ROLE, ATTENDANCE_STATUS, ATTENDANCE_DAY_LABELS_, ATTENDANCE_HEADER_ROW, ATTENDANCE_COL_, ATTENDANCE_WEEK1_START_DEFAULT_, ATTENDANCE_WEEK_SHEET_PATTERN_, ATTENDANCE_LEGACY_SHEET_PREFIX_, ATTENDANCE_LAYOUT_PROP_KEY, ATTENDANCE_MAX_DATES_PER_RUN, ATTENDANCE_MAX_DATES_PER_FULL_RUN, ATTENDANCE_FULL_REFRESH_CURSOR_KEY, ATTENDANCE_FINALIZE_AFTER_END_HOURS, ATTENDANCE_FINALIZED_PROP_KEY, ATTENDANCE_SYNC_TIME_BUDGET_MS, ATTENDANCE_SOURCE, ATTENDANCE_EXCLUDED_MEMO_, ATTENDANCE_ALWAYS_EXCLUDED_EMAILS_, ATTENDANCE_ON_CALL_PREFIXES_DEFAULT_, ATTENDANCE_ON_CALL_PREFIXES_MEMO_, ATTENDANCE_EFFECTIVE_CAP_FROM_MIN, ATTENDANCE_EFFECTIVE_CAP_MIN, ATTENDANCE_PREVIOUS_WEEK_GRACE_DEFAULT_HOURS_, ATTENDANCE_MAIL_ADMIN_CC_DEFAULT_, EXAM_QP_DAY_TOKENS_, ROSTER_CONFIG, ROSTER_STATUS, ROSTER_CLASSROOM_HEADER, ROSTER_TEACHER_HEADER, ROSTER_STUDENT_HEADER, ROSTER_SYNC_LOG_HEADER, ROSTER_MEMO_, GRADES_CONFIG, GRADES_WORK_HEADER, GRADES_SUB_HEADER, GRADES_MEMO_, GRADES_CATEGORY_PREFIXES_, CLASS_ROLE_ORDER_, CLASS_ROLE_RANK_, CLASS_SUPPORT_EMAIL_RE_, CLASS_ACCESS_MAP_SHEET_, CLASS_ACCESS_MAP_HEADER_, CLASS_ACCESS_AUDIT_SHEET_, CLASS_ACCESS_AUDIT_HEADER_, CLASS_SUPPORT_SYNC_EVENTS_, CLASS_SUPPORT_EXEC_ID_, CLASS_MEET_DETECTED_SHEET_, CLASS_MEET_DETECTED_HEADER_, CLASS_MEET_CACHE_KEY_, APS_MAIL_PROFILES_, APS_MAIL_TOKEN_MEMO_, TEST_EMAIL_DEFAULT_TO_, TEST_EMAIL_COUNT_KEY_, TCC_SHEET_, TCC_HEADER_, TCC_CACHE_KEY_, GR_URL_DEFAULT_, NSA_LOG_SHEET_, NSA_LOG_HEADER_, NSA_SINCE_PROP_, NSA_MAX_CLASSES_PER_RUN_, AM_CONFIG_PROP_, AM_OV_SHEET_, AM_OV_HEADER_, AM_UNCL_SHEET_, AM_UNCL_HEADER_, AM_STAGES_, AM_MEMO_, AM_NUM_LIMITS_, LV_SHEET_, LV_HEADER_, LV_STATUS_, SL_SHEET_, SL_HEADER_, SL_AUDIT_SHEET_, SL_AUDIT_HEADER_, SL_STATUS_, SL_CACHE_KEY_, SL_MEMO_, APC_KEYS_, APC_DOMAIN_, APC_ISO_RE_, APC_LL_SLOTS_ };
+  return { getConfigString_, getConfigList_, isRosterHiddenStaffEmail_, hmvpScopeOptions_, hmvpParseScope_, hmvpBool_, hmvpCellText_, hmvpReadAll_, hmvpReadAllRaw_, hmvpActiveEmailSet_, isSyntacticallyValidEmail_, isApsEmailAllowed_, extractAPSID_, normalizeEmail_, isInEmailList_, fixPhoto_, courseNameMatches_, isHiddenTeacherName_, classesAlwaysShowEmails_, classesPrimaryOnlyPrefix_, classesAlwaysShowEmail_, splitNameAndPhone_, isOnCallTeacherEmail_, getOnCallTeachers_, callWithBackoff_, syncClassroomData_, normalizeLastLoginEntry_, mergeLastLoginActivity_, parseClockTime_, parseCourseSchedule_, inferMissingMeridiem_, extractNilaiFromCourseName_, easternWallTimeToDate_, getClassStatusOverrideMap_, getMeetPresenceMap_, getClassroomActivityMap_, buildCourseRecord_, normalizeStageEntry_, getOrCreateCacheSheet_, localPartOfEmail_, writeCache_, readAllCoursesFromCache_, coursesMemoGet_, coursesMemoPut_, invalidateCoursesMemo_, apsBigStore_, apsBigGetStored_, apsBigGet_, apsBigSet_, apsBigSetSafe_, updateExternalActivityRealtimeCache_, getLiveMap_, getTeacherNotInClassMap_, getNeedsTechSupportMap_, parseClassroomTitle_, apsDashboardUrl_, htmlEscape_, apsEmailShell_, attOnCallPrefixes_, attIsOnCallEmail_, attIsExcludedEmail_, getAPSIdFromEmail, getEffectiveClassMinutes, attAttendedPct_, attScoreForPct_, attStatusForScore_, attEffectiveScore_, attRecordWeight_, attScheduledMinutesFromLabels_, readCourseAwkMap_, formatAwkSheetName_, getAttendanceWeek1Start_, attWeekNumberForWeekId_, attWeekSheetNameForDate_, getOrCreateAttendanceWeekSheet_, ensureSheetHeader_, attListWeekSheets_, getOrCreateMeetLinkMapSheet_, extractMeetCode_, readCourseMeetLinkMap_, parseAttendanceCourseInfo_, attendanceScheduledWindowForDate_, attShiftDateStr_, attWeekIdForDateStr_, attendancePendingOccurrences_, attMergeAndBoundSessions_, attRecordKey_, attFormatSessionDetails_, attBuildRecord_, attRecordToRow_, attCellToText_, attRowToRecord_, attApplyClassDurationRule_, attReadSheetRecords_, attWriteTextRows_, attCaptureSignature_, upsertAttendanceRecordsForWeekSheet_, attReadRecordsForSheets_, attColumnLetter_, attCompareRecordsForSheet_, logAttendanceSyncDiagnostic_, resolveSignedInUserEmail_, fetchParticipantSessions_, mergeParticipantSessionsIntoMap_, fetchMeetSessionsForCourse_, attAuditParam_, attNormalizeMeetCode_, fetchMeetAuditSessions_, attAttributeSessionsToClass_, attClassCallWindow_, attClassWindowForOccurrence_, attOnCallGuestSessions_, attNameFromEmail_, attRosterTeachers_, attCurrentSyncWeek_, readAttendanceFinalizedMap_, syncAttendanceForAllCourses_, getOrCreateAttendanceSummarySheet_, attSummaryKey_, attSummaryOverall_, rebuildAttendanceSummary_, migrateAttendanceToWeekSheets_, attMailAdminCc_, examQpParseClassName_, rosterProp_, rosterEnabled_, rosterAcademicYear_, rosterNameMatches_, rosterTs_, rosterLabel_, rosterDuration_, parseAPSClassroomName, rosterSheet_, rosterLoadTable_, rosterGet_, rosterSet_, rosterNewRow_, rosterWriteTable_, rosterListAll_, rosterPermissionHint_, rosterRunSync_, apsDailySyncEnabled_, rosterInvalidate_, rosterDataset_, rosterLastSync_, gradesCategory_, gradesExcludePrefixes_, gradesIsExcluded_, gradesLessonNo_, gradesDue_, gradesIso_, gradesList_, gradesHistoryTime_, gradesSyncCore_, gradingRunSync_, gradesInvalidate_, ctaSheet_, classSupportEnabled_, classSupportAddEnabled_, classSupportExecId_, classRolesPrimary_, classSupportParse_, classSupportForCourse_, classPrimaryNameFromEmail_, teacherDisplayName_, classSupportRoomDisplay_, classAccessSheet_, classAccessAuditRows_, classSupportWriteMapping_, classMeetUrl_, classMeetLinkFromClassroom_, classMeetNoteDetected_, classMeetDetectedSave_, classMeetLinksInvalidate_, classMeetJoinUrl_, classMeetFindInText_, classMeetMapEnsureHeader_, classMeetAutoMap_, tkNameFor_, tkClassChain_, tccPrimary_, tccRows_, tccCoverageMap_, tccAttributeMergedSession_, getGoogleReviewUrl, getGoogleReviewEmailFooter, nsaEnabled_, nsaTs_, nsaSentKeys_, nsaNotifyAfterSync_, nsaDateLabel_, nsaMessage_, amDefaults_, amSanitize_, amConfig_, amClassify_, amOvRows_, amOverrides_, amCell_, amCaptureFn_, amWriteUnclassified_, ttmFmtDate_, lvIsDate_, lvFmt_, lvComment_, lvRows_, lvStudentLeaveIndex_, lvApplyToNewRecord_, saSafeErr_, slEnabled_, slDateStr_, slSheet_, slReadAll_, apsSchoolLeaves_, slCovering_, apsLeaveSkip_, slAudit_, apcT_, apcIso_, apcIsC_, apcKeyOut_, apcVal_, apcValIn_, apcDecodeObj_, apcDecodeRaw_, apcEncodeRaw_, LIVE_PROP_KEY, TEACHER_NOT_IN_CLASS_PROP_KEY, NEEDS_TECH_SUPPORT_PROP_KEY, LAST_SYNC_KEY, LAST_SYNC_ERROR_KEY, ON_CALL_TEACHERS_PROP_KEY, ON_CALL_NAMED_TEACHER_EMAIL, ON_CALL_ADDITIONAL_NAMED_TEACHER_EMAILS, LAST_LOGIN_PROP_KEY, EXTERNAL_ACTIVITY_REALTIME_PROP_KEY, LAST_LOGIN_TIMEZONE, CLASS_STATUS_PROP_KEY, CLASS_SCHEDULE_DAY_TOKENS, ONBOARDED_STUDENTS_PROP_KEY, PLACEHOLDER_PHOTO, SYNC_THROTTLE_MS, COURSE_NAME_SUFFIX, HIDDEN_TEACHER_NAMES, HIDDEN_TEACHER_NAME_PREFIXES, HIDDEN_TEACHER_EMAIL_PREFIXES, AUTO_LIVE_DETECTION, MEET_ACTIVE_WINDOW_MINUTES, MEET_PRESENCE_DIAGNOSTIC_KEY, AUTO_CLASSROOM_PRESENCE_DETECTION, CLASSROOM_ACTIVE_WINDOW_MINUTES, COURSE_ID_LOG_PARAM, SUPERADMIN_EMAILS, ADMIN_EMAILS, HEADMASTER_EMAILS, ROSTER_HIDDEN_STAFF_ADDITIONAL_EMAILS, APS_GRADING_TEAM_EMAILS_, ROSTER_HIDDEN_STAFF_EMAILS, ROSTER_HIDDEN_STAFF_EMAIL_SET_, APS_ALLOWED_DOMAINS, VCFO_AMCHATS_BOD_EMAILS, HMVP_SHEET_, HMVP_HEADER_, HMVP_CACHE_KEY_, HMVP_CACHE_SECONDS_, HMVP_ROLE_LABELS_, HMVP_ALL_, HMVP_MEMO_, HMVP_EMAILS_MEMO_, CLASSES_ALWAYS_SHOW_CACHE_, CLASSES_PRIMARY_ONLY_PREFIXES_CACHE_, NILAI_FILTER_OPTIONS, COURSES_MEMO_KEY_, COURSES_MEMO_SECONDS_, COURSES_MEMO_CHUNK_, APS_BIG_MOVED_, APS_SCHOOL_LOGO_URL, ATTENDANCE_SPREADSHEET_ID, ATTENDANCE_SHEET_PREFIX, APS_TZ, MEET_API_BASE_, ATTENDANCE_COURSE_MAP_SHEET_NAME, ATTENDANCE_MEET_LINK_MAP_SHEET_NAME, ATTENDANCE_SYNC_ERROR_KEY, ATTENDANCE_SYNC_DIAGNOSTIC_KEY, ATTENDANCE_LAST_SYNC_SUMMARY_KEY, ATTENDANCE_SCORE_TIERS_, ATTENDANCE_OVERRIDE_SCORES_, ATTENDANCE_CALL_WINDOW_EARLY_MIN, ATTENDANCE_CALL_WINDOW_LATE_MIN, ATTENDANCE_SUMMARY_SHEET_NAME, ATTENDANCE_SUMMARY_HEADER_ROW, ATTENDANCE_SYNC_LOOKBACK_HOURS, ATTENDANCE_ROLE, ATTENDANCE_STATUS, ATTENDANCE_DAY_LABELS_, ATTENDANCE_HEADER_ROW, ATTENDANCE_COL_, ATTENDANCE_WEEK1_START_DEFAULT_, ATTENDANCE_WEEK_SHEET_PATTERN_, ATTENDANCE_LEGACY_SHEET_PREFIX_, ATTENDANCE_LAYOUT_PROP_KEY, ATTENDANCE_MAX_DATES_PER_RUN, ATTENDANCE_MAX_DATES_PER_FULL_RUN, ATTENDANCE_FULL_REFRESH_CURSOR_KEY, ATTENDANCE_FINALIZE_AFTER_END_HOURS, ATTENDANCE_FINALIZED_PROP_KEY, ATTENDANCE_SYNC_TIME_BUDGET_MS, ATTENDANCE_SOURCE, ATTENDANCE_EXCLUDED_MEMO_, ATTENDANCE_ALWAYS_EXCLUDED_EMAILS_, ATTENDANCE_ON_CALL_PREFIXES_DEFAULT_, ATTENDANCE_ON_CALL_PREFIXES_MEMO_, ATTENDANCE_EFFECTIVE_CAP_FROM_MIN, ATTENDANCE_EFFECTIVE_CAP_MIN, ATTENDANCE_PREVIOUS_WEEK_GRACE_DEFAULT_HOURS_, ATTENDANCE_MAIL_ADMIN_CC_DEFAULT_, EXAM_QP_DAY_TOKENS_, ROSTER_CONFIG, ROSTER_STATUS, ROSTER_CLASSROOM_HEADER, ROSTER_TEACHER_HEADER, ROSTER_STUDENT_HEADER, ROSTER_SYNC_LOG_HEADER, ROSTER_MEMO_, GRADES_CONFIG, GRADES_WORK_HEADER, GRADES_SUB_HEADER, GRADES_MEMO_, GRADES_CATEGORY_PREFIXES_, CLASS_ROLE_ORDER_, CLASS_ROLE_RANK_, CLASS_SUPPORT_EMAIL_RE_, CLASS_ACCESS_MAP_SHEET_, CLASS_ACCESS_MAP_HEADER_, CLASS_ACCESS_AUDIT_SHEET_, CLASS_ACCESS_AUDIT_HEADER_, CLASS_SUPPORT_SYNC_EVENTS_, CLASS_SUPPORT_EXEC_ID_, CLASS_MEET_DETECTED_SHEET_, CLASS_MEET_DETECTED_HEADER_, CLASS_MEET_CACHE_KEY_, TCC_SHEET_, TCC_HEADER_, TCC_CACHE_KEY_, GR_URL_DEFAULT_, NSA_LOG_SHEET_, NSA_LOG_HEADER_, NSA_SINCE_PROP_, NSA_MAX_CLASSES_PER_RUN_, AM_CONFIG_PROP_, AM_OV_SHEET_, AM_OV_HEADER_, AM_UNCL_SHEET_, AM_UNCL_HEADER_, AM_STAGES_, AM_MEMO_, AM_NUM_LIMITS_, LV_SHEET_, LV_HEADER_, LV_STATUS_, SL_SHEET_, SL_HEADER_, SL_AUDIT_SHEET_, SL_AUDIT_HEADER_, SL_STATUS_, SL_CACHE_KEY_, SL_MEMO_, APC_KEYS_, APC_DOMAIN_, APC_ISO_RE_, APC_LL_SLOTS_ };
 }
 export const JOBS_SOURCE_MD5 = '741ebbc28738f7b65bf24013e0326a68';
 export const JOBS_ENTRIES = ["syncClassroomData_","syncAttendanceForAllCourses_","gradingRunSync_","classMeetAutoMap_","apsDailySyncEnabled_","rosterEnabled_","readAllCoursesFromCache_"];
-export const JOBS_COUNTS = { functions: 237, vars: 151 };
+export const JOBS_COUNTS = { functions: 226, vars: 146 };

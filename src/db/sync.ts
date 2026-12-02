@@ -63,6 +63,7 @@ export class SheetSync {
       const want: Record<string, string> = {};
       const same: string[] = [];
       for (const n of names) {
+        await new Promise((r) => setImmediate(r)); // v0.29.1: let people's requests run between tabs (a copy no longer blocks the server)
         const g = snap.sheets[n];
         if (!g) continue; // not in the spreadsheet (the titles row records that)
         const h = hash(g.values);

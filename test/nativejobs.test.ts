@@ -103,3 +103,36 @@ test('shadow scheduler: runs after Apps Script\'s run of a listed job, compares 
   const sc = await checkScopes(async (s) => { if (s[0].includes('meetings')) throw new Error('unauthorized_client'); return 't'; });
   assert.ok(sc.missing.some((m) => /meetings\.space\.readonly/.test(m)) && sc.ok.includes('courses'));
 });
+
+test('v0.29.1: rows matched by key — "Azure did more classrooms" is told apart from "rows differ"', async () => {
+  const { keyedCompare } = await import('../src/jobs/nativeJobs');
+  const H = ['Work_Key', 'Title', 'Last_Synced'];
+  const sheet = [H, ['c1|w1', 'L1', 't0'], ['c1|w2', 'L2', 't0']];
+  const azure = [H, ['c1|w1', 'L1', 't0'], ['c1|w2', 'L2', 't0'], ['c2|w9', 'L9', 't1']];
+  assert.deepEqual(keyedCompare(azure, sheet), { common: 2, onlyAzure: 1, onlySheet: 0, rowsDiffer: 0, columns: [] });
+  const changed = [H, ['c1|w1', 'L1', 't1'], ['c1|w2', 'L2b', 't1']];
+  assert.deepEqual(keyedCompare(changed, sheet), { common: 2, onlyAzure: 0, onlySheet: 0, rowsDiffer: 2, columns: ['Last_Synced', 'Title'] });
+  assert.equal(keyedCompare([H, ['a'], ['a']], sheet), null, 'repeated keys → no keyed compare');
+  const run: any = { job: 'classroomRosterAutoSync', ok: true, passes: 1, apiCalls: 0, apiErrors: 0, ms: 0, writes: [], dirty: { Grading_CourseWork: { book: 'main', grid: azure } } };
+  const rep = compareShadow(run, { Grading_CourseWork: sheet });
+  assert.match(rep.lines.join('\n'), /2 row\(s\) in both, same values; 1 only on Azure/);
+  assert.match(rep.lines.join('\n'), /6-minute limit/);
+});
+
+test('v0.29.1: the shadow run records an email Code.gs sends with its Gmail sender (never NOT_CONFIGURED, nothing sent)', async () => {
+  const { makeJobsRuntime } = await import('../src/gas/jobsRuntime');
+  const writes: any[] = [];
+  const rt: any = makeJobsRuntime({ main: null as any, attendance: null, settings: {}, liveProps: { script: {}, user: {} }, session: null, values: {}, bookIds: {}, need: () => undefined,
+    extra: {}, extraIds: [], api: new Map(), writes, runAt: Date.now(), needApi: () => undefined } as any);
+  const r = rt.apsGmailSend_('TICKETS', { to: ['t@x.org'], cc: [], subject: 'New student in your class' });
+  assert.equal(r.ok, true); assert.equal(writes.length, 1); assert.match(writes[0].kind, /^Mail \(TICKETS\)$/); assert.match(writes[0].detail, /t@x\.org — New student/);
+});
+
+test('v0.29.1: a shadow run waits for 10 quiet minutes (it slows screens while it works)', async () => {
+  const { NativeShadow, noteUserActivity, quietFor, QUIET_MS } = await import('../src/jobs/nativeShadow');
+  noteUserActivity(Date.now()); assert.equal(quietFor(QUIET_MS), false);
+  const logs: string[] = []; const ns = new NativeShadow({} as any, ['apsDailyForceSync'], async () => 't', null, (m) => logs.push(m));
+  let slept = 0; const go = await ns.waitQuiet('apsDailyForceSync', async () => { slept++; noteUserActivity(Date.now() - QUIET_MS - 1); });
+  assert.equal(go, true); assert.equal(slept, 1); assert.match(logs.join('\n'), /waits until nobody has used the dashboard for 10 minutes/);
+  noteUserActivity(0);
+});

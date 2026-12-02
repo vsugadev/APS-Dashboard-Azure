@@ -200,7 +200,7 @@ export function loadConfig(envIn: NodeJS.ProcessEnv = process.env): AppConfig {
     nativeShadowOnStart: String(env.NATIVE_SHADOW_ON_START || '').trim().toLowerCase() === 'on',
     tablesOwned: parseTablesOwner(env.TABLES_OWNER),
     tablesUnknown: String(env.TABLES_OWNER || '').split(',').map((x) => x.trim()).filter((x) => x && x.toLowerCase() !== 'all' && TABLE_KEYS.indexOf(x) < 0),
-    tablesCheckSeconds: Math.min(3600, Math.max(30, Number(env.TABLES_CHECK_SECONDS) || 120)),
+    tablesCheckSeconds: Math.min(3600, Math.max(30, Number(env.TABLES_CHECK_SECONDS) || 300)), // v0.29.1: was 120 (each check hashes the sheets in Apps Script)
     mailEnabled: String(env.AZURE_MAIL || '').trim().toLowerCase() === 'on',
     mailFrom: String(env.MAIL_FROM || 'donotreply@avvaiyarpadasalai.org').trim().toLowerCase(),
     mailDisplayName: String(env.MAIL_DISPLAY_NAME || 'APS Dashboard Tickets').trim(),

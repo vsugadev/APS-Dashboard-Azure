@@ -322,6 +322,9 @@ export class TablesOwner {
       const adopt = !cur || a.version === sqlV || (sqlV === 1 && cur.updatedBy === 'import');
       const merged = adopt ? null : mergeGrids(cur!.values, r.grid, s);
       const next = adopt ? r.grid : merged!.grid;
+      if (!adopt && cur && sameGrid(next, cur.values)) { // v0.29.1: the Sheet only lacks Azure's newer rows → nothing to store, just mirror
+        this.mirrored.set(key, { version: a.version, grid: r.grid, hash: r.hash }); this.due.add(key); continue;
+      }
       let v: number;
       try { v = await this.store.putOwned(t.book, s.name, next, cur ? cur.timeZone : 'America/New_York', sqlV, adopt ? 'sheet' : 'sheet+azure'); }
       catch (e) { if (String((e as Error).message) === 'CONFLICT') continue; throw e; } // saved meanwhile — next check

@@ -180,3 +180,24 @@ test('tables: a sheet that does not exist yet (Code.gs creates it on the first s
   assert.deepEqual(changedEntries('{"a":1,"b":2}', '{"a":1,"b":3,"c":4}'), { b: 3, c: 4 });
   assert.deepEqual(changedEntries('{"a":1}', null), {}); assert.deepEqual(changedEntries(null, 'not json'), {});
 });
+
+test('v0.29.1: a mirror with Tamil / accented text is signed as pure ASCII (BAD_SIGNATURE fix); the value is unchanged after JSON.parse', async () => {
+  const { asciiJson } = await import('../src/live/liveSource');
+  const v = { rows: [[2, ['அவ்வையார் பாடசாலை', 'José', '✓ OK']]] };
+  const t = asciiJson(v);
+  assert.ok(/^[\x00-\x7e]*$/.test(t), 'ASCII only'); assert.deepEqual(JSON.parse(t), v);
+});
+
+test('v0.29.1: a Sheet that only lacks Azure\'s newer rows is NOT merged again and again (no version churn) — the mirror is retried instead', async () => {
+  const { o, sheets } = await owner();
+  await o.check();
+  const g = o.gridOf('main', 'Dashboard_User_Roles')!.values.map((r) => r.slice()); g.push(['new@x.org', 'teacher', true, '2026-12-03', 'b']);
+  sheets.down = true;
+  await o.save('saveDashboardUserRole', 'b@x.org', async () => ({ value: 1, dirty: { Dashboard_User_Roles: g }, timeZone: 'America/New_York', props: {} }));
+  await o.flush(); sheets.down = false;
+  sheets.edit('Dashboard_User_Roles', (x) => { x[1][4] = 'touched'; x[1][4] = 'admin@x.org'; }); // no real change
+  sheets.sheets.get('Dashboard_User_Roles')!.h = 'stale'; // looks changed since the last mirror (as when a mirror never landed)
+  const v = o.gridOf('main', 'Dashboard_User_Roles')!.version;
+  await o.check(); await o.check();
+  assert.equal(o.gridOf('main', 'Dashboard_User_Roles')!.version, v, 'no new versions stored');
+});

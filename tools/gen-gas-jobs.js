@@ -17,7 +17,8 @@ const OUT = path.join(ROOT, 'src', 'gas', 'jobs.generated.ts');
 /** The job entry points (the bodies behind apsDailyForceSync / apsDailyAttendanceSync / classroomRosterAutoSync / apsDailyMeetLinkAutoMap). */
 const ENTRIES = ['syncClassroomData_', 'syncAttendanceForAllCourses_', 'gradingRunSync_', 'classMeetAutoMap_', 'apsDailySyncEnabled_', 'rosterEnabled_', 'readAllCoursesFromCache_'];
 /** Supplied by src/gas/jobsRuntime.ts. */
-const PROVIDED = APPS_SCRIPT_GLOBALS.concat(['console', 'getWorkbook_', 'getAttendanceWorkbook_', 'Date']); // Date: one clock for the whole run (every pass sees the same "now")
+const PROVIDED = APPS_SCRIPT_GLOBALS.concat(['console', 'getWorkbook_', 'getAttendanceWorkbook_', 'Date', 'apsGmailSend_']); // Date: one clock for the whole run (every pass sees the same "now")
+// apsGmailSend_ (v0.29.1): the shadow run records the email it would send (mail credentials are never copied to Azure)
 
 function main() {
   const src = fs.readFileSync(SRC, 'utf8');

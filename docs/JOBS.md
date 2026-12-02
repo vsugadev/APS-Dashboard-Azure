@@ -139,6 +139,13 @@ SELECT TOP 20 job, run_at, verdict, summary FROM dbo.native_job_run ORDER BY id 
 - Three keys can't come through, because their names contain "REFRESH" and the bridge never sends names that look like secrets: `APS_GRADING_ROSTER_REFRESH_HOURS`, `APS_MEET_AUTOMAP_REFRESH_DAYS` and `attendanceFullRefreshCursor_v1`.
 - If you changed either of the two settings from its default, add it as an Azure app setting with the same value.
 
+**v0.29.1 changes (from the first live run):**
+
+- **A shadow run waits for a quiet moment:** it starts only after 10 minutes with nobody using the dashboard (gives up after 6 hours; the next day's run tries again). The roster + grades run works through ~25,000 rows and made every screen wait about 28 s while it ran.
+- **Rows are matched by key** (the first column, when it is a key on both sides): the report says how many rows are in both (and which columns differ), how many are only on Azure and how many only in the Sheet. Rows only on Azure are expected when Apps Script stopped at its 6-minute limit and left classrooms for its next run (Azure has no such limit).
+- **Email:** `apsGmailSend_` (Code.gs's Gmail API sender, e.g. the new-student email) is recorded as "Apps Script would also: Mail (TICKETS)" — mail credentials are never copied to Azure, so before this it showed as `NOT_CONFIGURED` errors in the log.
+- The job's own warnings / errors are kept in the report (`detail.jobLog`), not printed on every pass.
+
 **Next step (after a week of MATCH):** the job writes its result on Azure (Sheets through the `spreadsheets` scope; the Apps Script copy stays the fallback). Then its Apps Script trigger is switched off.
 
 **Tests:** `test/nativejobs.test.ts` runs the real Code.gs jobs in the Apps Script mock, then the same code on Azure with every request going over REST to the same mock services.

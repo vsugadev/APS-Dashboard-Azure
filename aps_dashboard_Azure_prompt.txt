@@ -4,7 +4,7 @@
 #   Part A source : ..\APS-Classroom-Dashboard\CURRENT_PROD_CODE\aps_dashboard_generic_claude_prompt.txt
 #   Part A md5    : 422baae2530bb9008d76a546102ccd5c
 #   Part B source : docs\prompt\azure_prompt_addendum.txt
-#   Part B md5    : 008428c16c407d20f036f1a316c55135
+#   Part B md5    : 4c0655316e5e1b16c0685dd7aed696dd
 ##############################################################################
 
 # PART A — Generic APS Dashboard prompt (copied word for word; applies in full)
@@ -1324,4 +1324,11 @@ header is longer, or Code.gs fails quietly in the mock.
   students; co-teacher adds expected; other sheets cell counts; outside writes listed). src/jobs/nativeShadow.ts: NATIVE_SHADOW (+_ON_START),
   run 60 s after the timed job (TimedJobScheduler.onRan), scope check at start, dbo.native_job_run. Bridge export list + 18 job settings
   (names containing REFRESH are never exported). RULE: native jobs never write in shadow; real mode is a later release per job.
+- v0.29.1 (Apps Script r148): LIVE FIXES. Bridge HMAC is computed over an ASCII-escaped body in BOTH directions (liveSource.asciiJson;
+  AzureBridge.gs azureReverseCall_) — a non-ASCII cell gave BAD_SIGNATURE on the owned-table mirror. TablesOwner.check: a merge whose
+  result equals the SQL grid is not stored (no version churn). TABLES check 300 s; save-triggered DB copy waits 300 s; copy loop yields per
+  tab; [Perf] hourly line shows memory. Native shadow: waits for 10 quiet minutes (noteUserActivity on /api/*; gives up after 6 h);
+  apsGmailSend_ is PROVIDED by jobsRuntime (records "Mail (<profile>)", returns ok); compareShadow keyedCompare (first column a key on
+  both sides → common / only Azure / only Sheet / differing columns; note about Apps Script's 6-minute limit); job console warn/error →
+  report detail.jobLog, never the server log.
 

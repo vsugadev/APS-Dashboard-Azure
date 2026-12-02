@@ -83,6 +83,7 @@ export interface JobsRuntimeDeps extends Omit<RuntimeDeps, 'isRosterHiddenStaffE
   writes: RecordedWrite[];
   needApi: (r: ApiRequest) => void;
   runAt: number;
+  logs?: string[];
 }
 
 export function makeJobsRuntime(d: JobsRuntimeDeps): Record<string, unknown> {
@@ -135,11 +136,15 @@ export function makeJobsRuntime(d: JobsRuntimeDeps): Record<string, unknown> {
     ScriptApp: { getOAuthToken: () => 'azure-service-account', getProjectTriggers: () => [], deleteTrigger: () => record('ScriptApp.deleteTrigger', ''), newTrigger: () => triggerBuilder,
       getService: () => ({ getUrl: () => '' }), AuthMode: {}, WeekDay: {} },
     MailApp: { sendEmail: (...a: any[]) => { record('Mail', String((a[0] && a[0].to) || a[0] || '') + ' — ' + String((a[0] && a[0].subject) || a[1] || '')); }, getRemainingDailyQuota: () => 1000 },
+    // v0.29.1: Code.gs's own Gmail API sender — the shadow run records the email (Apps Script sends it); mail credentials stay in Apps Script
+    apsGmailSend_: (name: string, m: any) => { record('Mail (' + String(name) + ')', [].concat((m && m.to) || []).join(', ') + ' — ' + String((m && m.subject) || '')); return { ok: true, mode: 'AZURE_SHADOW' }; },
     GmailApp: { sendEmail: (...a: any[]) => { record('Mail', String(a[0] || '') + ' — ' + String(a[1] || '')); } },
     DriveApp: new Proxy({}, { get: () => () => { throw new Error('Azure runtime: Drive is not used by the daily syncs on Azure yet.'); } }),
     DocumentApp: new Proxy({}, { get: () => () => { throw new Error('Azure runtime: Docs is not used by the daily syncs on Azure yet.'); } }),
     Drive: new Proxy({}, { get: () => new Proxy({}, { get: () => () => { throw new Error('Azure runtime: Drive is not used by the daily syncs on Azure yet.'); } }) }),
     Utilities: Object.assign({}, Utilities, { getUuid: () => randomUUID(), sleep: () => undefined }),
+    // v0.29.1: the job's own log lines are kept for the report (each pass runs the job again — never repeated in the log)
+    console: { log: () => undefined, info: () => undefined, warn: (m: unknown) => { if (d.logs && d.logs.length < 200) d.logs.push(String(m).slice(0, 200)); }, error: (m: unknown) => { if (d.logs && d.logs.length < 200) d.logs.push(String(m).slice(0, 200)); } },
     Logger: { log: () => undefined },
     HtmlService: { createHtmlOutput: () => ({}) }, ContentService: { createTextOutput: () => ({}) },
     People: {}, Gmail: {}, Calendar: {}, XmlService: {}, Charts: {}, Maps: {},
