@@ -23,7 +23,7 @@ export function changedEntries(before: string | null | undefined, after: string 
 export async function runTableSave(ctx: AppContext, session: { email: string; role: string }, token: string, fn: string, args: unknown[]): Promise<unknown> {
   const owner = ctx.tables!;
   const t = owner.tableForFn(fn);
-  return owner.save(fn, session.email, async (writable) => {
+  const value = await owner.save(fn, session.email, async (writable) => {
     const dirty: Record<string, unknown[][]> = {}; let tz = '';
     const props: Record<string, Record<string, unknown>> = {};
     const live = await ctx.live.get();
@@ -36,6 +36,13 @@ export async function runTableSave(ctx: AppContext, session: { email: string; ro
     });
     return { value, dirty, timeZone: tz, props };
   });
+  // v0.28.0: Code.gs answers saveAccessControl with getAccessControl(); on Azure the switches it shows come from the data
+  // source (read before the save), so the answer is built again now that Azure SQL has the change.
+  if (fn === 'saveAccessControl' && value && typeof value === 'object') {
+    const fresh = await gasRun(ctx, session, (S) => S.getAccessControl(token));
+    return Object.assign(fresh, { saved: (value as { saved?: number }).saved });
+  }
+  return value;
 }
 
 /** Signed forward-bridge calls to Apps Script for the mirror. */

@@ -1,4 +1,4 @@
-# APS Dashboard → Azure: migration runbook (v0.27.0 + Apps Script r145)
+# APS Dashboard → Azure: migration runbook (v0.28.0 + Apps Script r146)
 
 *2026-12-02. The remaining migration work, in order. Every step can be undone, and Code.gs (the Apps Script dashboard) stays
 the working backup the whole time. Scripts in `tools/` only read, unless a step says otherwise. None of them prints a secret.*
@@ -8,7 +8,7 @@ the working backup the whole time. Scripts in `tools/` only read, unless a step 
 | 1 | Deploy r145 / v0.27.0, Key Vault fix | You (5 min) | Ready to deploy |
 | 2 | Go-live clean-up and security checks | You (15 min) | `tools/azure-health-check.ps1` shows what is open |
 | 3 | Phase 4: jobs and emails | You switch on; scopes in Google Admin | Fixed-time jobs ready; job bodies need the scopes |
-| 4 | Phase 5: data owned by Azure SQL | You switch on | **Step 2 built: User Roles, Country, Teacher Availability, Meet links** |
+| 4 | Phase 5: data owned by Azure SQL | You switch on | **Step 2 built (7 tables): User Roles, Country, Teacher Availability, Meet links, HM/VP access, Access Control, Teacher Availability form** |
 | 5 | Features still on Apps Script | — | Live Meet status, chat, exam papers: next releases |
 | 6 | Phase 6: retire Apps Script as the back end | — | After 3–5 are done |
 
@@ -94,6 +94,9 @@ time, when that job is moved:
 | `userCountry` | USER_COUNTRY (+ _AUDIT) | Country (own, Admin, browser detection) |
 | `availability` | Teacher_Weekly_Availability | the teacher availability buttons on the class cards |
 | `meetLinks` | Course_Meet_Link_Map (attendance book) | Admin Meet link mapping |
+| `hmVp` (v0.28.0) | Dashboard_HM_VP_Access (+ _Audit) | Head Master & Vice Principal Access: add / edit / activate / defaults |
+| `accessControl` (v0.28.0) | Dashboard_Access_Control (+ Access_Control_Audit) | Admin Control → Access Control (Azure applies a change at once) |
+| `ctaSelection` (v0.28.0) | Teacher_Availability_Selection | the weekly Teacher Availability form |
 
 **How it works:**
 
@@ -105,7 +108,7 @@ time, when that job is moved:
 
 **Switch on** (all four at once, or one at a time):
 
-1. **Apps Script:** Script Property `TABLES_OWNER` = `all` (or e.g. `availability,meetLinks`).
+1. **Apps Script:** Script Property `TABLES_OWNER` = `all` (or e.g. `availability,meetLinks`). With `all`, the v0.28.0 tables come on by themselves after both sides are deployed (deploy order does not matter: until both are, those saves stay in the Sheet).
 2. **Azure:** app setting `TABLES_OWNER` = the same → Apply (the app restarts).
 3. **Log check:**
    - `[Tables] <table> is OWNED by Azure SQL (TABLES_OWNER) — imported from Google: …` (first start), then

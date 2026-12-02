@@ -1,0 +1,156 @@
+# APS Dashboard → Azure: migration runbook (v0.27.0 + Apps Script r145)
+
+*2026-12-02. The remaining migration work, in order. Every step can be undone, and Code.gs (the Apps Script dashboard) stays
+the working backup the whole time. Scripts in `tools/` only read, unless a step says otherwise. None of them prints a secret.*
+
+| # | Item | Who | Status after this release |
+|---|---|---|---|
+| 1 | Deploy r145 / v0.27.0, Key Vault fix | You (5 min) | Ready to deploy |
+| 2 | Go-live clean-up and security checks | You (15 min) | `tools/azure-health-check.ps1` shows what is open |
+| 3 | Phase 4: jobs and emails | You switch on; scopes in Google Admin | Fixed-time jobs ready; job bodies need the scopes |
+| 4 | Phase 5: data owned by Azure SQL | You switch on | **Step 2 built: User Roles, Country, Teacher Availability, Meet links** |
+| 5 | Features still on Apps Script | — | Live Meet status, chat, exam papers: next releases |
+| 6 | Phase 6: retire Apps Script as the back end | — | After 3–5 are done |
+
+---
+
+## 1. Deploy (Apps Script first, then Azure)
+
+1. **Apps Script** (APS-Classroom-Dashboard): replace `Code.gs`, `Dashboard.html` and `AzureBridge.gs` (r145). Then Deploy →
+   Manage deployments → ✏️ → **New version** → Deploy. The /exec address stays the same.
+2. **Azure** (APS-Dashboard-Azure): `git add` + `git commit` + `git push`. GitHub Actions deploys it. Check
+   `https://aps-dashboard-ap.azurewebsites.net/healthz` shows **0.27.0**.
+3. **Head Master & Vice Principal list (r144):** Admin Control → 🎖️ Head Master & Vice Principal Access → **Add the default
+   APS list**. Then remove those 14 accounts from `HEADMASTER_EMAILS` in Apps Script and from the Key Vault secret
+   `headmaster-emails`.
+4. **Key Vault errors:** `powershell -ExecutionPolicy Bypass -File tools\fix-role-settings.ps1`. This fixes the
+   `headmaster-emails` "null" value and the missing `role-permissions-json` reference. It asks before it removes anything.
+
+Nothing changes for users until you switch something on in §3–4.
+
+## 2. Go-live clean-up and security checks
+
+Run `powershell -ExecutionPolicy Bypass -File tools\azure-health-check.ps1`. It only reads. It shows:
+
+- the running version;
+- whether each Key Vault reference is **Resolved**;
+- which migration switches are set (names only);
+- Always On, HTTP/2 and ARR affinity;
+- the SQL firewall rules;
+- the database backup retention.
+
+Then work through the open items:
+
+| Check | What to do |
+|---|---|
+| SQL firewall | Keep "Allow Azure services" (0.0.0.0) and only the admin IPs you added on purpose. Remove the rest: portal → SQL server → Networking |
+| Backups | Point-in-time restore should be **7 days or more**. Portal → SQL database → Backups → retention policy |
+| Zoho keys (seen in a screenshot) | Zoho API console → the APS client → **regenerate the client secret** → Apps Script Script Properties `ZOHO_CLIENT_SECRET` (and `ZOHO_REFRESH_TOKEN` if you also create a new grant) → Admin Control → Zoho → **Test connection** |
+| Personal Gmail refused | Open the Azure dashboard in a private window and sign in with a personal Gmail. It must say APS accounts only |
+| Attendance shadow difference (1,275 vs 1,428 rows) | Admin opens Attendance → the same week in both dashboards. Equal → close it in `dbo.parallel_feedback`. Different → report it to me with the week and class |
+| Apps Script → Executions | No new `doPost` failures |
+
+## 3. Phase 4: jobs and emails
+
+**Fixed-time jobs on Azure's timetable.** These are already built (v0.23.0); switch them on in this order:
+
+| Order | Jobs (names to add) | Wait |
+|---|---|---|
+| a | `apsDailyForceSync,apsDailyAttendanceSync,classroomRosterAutoSync,apsDailyMeetLinkAutoMap` (no emails) | 1 good day |
+| b | `apsDailySummaryPrep,apsDailySummaryReport,apsMonthlySummaryReport,sendWeeklyClassTeacherAvailabilityReport` | 1 good week |
+| c | `apsAttQuzMarkCompleteDaily,apsPtaCoverageNotifyFriday,apsPtaCoverageNotifySaturday,apsPtaCoverageNotifySunday` | — |
+
+For each group:
+
+1. **Apps Script:** add the names to `APS_JOBS_ON_AZURE`. Keep the names already there.
+2. **Azure:** add the same names to `AZURE_TIMED_JOBS` → Apply.
+3. **Log:** `[Jobs] <job> (fixed time) ran on Azure's timetable: ok`.
+
+To switch back, remove the names from `APS_JOBS_ON_AZURE` first, then from `AZURE_TIMED_JOBS`. The Zoho daily sync stays in
+Apps Script (it continues in batches with its own triggers).
+
+**Multiple Classrooms email on Azure** (if not done yet):
+
+1. Apps Script: run `removeMultipleClassroomReportTrigger`.
+2. Azure: delete `MAIL_JOBS_PREVIEW_TO`.
+
+`docs/MAIL.md` has the details.
+
+**Job bodies on Azure (next releases)** need these scopes first: Google Admin console → Security → API controls →
+Domain-wide delegation → the Azure service account → add the scopes in `docs/FINAL_SETUP.md` §6. Add them one group at a
+time, when that job is moved:
+
+1. Classroom (syncs);
+2. Drive / Docs (backups, letters);
+3. Reports + Meet (live status).
+
+## 4. Phase 5: data owned by Azure SQL (step 2, new in v0.27.0)
+
+**What it does.** Azure SQL becomes the main store for four tables:
+
+| `TABLES_OWNER` name | Sheet | Saves |
+|---|---|---|
+| `userRoles` | Dashboard_User_Roles | User Roles & Permissions: Save / Remove |
+| `userCountry` | USER_COUNTRY (+ _AUDIT) | Country (own, Admin, browser detection) |
+| `availability` | Teacher_Weekly_Availability | the teacher availability buttons on the class cards |
+| `meetLinks` | Course_Meet_Link_Map (attendance book) | Admin Meet link mapping |
+
+**How it works:**
+
+- **Saves run on Azure.** The same Code.gs function with the same checks and messages runs on Azure, and the change is stored in Azure SQL. There is no round trip to Apps Script: a fraction of a second instead of 1–3 s.
+- **Every change is mirrored into the Google Sheet within seconds** (only the changed rows). So the Apps Script dashboard and every job keep reading the same data. **Code.gs is always the backup.**
+- **Saves made on the Apps Script dashboard go to Azure.** If Azure cannot be reached, they are saved in the Sheet as before, and Azure copies them in at its next check (every 2 minutes).
+- **Changes made in the Sheet are copied into Azure SQL.** This covers a job such as the Meet link auto-map and a manual edit. If both sides changed at the same time, the rows are merged by key: the newer "Updated At" wins, and audit logs keep every row. A mirror never overwrites a change made in the Sheet.
+- **If the database is down,** the save is passed to Apps Script exactly as before v0.27.0.
+
+**Switch on** (all four at once, or one at a time):
+
+1. **Apps Script:** Script Property `TABLES_OWNER` = `all` (or e.g. `availability,meetLinks`).
+2. **Azure:** app setting `TABLES_OWNER` = the same → Apply (the app restarts).
+3. **Log check:**
+   - `[Tables] <table> is OWNED by Azure SQL (TABLES_OWNER) — imported from Google: …` (first start), then
+     `… v<N>. Every save is mirrored to the Google Sheet (backup).`
+   - Hourly: `[Tables] last hour: N save(s) in Azure SQL, N mirrored to the Sheets`.
+4. **Try it:** change one teacher's availability on the Azure dashboard. Within a few seconds the Google Sheet
+   `Teacher_Weekly_Availability` shows it, and the Apps Script dashboard shows the same status.
+5. **Apps Script editor:** run `ONE_TIME_tablesStatus`. Each sheet should say "unchanged since the last mirror".
+
+**Switch back** (nothing to copy, because the Sheet is already current):
+
+1. Check the Azure log says `mirror pending: 0`, or nothing about pending.
+2. Delete `TABLES_OWNER` in Apps Script.
+3. Clear it in Azure → Apply.
+
+Rows stay in `dbo.owned_sheet` (book `main` / `attendance`).
+
+**Next Phase 5 step (step 3):** tickets, leave, coverage, exams, letters, attendance. They move the same way, one at a time, after
+the Phase 4 scopes.
+
+## 5. Features still on Apps Script (next releases)
+
+| Feature | Today | Needs |
+|---|---|---|
+| Live Google Meet status | Azure shows Apps Script's result | Reports + Meet scopes (§3) |
+| Chat (native) | `CHAT_OWNER=azure` already stores it in Azure SQL. Switch it on if not done (`docs/FINAL_SETUP.md` §5.3) | — |
+| Exam question paper download / preview | Through Apps Script | Drive scope |
+
+## 6. Phase 6: retire Apps Script as the back end
+
+These steps happen only after §3–5:
+
+1. The settings (Script Properties) move to Azure, starting from the `dbo.live_props` copy.
+2. namaps.org/dashboard points to Azure only.
+3. Apps Script stays read-only for 30 days.
+4. Then the bridge is switched off.
+
+## Performance (what changed, what to set)
+
+- **v0.27.0:**
+  - Saves of the four owned tables (§4) are answered from Azure SQL: a fraction of a second instead of 1–3 s.
+  - The person who saved keeps reading the fast copy (before, a save sent their reads to Google for a few minutes).
+  - The country detection at sign-in no longer calls Apps Script.
+- **Free settings** (if `tools/azure-health-check.ps1` shows them off):
+  - Always On = On, HTTP 2.0 = On, ARR affinity = Off.
+  - `DB_READS=main,attendance`: screens read the verified Azure copy instead of Google Sheets. This is the biggest speed-up for Attendance and the class list.
+- **Measured here** at production size (250 classes, 3,000 students): Azure's own work is about 40 ms for the class list, 20 ms for the realtime check and 20 ms for the directory. The rest of what people wait for is Google Sheets / Apps Script.
+- **Next speed-ups:** send me the hourly `[Perf] last hour:` line from the log stream (names and times only). It lists the slowest screens, so the next release targets them.

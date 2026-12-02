@@ -200,3 +200,13 @@ Restart.
 - `test/classes.parity.test.ts` "v0.27.0 tables": the real Code.gs saves give the same answers and the same resulting sheets on Azure as in Apps Script. It also checks that Google is untouched, that the mirrored Sheet equals Azure SQL, and the fallback and reverse bridge.
 - Apps Script `test/azuretables.js` (7): mirror / status / read, hooks, Azure down, loop guard, realtime map.
 
+### Phase 5 step 2b (v0.28.0, Apps Script r146): three more owned tables
+
+`hmVp` (Dashboard_HM_VP_Access + Dashboard_HM_VP_Audit; key Email; saveHmVpAssignment, setHmVpAssignmentStatus,
+addDefaultHmVpAssignments), `accessControl` (Dashboard_Access_Control + Access_Control_Audit; key Role + Tab_Key;
+saveAccessControl), `ctaSelection` (Teacher_Availability_Selection; key Week ID + Teacher Email; submitClassTeacherAvailability).
+
+- Azure's own readers follow at once: `readHmVpAssignments` (sign-in role and class groups) and `readAccessOverrides` (tab switches, was a 60-second cache) are answered from Azure SQL.
+- `saveAccessControl` builds its answer again after the save, because the copied `getAccessControl` reads the switches from the data source.
+- Tests: `test/classes.parity.test.ts` "v0.28.0 tables" (same answers and sheets as Code.gs; the readers update at once); Apps Script `test/azuretables.js` (8).
+

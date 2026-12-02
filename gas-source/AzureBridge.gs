@@ -1,5 +1,5 @@
 /**
- * AzureBridge.gs — APS Classroom Dashboard r122 (r127: + the r123 Teacher Copy / Send to Student settings in the export list; r131: heartbeat action; r132: write-through of Admin settings saves; r133: read-through of the remaining read screens; r134: teacher class-card write-through + the REVERSE bridge for Special Classes owned by Azure SQL; r135: every remaining dashboard action + Promise results + large uploads; r136: chat owned by Azure SQL; r137: live Google Meet class status for Azure + jobs run on Azure's timetable; r138: + classMeetEndedMarkMap in the export list; r139: email jobs sent by Azure — action mailJob + SPECIAL_CLASS_COURSE_IDS / CLASSROOM_TYPE_OVERRIDES in the export list; r140: shadow comparison — the read screens Azure compares with this project during the parallel run; r141: the fixed-time daily / weekly jobs on Azure's timetable; r142: + the Tamil Thadam / quiz material / daily summary spreadsheet IDs in the export list; r143: + School Leave admin, Temp Teacher, Examination announcement / publish and letter actions in the call / read lists; r144: + Head Master & Vice Principal saves; r145: tables owned by Azure SQL with the Google Sheet kept as the live backup — actions mirror / mirrorStatus / mirrorRead + apsTablesForward_). A separate file of the SAME Dashboard Apps Script project (globals are
+ * AzureBridge.gs — APS Classroom Dashboard r122 (r127: + the r123 Teacher Copy / Send to Student settings in the export list; r131: heartbeat action; r132: write-through of Admin settings saves; r133: read-through of the remaining read screens; r134: teacher class-card write-through + the REVERSE bridge for Special Classes owned by Azure SQL; r135: every remaining dashboard action + Promise results + large uploads; r136: chat owned by Azure SQL; r137: live Google Meet class status for Azure + jobs run on Azure's timetable; r138: + classMeetEndedMarkMap in the export list; r139: email jobs sent by Azure — action mailJob + SPECIAL_CLASS_COURSE_IDS / CLASSROOM_TYPE_OVERRIDES in the export list; r140: shadow comparison — the read screens Azure compares with this project during the parallel run; r141: the fixed-time daily / weekly jobs on Azure's timetable; r142: + the Tamil Thadam / quiz material / daily summary spreadsheet IDs in the export list; r143: + School Leave admin, Temp Teacher, Examination announcement / publish and letter actions in the call / read lists; r144: + Head Master & Vice Principal saves; r145: tables owned by Azure SQL with the Google Sheet kept as the live backup — actions mirror / mirrorStatus / mirrorRead + apsTablesForward_; r146: + Head Master & VP access, Access Control and the weekly Teacher Availability form as owned tables). A separate file of the SAME Dashboard Apps Script project (globals are
  * shared across .gs files; it reuses the Parent Portal bridge helpers portalErr_ / portalHex_ and zhSafeErr_).
  * Kept out of Code.gs so adding / removing the Azure bridge never touches the main file.
  */
@@ -653,7 +653,8 @@ function azureBridgeMailJob_(req) {
 /* ==========================================================================
  *  r145 — TABLES OWNED BY AZURE SQL, THE GOOGLE SHEET KEPT AS THE LIVE BACKUP (Azure v0.27.0, Phase 5 step 2)
  * --------------------------------------------------------------------------
- *  Switch: Script Property TABLES_OWNER = all, or a comma list of userRoles, userCountry, availability, meetLinks —
+ *  Switch: Script Property TABLES_OWNER = all, or a comma list of userRoles, userCountry, availability, meetLinks (r146: + hmVp,
+ *  accessControl, ctaSelection) —
  *  together with the Azure app setting of the same name. Unset → nothing here changes behaviour.
  *   - Azure runs these saves itself (the same Code.gs functions) and stores them in Azure SQL. Every change is then
  *     MIRRORED into the Sheet below (signed action "mirror": the changed rows, or the whole sheet after a delete), so this
@@ -674,7 +675,11 @@ var APS_TABLES_ = {
   userRoles: { book: 'main', sheets: ['Dashboard_User_Roles'], fns: ['saveDashboardUserRole', 'deleteDashboardUserRole'] },
   userCountry: { book: 'main', sheets: ['USER_COUNTRY', 'USER_COUNTRY_AUDIT'], fns: ['recordViewerCountry', 'setMyDefaultCountry', 'setUserCountryByAdmin'] },
   availability: { book: 'main', sheets: ['Teacher_Weekly_Availability'], fns: ['setTeacherAvailabilityStatus'], props: ['teacherAvailabilityRealtimeMap'] },
-  meetLinks: { book: 'attendance', sheets: ['Course_Meet_Link_Map'], fns: ['saveCourseMeetLinkMapping'] }
+  meetLinks: { book: 'attendance', sheets: ['Course_Meet_Link_Map'], fns: ['saveCourseMeetLinkMapping'] },
+  // r146 (Azure v0.28.0)
+  hmVp: { book: 'main', sheets: ['Dashboard_HM_VP_Access', 'Dashboard_HM_VP_Audit'], fns: ['saveHmVpAssignment', 'setHmVpAssignmentStatus', 'addDefaultHmVpAssignments'] },
+  accessControl: { book: 'main', sheets: ['Dashboard_Access_Control', 'Access_Control_Audit'], fns: ['saveAccessControl'] },
+  ctaSelection: { book: 'main', sheets: ['Teacher_Availability_Selection'], fns: ['submitClassTeacherAvailability'] }
 };
 var APS_TBL_V_ = 'APS_TBL_V_', APS_TBL_H_ = 'APS_TBL_H_';
 
@@ -725,6 +730,8 @@ function apsTblInvalidate_(name) {
     if (name === 'Dashboard_User_Roles') CacheService.getScriptCache().remove(USER_ROLE_CACHE_KEY);
     if (name === 'USER_COUNTRY') ucInvalidate_();
     if (name === 'Course_Meet_Link_Map') classMeetLinksInvalidate_();
+    if (name === 'Dashboard_HM_VP_Access') hmvpChanged_();                                   // r146
+    if (name === 'Dashboard_Access_Control') CacheService.getScriptCache().remove(AC_CACHE_KEY_);
   } catch (e) { /* the caches expire by themselves */ }
 }
 /** Azure's entries of an allow-listed Script Property map, merged into this project's (e.g. the availability realtime map). */

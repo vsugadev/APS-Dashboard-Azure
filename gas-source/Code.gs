@@ -1330,6 +1330,8 @@ function hmvpValidate_(form) {
 }
 /** Add (form.id empty) or edit an HM / VP. form = { id?, email, role: 'HM'|'VP', displayName, scope: [...] | 'ALL', active? }. */
 function saveHmVpAssignment(sessionToken, form) {
+  var tblFw_ = typeof apsTablesForward_ === 'function' ? apsTablesForward_('saveHmVpAssignment', sessionToken, arguments) : null; // r146: table owned by Azure SQL (AzureBridge.gs)
+  if (tblFw_) return tblFw_.value;
   var me = hmvpRequireAdmin_(sessionToken);
   requireDashboardMutationPermission_({ email: me.email, role: me.role }, 'manage Head Master & Vice Principal access');
   var v = hmvpValidate_(form);
@@ -1355,6 +1357,8 @@ function saveHmVpAssignment(sessionToken, form) {
 }
 /** Activate / deactivate (records are kept for audit and history; a deactivated HM / VP loses HM class access at once). */
 function setHmVpAssignmentStatus(sessionToken, id, active) {
+  var tblFw_ = typeof apsTablesForward_ === 'function' ? apsTablesForward_('setHmVpAssignmentStatus', sessionToken, arguments) : null; // r146: table owned by Azure SQL (AzureBridge.gs)
+  if (tblFw_) return tblFw_.value;
   var me = hmvpRequireAdmin_(sessionToken);
   requireDashboardMutationPermission_({ email: me.email, role: me.role }, 'manage Head Master & Vice Principal access');
   var want = !!active;
@@ -1393,6 +1397,8 @@ function hmvpSeedDefaults_(by) {
 }
 /** Admin Control button "Add the default APS list": only the missing ones (create-if-missing). */
 function addDefaultHmVpAssignments(sessionToken) {
+  var tblFw_ = typeof apsTablesForward_ === 'function' ? apsTablesForward_('addDefaultHmVpAssignments', sessionToken, arguments) : null; // r146: table owned by Azure SQL (AzureBridge.gs)
+  if (tblFw_) return tblFw_.value;
   var me = hmvpRequireAdmin_(sessionToken);
   requireDashboardMutationPermission_({ email: me.email, role: me.role }, 'manage Head Master & Vice Principal access');
   var r = hmvpSeedDefaults_(me.email);
@@ -15945,6 +15951,8 @@ function getClassTeacherAvailabilityView(sessionToken) {
 
 /** Teacher saves this week's availability (own email only). payload: { nilai:[], times:[], status:'confirmed'|'not_available'|'pending' }. */
 function submitClassTeacherAvailability(sessionToken, payload) {
+  var tblFw_ = typeof apsTablesForward_ === 'function' ? apsTablesForward_('submitClassTeacherAvailability', sessionToken, arguments) : null; // r146: table owned by Azure SQL (AzureBridge.gs)
+  if (tblFw_) return tblFw_.value;
   apsRequireTabForToken_(sessionToken, 'classes.teacherAvail'); // r56: Admin Control → Access Control
   var session = requireValidSession_(sessionToken);
   if (session.role !== 'teacher') throw new Error('Only a Teacher can submit Teacher Availability.');
@@ -18826,6 +18834,8 @@ function getAccessControl(sessionToken) {
  * every change is audited (old → new). Returns the refreshed table.
  */
 function saveAccessControl(sessionToken, changes) {
+  var tblFw_ = typeof apsTablesForward_ === 'function' ? apsTablesForward_('saveAccessControl', sessionToken, arguments) : null; // r146: table owned by Azure SQL (AzureBridge.gs)
+  if (tblFw_) return tblFw_.value;
   var s = acRequireAdmin_(sessionToken);
   requireDashboardMutationPermission_({ email: s.email, role: s.role }, 'change Access Control');
   if (!Array.isArray(changes) || !changes.length) throw new Error('No changes to save.');

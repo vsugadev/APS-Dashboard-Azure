@@ -6,6 +6,9 @@
  *   userCountry  USER_COUNTRY + USER_COUNTRY_AUDIT        recordViewerCountry, setMyDefaultCountry, setUserCountryByAdmin
  *   availability Teacher_Weekly_Availability              setTeacherAvailabilityStatus (+ Apps Script's realtime map)
  *   meetLinks    Course_Meet_Link_Map (attendance book)   saveCourseMeetLinkMapping
+ *   v0.28.0: hmVp          Dashboard_HM_VP_Access + _Audit       saveHmVpAssignment, setHmVpAssignmentStatus, addDefaultHmVpAssignments
+ *            accessControl Dashboard_Access_Control + Access_Control_Audit   saveAccessControl
+ *            ctaSelection  Teacher_Availability_Selection        submitClassTeacherAvailability (the weekly Teacher Availability form)
  *
  * A save runs HERE: the Code.gs function itself (same checks, messages, audit rows), against writable copies of ONLY its
  * own sheets (every other sheet stays read-only — a save that would change anything else is refused). The changed sheets
@@ -39,6 +42,11 @@ export const TABLES: TableDef[] = [
     fns: ['recordViewerCountry', 'setMyDefaultCountry', 'setUserCountryByAdmin'] },
   { key: 'availability', book: 'main', sheets: [{ name: 'Teacher_Weekly_Availability', keyCols: [0, 3], atCol: 8 }], fns: ['setTeacherAvailabilityStatus'], props: ['teacherAvailabilityRealtimeMap'] },
   { key: 'meetLinks', book: 'attendance', sheets: [{ name: 'Course_Meet_Link_Map', keyCols: [0], atCol: 3 }], fns: ['saveCourseMeetLinkMapping'] },
+  // v0.28.0 (Apps Script r146) — Phase 5 step 2b
+  { key: 'hmVp', book: 'main', sheets: [{ name: 'Dashboard_HM_VP_Access', keyCols: [1], atCol: 8 }, { name: 'Dashboard_HM_VP_Audit', keyCols: null, atCol: 0 }],
+    fns: ['saveHmVpAssignment', 'setHmVpAssignmentStatus', 'addDefaultHmVpAssignments'] },
+  { key: 'accessControl', book: 'main', sheets: [{ name: 'Dashboard_Access_Control', keyCols: [0, 1], atCol: 4 }, { name: 'Access_Control_Audit', keyCols: null, atCol: 0 }], fns: ['saveAccessControl'] },
+  { key: 'ctaSelection', book: 'main', sheets: [{ name: 'Teacher_Availability_Selection', keyCols: [0, 2], atCol: 9 }], fns: ['submitClassTeacherAvailability'] },
 ];
 export const TABLE_FNS = TABLES.reduce((a, t) => a.concat(t.fns), [] as string[]);
 export const TABLES_NOT_READY = 'TABLES_NOT_READY';

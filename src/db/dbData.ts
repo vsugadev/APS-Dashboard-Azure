@@ -7,10 +7,14 @@ import type { DataSource, SheetGrid, SheetSnapshot, WorkbookKey, ValuesRequest, 
 import { TITLES_ROW, describeDbError, type SheetStore, type OwnedStore, type OwnedSheet } from './sheetStore';
 import { dateToSerial } from '../gas/runtime';
 import { requestEmail } from '../app/requestContext';
-import { parseUserRoleRows } from '../data/sources';
+import { parseUserRoleRows, parseHmVpRows, parseAccessRows } from '../data/sources';
 import type { TablesOwner } from './tablesOwner';
 
 const USER_ROLE_SHEET = 'Dashboard_User_Roles'; // Code.gs USER_ROLE_SHEET_NAME
+const HMVP_SHEET = 'Dashboard_HM_VP_Access';    // Code.gs HMVP_SHEET_
+const AC_SHEET = 'Dashboard_Access_Control';    // Code.gs AC_SHEET_
+/** A stored cell as text, the way the Sheets API returns it to the readers above (TRUE / FALSE, dates as ISO). */
+function cellText(v: unknown): string { return v === true ? 'TRUE' : v === false ? 'FALSE' : v instanceof Date ? v.toISOString() : String(v === null || v === undefined ? '' : v); }
 
 export class DbBackedDataSource implements DataSource {
   book = '';                       // 'id:<spreadsheet id>' — set once the copied code's own ID function is known
@@ -49,13 +53,26 @@ export class DbBackedDataSource implements DataSource {
   readConfiguredUserRoles(): Promise<Record<string, string>> {
     // v0.27.0: User Roles owned by Azure SQL → the same parsing over Azure's grid (always current, no Sheets call)
     const t = this.tables;
-    if (t && t.serves('main', USER_ROLE_SHEET)) { const g = t.gridOf('main', USER_ROLE_SHEET); return Promise.resolve(parseUserRoleRows((g ? g.values.slice(1) : []).map((r) => (r || []).slice(0, 5).map((v) => (v === true ? 'TRUE' : v === false ? 'FALSE' : String(v === null || v === undefined ? '' : v)))))); }
+    if (t && t.serves('main', USER_ROLE_SHEET)) return Promise.resolve(parseUserRoleRows(this.ownedRows(USER_ROLE_SHEET, 5) || []));
     return this.inner.readConfiguredUserRoles();
   }
   /** v0.27.0: tables owned by Azure SQL (TABLES_OWNER) — their sheets are answered from Azure SQL (src/db/tablesOwner.ts). */
   tables: TablesOwner | null = null;
-  readHmVpAssignments(): Promise<HmVpAssignment[]> { return this.inner.readHmVpAssignments ? this.inner.readHmVpAssignments() : Promise.resolve([]); } // v0.26.0
-  readAccessOverrides(): Promise<AccessOverrides> { return this.inner.readAccessOverrides(); }
+  readHmVpAssignments(): Promise<HmVpAssignment[]> { // v0.26.0; v0.28.0: owned by Azure SQL → its grid (always current)
+    const g = this.ownedRows(HMVP_SHEET, 10); if (g) return Promise.resolve(parseHmVpRows(g));
+    return this.inner.readHmVpAssignments ? this.inner.readHmVpAssignments() : Promise.resolve([]);
+  }
+  readAccessOverrides(): Promise<AccessOverrides> { // v0.28.0: owned by Azure SQL → its grid (a save applies at once)
+    const g = this.ownedRows(AC_SHEET, 6); if (g) return Promise.resolve(parseAccessRows(g));
+    return this.inner.readAccessOverrides();
+  }
+  /** v0.28.0: data rows of an owned main-book sheet as the Sheets API would give them (text), or null when not owned. */
+  private ownedRows(sheet: string, width: number): string[][] | null {
+    const t = this.tables;
+    if (!t || !t.serves('main', sheet)) return null;
+    const g = t.gridOf('main', sheet);
+    return (g ? g.values.slice(1) : []).map((r) => (r || []).slice(0, width).map(cellText));
+  }
   /** v0.23.4: Sheets.Values.batchGet (UNFORMATTED_VALUE + SERIAL_NUMBER, the only form Code.gs uses — attendance week sheets)
    *  answered from the verified copy when its reads are on and clean; anything else, or any doubt, goes to Google as before. */
   async readValues(book: WorkbookKey, req: ValuesRequest) {

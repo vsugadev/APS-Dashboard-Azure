@@ -48,7 +48,7 @@ export interface AppConfig {
   scOwner: 'azure' | 'apps-script';
   chatOwner: 'azure' | 'apps-script';
   /** TABLES_OWNER — v0.27.0 (Phase 5 step 2): tables OWNED by Azure SQL, every save mirrored to the Google Sheet through Apps
-   *  Script ('all' or a comma list of userRoles, userCountry, availability, meetLinks). Empty = as before (Apps Script owns them). */
+   *  Script ('all' or a comma list of userRoles, userCountry, availability, meetLinks, hmVp, accessControl, ctaSelection). Empty = as before (Apps Script owns them). */
   tablesOwned: string[];
   tablesUnknown: string[];             // TABLES_OWNER names that are not tables (warned at start)
   tablesCheckSeconds: number;          // TABLES_CHECK_SECONDS — how often the Sheet copies are compared with Azure SQL (default 120, 30–3600)
@@ -257,7 +257,7 @@ export function configWarnings(cfg: AppConfig): string[] {
 }
 
 /** v0.27.0: the tables Azure SQL can own (src/db/tablesOwner.ts TABLES — same keys, tested). */
-export const TABLE_KEYS = ['userRoles', 'userCountry', 'availability', 'meetLinks'];
+export const TABLE_KEYS = ['userRoles', 'userCountry', 'availability', 'meetLinks', 'hmVp', 'accessControl', 'ctaSelection'];
 export function parseTablesOwner(raw: unknown): string[] {
   const parts = String(raw || '').split(',').map((x) => x.trim()).filter(Boolean);
   if (parts.some((x) => x.toLowerCase() === 'all')) return TABLE_KEYS.slice();

@@ -1310,4 +1310,8 @@ header is longer, or Code.gs fails quietly in the mock.
   write-through to Apps Script (Code.gs backup); Apps Script hooks apsTablesForward_ in the 6 Code.gs saves (recordViewerCountry only
   when something would change); loop guard via:'azure'. RULE: Code.gs stays the backup — never stop mirroring; a new owned table needs
   TABLES + APS_TABLES_ + hook + parity test in the same release.
+- v0.28.0 (Apps Script r146): Phase 5 step 2b — owned tables + hmVp (Dashboard_HM_VP_Access/_Audit), accessControl (Dashboard_Access_Control/
+  Access_Control_Audit), ctaSelection (Teacher_Availability_Selection). DbBackedDataSource.readHmVpAssignments / readAccessOverrides answer
+  from the owned grid (cellText → parseHmVpRows / parseAccessRows). saveAccessControl's answer is rebuilt with a fresh getAccessControl run
+  after the store (the copied code reads switches through the runtime's ov). TABLE_KEYS has 7 keys; 'all' includes them.
 

@@ -150,4 +150,25 @@ t('mirror: availability realtime entries merged into the Script Property; a shee
   const lines = G.ONE_TIME_tablesStatus(); assert.ok(lines[0].includes('userRoles'), lines[0]);
   assert.ok(!lines.join('\n').includes('old_aps1'), 'the status shows no data');
 });
-console.log(pass + '/7 passed');
+t('r146: Head Master & VP access, Access Control and the weekly Teacher Availability form are sent to Azure too; a mirror clears their caches here', () => {
+  const F = prep('hmVp,accessControl,ctaSelection'); const G = F.G;
+  J(G.addDefaultHmVpAssignments(F.tok2.admin)); J(G.setHmVpAssignmentStatus(F.tok2.admin, 'HM-NILAI1', false));
+  J(G.saveHmVpAssignment(F.tok2.admin, { id: 'HM-NILAI2', email: 'hm.nilai2_aps9011@avvaiyarpadasalai.org', role: 'HM', displayName: 'x', scope: ['NILAI 2'] }));
+  J(G.saveAccessControl(F.tok2.admin, [{ role: 'teacher', key: 'directory', visible: false }]));
+  J(G.submitClassTeacherAvailability(F.tok2.teacher, { status: 'CONFIRMED', nilai: ['NILAI 1'], times: ['x'] }));
+  assert.deepStrictEqual(F.az.calls.map(x => x.fn), ['addDefaultHmVpAssignments', 'setHmVpAssignmentStatus', 'saveHmVpAssignment', 'saveAccessControl', 'submitClassTeacherAvailability']);
+  assert.ok(!F.env.wb.getSheetByName('Dashboard_HM_VP_Access'), 'nothing written here (Azure saves and mirrors)');
+  J(G.saveDashboardUserRole(F.tok('super@aps.org', 'superadmin'), 'n_aps4@avvaiyarpadasalai.org', 'teacher', true));
+  assert.strictEqual(F.az.calls.length, 5, 'User Roles not in this TABLES_OWNER list → saved here');
+  // a mirror of the HM / VP sheet and of Access Control clears this project's caches
+  const cache = F.env.ctx.CacheService.getScriptCache();
+  cache.put(G.HMVP_CACHE_KEY_, '[]', 60); cache.put(G.AC_CACHE_KEY_, '{}', 60);
+  const hm = [J(G.HMVP_HEADER_), ['HM-T', 'hm.t_aps9999@avvaiyarpadasalai.org', 'HM', 'T', 'NILAI 7', true, '', '', '', '']];
+  assert.strictEqual(F.fwd({ action: 'mirror', sheet: 'Dashboard_HM_VP_Access', book: 'main', version: 1, mode: 'full', grid: JSON.stringify(hm) }).result.version, 1);
+  assert.strictEqual(cache.get(G.HMVP_CACHE_KEY_), null, 'HM / VP cache cleared');
+  assert.ok(J(G.hmvpReadAll_()).some(a => a.email === 'hm.t_aps9999@avvaiyarpadasalai.org'), 'Code.gs here sees the mirrored HM at once');
+  const ac = [J(G.AC_HEADER_), ['teacher', 'directory', 'x', 'FALSE', '2026-12-02T00:00:00Z', 'admin@aps.org']];
+  F.fwd({ action: 'mirror', sheet: 'Dashboard_Access_Control', book: 'main', version: 1, mode: 'full', grid: JSON.stringify(ac) });
+  assert.strictEqual(cache.get(G.AC_CACHE_KEY_), null, 'Access Control cache cleared');
+});
+console.log(pass + '/8 passed');

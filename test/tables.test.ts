@@ -37,6 +37,10 @@ test('tables: the same table list as Code.gs constants, AzureBridge.gs APS_TABLE
   assert.equal(TABLES[2].sheets[0].name, constant('TEACHER_AVAILABILITY_SHEET_NAME'));
   assert.equal(TABLES[3].sheets[0].name, constant('ATTENDANCE_MEET_LINK_MAP_SHEET_NAME'));
   assert.equal(TABLES[2].props![0], constant('TEACHER_AVAILABILITY_REALTIME_PROP_KEY'));
+  // v0.28.0
+  assert.deepEqual(TABLES[4].sheets.map((s) => s.name), [constant('HMVP_SHEET_'), constant('HMVP_AUDIT_SHEET_')]);
+  assert.deepEqual(TABLES[5].sheets.map((s) => s.name), [constant('AC_SHEET_'), constant('AC_AUDIT_SHEET_')]);
+  assert.equal(TABLES[6].sheets[0].name, constant('CTA_SELECTION_SHEET_'));
   assert.deepEqual(TABLES.map((t) => t.key), TABLE_KEYS);
   // AzureBridge.gs keeps the same tables (key, book, sheets, functions)
   const m = /var APS_TABLES_ = (\{[\s\S]*?\n\});/.exec(bridge); assert.ok(m, 'APS_TABLES_ in AzureBridge.gs');
