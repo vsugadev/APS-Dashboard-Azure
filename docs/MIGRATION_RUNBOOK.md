@@ -1,4 +1,4 @@
-# APS Dashboard → Azure: migration runbook (v0.32.0 + Apps Script r150)
+# APS Dashboard → Azure: migration runbook (v0.34.0 + Apps Script r152)
 
 *2026-12-02. The remaining migration work, in order. Every step can be undone, and Code.gs (the Apps Script dashboard) stays
 the working backup the whole time. Scripts in `tools/` only read, unless a step says otherwise. None of them prints a secret.*
@@ -107,6 +107,10 @@ time, when that job is moved:
 | `hmVp` (v0.28.0) | Dashboard_HM_VP_Access (+ _Audit) | Head Master & Vice Principal Access: add / edit / activate / defaults |
 | `accessControl` (v0.28.0) | Dashboard_Access_Control (+ Access_Control_Audit) | Admin Control → Access Control (Azure applies a change at once) |
 | `ctaSelection` (v0.28.0) | Teacher_Availability_Selection | the weekly Teacher Availability form |
+| `schoolLeave` (v0.34.0, **by name only**) | APS_SCHOOL_LEAVES, APS_SCHOOL_LEAVE_AUDIT_LOG, APS_SCHOOL_LEAVE_EMAIL_LOG | Admin Control → School Leave: save, approve, cancel, announce, delete draft |
+| `feedback` (v0.34.0) | Teacher_Star_Points | parent thumbs / stars on a class |
+| `appreciationConfig` (v0.34.0) | TEACHER_APPRECIATION_CONFIG (+ _AUDIT) | Teacher Appreciation settings |
+| `leave` (v0.33.0, **by name only**) | APS_LEAVE_REQUESTS, APS_LEAVE_AUDIT | Apply Leave: submit, Admin Resend email |
 | `tickets` (v0.32.0, **by name only**) | APS_TICKETS, APS_TICKET_MESSAGES, APS_TICKET_PARTICIPANTS, APS_TICKET_AUDIT_LOG, APS_TICKET_CONFIG | Tickets: create, reply, status, assign, participants, Ticket Settings |
 
 **How it works:**
@@ -152,7 +156,40 @@ How it works: the same Code.gs save runs on Azure; the emails are sent by Azure 
 private Drive folder (signed action `tkAttach`). A ticket saved on the Apps Script dashboard with attachments is saved there and copied
 into Azure SQL at the next check; without attachments it goes to Azure. Switch back: remove `tickets` from both settings.
 
-**Next Phase 5 steps:** leave, coverage, exams, letters, attendance — one at a time, the same way.
+**Apply Leave (Phase 5 step 4, v0.33.0 + Apps Script r151).** Also by name: `TABLES_OWNER` = `all,tickets,leave` on both sides (or
+`all,leave` to move leave without tickets). Needs `AZURE_MAIL=on`. Log: `[Tables] leave is OWNED by Azure SQL … imported from Google: …`.
+Try it: a teacher applies for a test leave on the Azure dashboard → the row is in `APS_LEAVE_REQUESTS` within seconds, the HM notice and
+the teacher's confirmation arrive from donotreply@. A student's leave also marks their already-captured classes Excused — that step runs
+in Apps Script (the attendance spreadsheet stays there). If an email fails, the leave shows PARTIAL / FAILED and Admin → "Resend email"
+sends only the part that failed. Switch back: remove `leave` from both settings.
+
+## 4b. Azure as the primary dashboard (v0.34.0 + Apps Script r152)
+
+Do these in order. Each step can be undone, and Apps Script stays deployed and working as the backup the whole time.
+
+1. **Deploy** r152 (Code.gs + AzureBridge.gs → New version) and Azure v0.34.0. Nothing changes yet.
+2. **Saves in Azure SQL:** set `TABLES_OWNER` = `all,tickets,leave,schoolLeave` in **both** Apps Script (Script Properties) and Azure
+   (Environment variables). Needs `AZURE_MAIL=on`. Log: one `[Tables] <table> is OWNED by Azure SQL …` line per table (12 tables).
+3. **Check one of each** on the Azure dashboard: a test ticket, a test teacher leave, a School Leave draft (approve it without sending,
+   then delete), a parent star rating. Each shows in its Google Sheet within seconds.
+4. **Send people to Azure:** Apps Script Script Property `AZURE_PRIMARY` = `redirect` (`AZURE_DASHBOARD_URL` is already set).
+   Open the Apps Script /exec address: you get "The APS Dashboard has moved" and land on Azure. A ticket link in an old email still
+   opens the ticket on Azure.
+5. **Links:** point namaps.org/dashboard and the APS Gate page to `https://aps-dashboard-ap.azurewebsites.net` (CUTOVER.md §11).
+6. **Readiness block** (Azure log, ~90 s after a start): `OK Saves owned by Azure SQL (TABLES_OWNER): …` and
+   `OK Azure is the primary dashboard (Apps Script sends people here)`.
+
+**Backup / rollback:** `…/exec?stay=1` opens the Apps Script dashboard directly at any time. To stop sending people to Azure, delete
+`AZURE_PRIMARY`. To move saves back, remove the table names from `TABLES_OWNER` on both sides (the Sheets are already current).
+
+**Still in Apps Script after v0.34.0** (they need Google access or jobs Azure does not have yet): saves that change Google Classroom
+(add / move / remove students, examination publishing, coverage apply, temp teachers), Drive (exam paper PDFs, backups, letters,
+certificates), Zoho, the settings kept as Script Properties (live / class status, stages, configs), attendance corrections (the
+attendance sync writes those sheets), grade / timing change requests (their numbers come from a Script Property counter) and the
+background jobs. Those move with the Classroom write / Drive scopes, the settings move (Phase 6) and the native jobs (after their week
+of MATCH).
+
+**Next Phase 5 steps:** coverage, exams, letters, attendance — one at a time, the same way.
 
 ## 5. Features still on Apps Script (next releases)
 

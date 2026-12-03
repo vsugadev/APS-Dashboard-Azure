@@ -1996,6 +1996,8 @@ function apsOwnerReauthorizeAllScopes() {
 }
 
 function doGet(e) {
+  var azPrimary_ = typeof apsAzurePrimaryPage_ === 'function' ? apsAzurePrimaryPage_(e) : null; // r152: AZURE_PRIMARY=redirect → the Azure dashboard (this one stays the backup)
+  if (azPrimary_) return azPrimary_;
   var bootSessionToken = null;
   var bootUser = null;
   var bootError = null;
@@ -5376,6 +5378,8 @@ function summarizeTeacherStars_(teacherEmail) {
  * staff to submit feedback ON).
  */
 function submitParentFeedback(sessionToken, courseId, thumbs, stars) {
+  var tblFw_ = typeof apsTablesForward_ === 'function' ? apsTablesForward_('submitParentFeedback', sessionToken, arguments) : null; // r152: owned by Azure SQL (AzureBridge.gs)
+  if (tblFw_) return tblFw_.value;
   thumbs = (thumbs === 'up' || thumbs === 'down') ? thumbs : '';
   stars = (stars && stars >= 1 && stars <= 5) ? Math.round(stars) : null;
   if (!thumbs && !stars) throw new Error('Please give a thumbs up/down or a star rating before submitting.');
@@ -24813,6 +24817,8 @@ function getApplyLeaveData(sessionToken) {
 }
 /** Apply Leave. req = { startDate, endDate (yyyy-MM-dd, APS time zone), reason, requestId }. Always for the signed-in user. */
 function submitLeaveRequest(sessionToken, req) {
+  var tblFw_ = typeof apsTablesForward_ === 'function' ? apsTablesForward_('submitLeaveRequest', sessionToken, arguments) : null; // r151: Apply Leave owned by Azure SQL (AzureBridge.gs)
+  if (tblFw_) return tblFw_.value;
   var v = lvViewer_(sessionToken), now = new Date(), today = ttmToday_(now);
   req = req || {};
   var reqId = String(req.requestId || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40);
@@ -24862,6 +24868,8 @@ function lvWriteLocked_(rec) {
 }
 /** Admin / Super Admin: resend the notification of a leave whose emails failed (only the parts not yet sent). */
 function retryLeaveNotification(sessionToken, req) {
+  var tblFw_ = typeof apsTablesForward_ === 'function' ? apsTablesForward_('retryLeaveNotification', sessionToken, arguments) : null; // r151: Apply Leave owned by Azure SQL (AzureBridge.gs)
+  if (tblFw_) return tblFw_.value;
   var v = lvViewer_(sessionToken);
   if (!v.isAdmin) throw new Error('Only an Admin or Super Admin can resend a leave notification.');
   requireDashboardMutationPermission_({ email: v.email, role: v.role }, 'resend a leave notification');
@@ -26445,6 +26453,8 @@ function slFind_(all, id) { var o = all.filter(function (x) { return x.Leave_ID 
  * confirmOverlap, confirmChange }. Returns { needsConfirm: {...} } when the Admin must confirm first (nothing saved).
  */
 function saveSchoolLeave(sessionToken, form) {
+  var tblFw_ = typeof apsTablesForward_ === 'function' ? apsTablesForward_('saveSchoolLeave', sessionToken, arguments) : null; // r152: owned by Azure SQL (AzureBridge.gs)
+  if (tblFw_) return tblFw_.value;
   var me = slAdmin_(sessionToken); form = form || {};
   return slLocked_(function () {
     var v = slValidate_(form), all = slReadAll_(), id = String(form.leaveId || ''), cur = id ? slFind_(all, id) : null, now = slNow_();
@@ -26474,6 +26484,8 @@ function saveSchoolLeave(sessionToken, form) {
   });
 }
 function approveSchoolLeave(sessionToken, leaveId, opts) {
+  var tblFw_ = typeof apsTablesForward_ === 'function' ? apsTablesForward_('approveSchoolLeave', sessionToken, arguments) : null; // r152: owned by Azure SQL (AzureBridge.gs)
+  if (tblFw_) return tblFw_.value;
   var me = slAdmin_(sessionToken); opts = opts || {};
   return slLocked_(function () {
     var all = slReadAll_(), o = slFind_(all, leaveId);
@@ -26487,6 +26499,8 @@ function approveSchoolLeave(sessionToken, leaveId, opts) {
   });
 }
 function cancelSchoolLeave(sessionToken, leaveId, opts) {
+  var tblFw_ = typeof apsTablesForward_ === 'function' ? apsTablesForward_('cancelSchoolLeave', sessionToken, arguments) : null; // r152: owned by Azure SQL (AzureBridge.gs)
+  if (tblFw_) return tblFw_.value;
   var me = slAdmin_(sessionToken); opts = opts || {};
   return slLocked_(function () {
     var o = slFind_(slReadAll_(), leaveId), old = o.Status;
@@ -26498,6 +26512,8 @@ function cancelSchoolLeave(sessionToken, leaveId, opts) {
   });
 }
 function deleteSchoolLeaveDraft(sessionToken, leaveId) {
+  var tblFw_ = typeof apsTablesForward_ === 'function' ? apsTablesForward_('deleteSchoolLeaveDraft', sessionToken, arguments) : null; // r152: owned by Azure SQL (AzureBridge.gs)
+  if (tblFw_) return tblFw_.value;
   var me = slAdmin_(sessionToken);
   return slLocked_(function () {
     var o = slFind_(slReadAll_(), leaveId);
@@ -26509,6 +26525,8 @@ function deleteSchoolLeaveDraft(sessionToken, leaveId) {
 }
 /** Send / resend the announcement. mode: 'pending' (lists not yet sent for the current version — default) or 'all' (explicit resend). */
 function sendSchoolLeaveNotification(sessionToken, leaveId, opts) {
+  var tblFw_ = typeof apsTablesForward_ === 'function' ? apsTablesForward_('sendSchoolLeaveNotification', sessionToken, arguments) : null; // r152: owned by Azure SQL (AzureBridge.gs)
+  if (tblFw_) return tblFw_.value;
   var me = slAdmin_(sessionToken); opts = opts || {};
   return slLocked_(function () {
     var o = slFind_(slReadAll_(), leaveId);
@@ -27206,6 +27224,8 @@ function previewTeacherAppreciation(sessionToken, opts) {
   return ev;
 }
 function saveTeacherAppreciationConfig(sessionToken, cfgIn) {
+  var tblFw_ = typeof apsTablesForward_ === 'function' ? apsTablesForward_('saveTeacherAppreciationConfig', sessionToken, arguments) : null; // r152: owned by Azure SQL (AzureBridge.gs)
+  if (tblFw_) return tblFw_.value;
   var v = taViewer_(sessionToken, true);
   var c = taClone_(cfgIn || {}); var ok = taValidateConfig_(c); if (!ok.ok) throw new Error(ok.error);
   var lock = LockService.getScriptLock(); if (!lock.tryLock(5000)) throw new Error('Another change is being saved. Please try again in a moment.');

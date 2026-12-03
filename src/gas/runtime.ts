@@ -174,7 +174,9 @@ export interface RuntimeDeps {
 }
 
 export interface OutMail { profile: string; m: { to: string[]; cc: string[]; bcc: string[]; replyTo: string; subject: string; html: string; text: string } }
-export interface TicketIo { outbox: OutMail[]; uploaded: unknown[] | null }
+/** v0.32.0 / v0.33.0: an owned save that also mails (Tickets, Leave). `need` = Code.gs reached a step done in Apps Script (attachments to
+ *  Drive, a student's captured attendance) — Azure does it through the bridge and runs the save again with `uploaded` / `attendance`. */
+export interface TicketIo { outbox: OutMail[]; uploaded: unknown[] | null; attendance?: unknown | null; need?: { kind: 'attach'; files: unknown[] } | { kind: 'leaveAttendance'; rec: Record<string, string>; actor: { email: string; role: string } } | null }
 /** v0.32.0: Code.gs reached the point where it saves attachments; Azure uploads them through Apps Script and runs the save again. */
 export class NeedAttachments extends Error { constructor(public files: unknown[]) { super('NEED_ATTACHMENTS'); } }
 const addrs = (v: unknown): string[] => (Array.isArray(v) ? v : String(v || '').split(',')).map((x) => String(x || '').trim()).filter(Boolean);
@@ -295,7 +297,19 @@ export function makeRuntime(d: RuntimeDeps): Record<string, unknown> {
       const files = Array.isArray(list) ? list : [];
       if (!files.length) return [];
       if (d.ticketIo && d.ticketIo.uploaded) return JSON.parse(JSON.stringify(d.ticketIo.uploaded));
-      if (d.ticketIo) throw new NeedAttachments(files);
+      if (d.ticketIo) { d.ticketIo.need = { kind: 'attach', files }; throw new NeedAttachments(files); }
+      throw new Error(READ_ONLY_MSG);
+    },
+    // v0.33.0 Leave owned by Azure SQL: a student's captured attendance (attendance spreadsheet, owned by Apps Script) is marked Excused
+    // in Apps Script (signed action lvAttendance) — Code.gs catches errors of this step itself, so the need is also flagged.
+    lvApplyToCapturedAttendance_: (rec: any, actor: any) => {
+      if (d.ticketIo && d.ticketIo.attendance) return JSON.parse(JSON.stringify(d.ticketIo.attendance));
+      if (d.ticketIo) {
+        const pick = (k: string) => String((rec && rec[k]) || '');
+        d.ticketIo.need = { kind: 'leaveAttendance', rec: { Leave_ID: pick('Leave_ID'), Role: pick('Role'), User_Email: pick('User_Email'), Leave_Start_Date: pick('Leave_Start_Date'), Leave_End_Date: pick('Leave_End_Date'), Reason: pick('Reason') },
+          actor: { email: String((actor && actor.email) || ''), role: String((actor && actor.role) || '') } };
+        throw new Error('NEED_LEAVE_ATTENDANCE');
+      }
       throw new Error(READ_ONLY_MSG);
     },
     tkTicketUrl_: (t: any) => (d.webAppUrl || '') + '?ticket=' + encodeURIComponent(String((t && t.Ticket_Number) || '')),

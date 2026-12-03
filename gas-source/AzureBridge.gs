@@ -1,5 +1,5 @@
 /**
- * AzureBridge.gs — APS Classroom Dashboard r122 (r127: + the r123 Teacher Copy / Send to Student settings in the export list; r131: heartbeat action; r132: write-through of Admin settings saves; r133: read-through of the remaining read screens; r134: teacher class-card write-through + the REVERSE bridge for Special Classes owned by Azure SQL; r135: every remaining dashboard action + Promise results + large uploads; r136: chat owned by Azure SQL; r137: live Google Meet class status for Azure + jobs run on Azure's timetable; r138: + classMeetEndedMarkMap in the export list; r139: email jobs sent by Azure — action mailJob + SPECIAL_CLASS_COURSE_IDS / CLASSROOM_TYPE_OVERRIDES in the export list; r140: shadow comparison — the read screens Azure compares with this project during the parallel run; r141: the fixed-time daily / weekly jobs on Azure's timetable; r142: + the Tamil Thadam / quiz material / daily summary spreadsheet IDs in the export list; r143: + School Leave admin, Temp Teacher, Examination announcement / publish and letter actions in the call / read lists; r144: + Head Master & Vice Principal saves; r145: tables owned by Azure SQL with the Google Sheet kept as the live backup — actions mirror / mirrorStatus / mirrorRead + apsTablesForward_; r146: + Head Master & VP access, Access Control and the weekly Teacher Availability form as owned tables; r147: + the settings / state the daily syncs read, so Azure's native shadow runs see what Apps Script sees; r148: reverse-bridge text signed as pure ASCII; r149: + TAMIL_THADAM_CERTIFICATE_YEARS in the export list — screens moved to Azure; r150: Tickets as an owned table (by name only) + action tkAttach for their attachments). A separate file of the SAME Dashboard Apps Script project (globals are
+ * AzureBridge.gs — APS Classroom Dashboard r122 (r127: + the r123 Teacher Copy / Send to Student settings in the export list; r131: heartbeat action; r132: write-through of Admin settings saves; r133: read-through of the remaining read screens; r134: teacher class-card write-through + the REVERSE bridge for Special Classes owned by Azure SQL; r135: every remaining dashboard action + Promise results + large uploads; r136: chat owned by Azure SQL; r137: live Google Meet class status for Azure + jobs run on Azure's timetable; r138: + classMeetEndedMarkMap in the export list; r139: email jobs sent by Azure — action mailJob + SPECIAL_CLASS_COURSE_IDS / CLASSROOM_TYPE_OVERRIDES in the export list; r140: shadow comparison — the read screens Azure compares with this project during the parallel run; r141: the fixed-time daily / weekly jobs on Azure's timetable; r142: + the Tamil Thadam / quiz material / daily summary spreadsheet IDs in the export list; r143: + School Leave admin, Temp Teacher, Examination announcement / publish and letter actions in the call / read lists; r144: + Head Master & Vice Principal saves; r145: tables owned by Azure SQL with the Google Sheet kept as the live backup — actions mirror / mirrorStatus / mirrorRead + apsTablesForward_; r146: + Head Master & VP access, Access Control and the weekly Teacher Availability form as owned tables; r147: + the settings / state the daily syncs read, so Azure's native shadow runs see what Apps Script sees; r148: reverse-bridge text signed as pure ASCII; r149: + TAMIL_THADAM_CERTIFICATE_YEARS in the export list — screens moved to Azure; r150: Tickets as an owned table (by name only) + action tkAttach for their attachments; r151: Apply Leave as an owned table (by name only) + action lvAttendance for a student's attendance; r152: School Leave / parent feedback / Teacher Appreciation settings as owned tables + AZURE_PRIMARY=redirect). A separate file of the SAME Dashboard Apps Script project (globals are
  * shared across .gs files; it reuses the Parent Portal bridge helpers portalErr_ / portalHex_ and zhSafeErr_).
  * Kept out of Code.gs so adding / removing the Azure bridge never touches the main file.
  */
@@ -55,6 +55,7 @@ var AZURE_BRIDGE_LIVE_KEYS_ = [
   'SPECIAL_CLASS_COURSE_IDS', 'CLASSROOM_TYPE_OVERRIDES', // r139: classroom types for the weekly Multiple Classrooms report built on Azure
   'TAMIL_THADAM_SPREADSHEET_ID', 'EXAM_QUIZ_MATERIAL_SHEET_ID', 'DAILY_SUMMARY_SPREADSHEET_ID', // r142: spreadsheet IDs (not secrets) read by screens Azure answers itself; the question paper IDs are Azure app settings (AZURE_BRIDGE_AZURE_SETTING_KEYS_)
   'TAMIL_THADAM_CERTIFICATE_YEARS', // r149: the Tamil Thadam screen is answered by Azure itself (v0.31.0)
+  'AZURE_PRIMARY', // r152: Azure's readiness line shows whether this project sends people to Azure
   'classStatusMap', 'lastLoginMap', 'lastSync', 'lastSyncError', 'onCallTeachers_v1', 'onboardedStudents',
   'presenceMap', 'rosterHiddenStaffVisible_v1', 'liveMap', 'teacherNotInClassMap', 'needsTechSupportMap',
   'teacherAvailabilityRealtimeMap', 'externalActivityRealtimeMap',
@@ -152,6 +153,7 @@ function azureBridgeDoPost_(body) {
     else if (req.action === 'job') out = { ok: true, result: azureBridgeRunJob_(req) }; // r137
     else if (req.action === 'classLive') out = { ok: true, result: azureBridgeClassLive_() }; // r137
     else if (req.action === 'tkAttach') out = { ok: true, result: azureBridgeTicketAttach_(req) }; // r150
+    else if (req.action === 'lvAttendance') out = { ok: true, result: azureBridgeLeaveAttendance_(req) }; // r151
     else if (req.action === 'jobSchedule') out = { ok: true, result: azureBridgeJobSchedule_() }; // r141
     else if (req.action === 'mailJob') out = { ok: true, result: azureBridgeMailJob_(req) }; // r139: email jobs sent by Azure
     else if (req.action === 'chatChanged') { chatChanged_(); out = { ok: true, result: { changed: true } }; } // r136: a message was posted on Azure
@@ -530,6 +532,52 @@ function azureBridgeTicketAttach_(req) {
 }
 
 /* ==========================================================================
+ *  r151 — A STUDENT LEAVE'S ATTENDANCE FOR AZURE (action "lvAttendance")
+ * --------------------------------------------------------------------------
+ *  With Apply Leave owned by Azure SQL (TABLES_OWNER=…,leave), the leave is saved on Azure; the attendance spreadsheet stays this
+ *  project's, so the step that marks the student's already-captured classes "Excused" runs HERE — the same Code.gs function
+ *  (lvApplyToCapturedAttendance_: a manual correction is never changed; only dates in the leave; audit log as before).
+ *  Only for a student's own leave (the e-mail Azure signed in = the leave's student), with the same date rules as the form.
+ * ========================================================================== */
+function azureBridgeLeaveAttendance_(req) {
+  if (apsTablesOwned_().indexOf('leave') === -1) throw portalErr_('BAD_REQUEST', 'Leave is not owned by Azure here (TABLES_OWNER).');
+  var email = normalizeEmail_(req.email), r = req.rec || {};
+  if (!email || !isApsEmailAllowed_(email)) throw portalErr_('BAD_REQUEST', 'Not an APS account.');
+  var rec = { Leave_ID: String(r.Leave_ID || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 60), Role: String(r.Role || ''), User_Email: normalizeEmail_(r.User_Email),
+    Leave_Start_Date: String(r.Leave_Start_Date || ''), Leave_End_Date: String(r.Leave_End_Date || ''), Reason: String(r.Reason || '').slice(0, 1000) };
+  if (rec.Role !== 'student' || rec.User_Email !== email || !/^LV-\d{8}-/.test(rec.Leave_ID) || !lvIsDate_(rec.Leave_Start_Date) || !lvIsDate_(rec.Leave_End_Date) ||
+      rec.Leave_End_Date < rec.Leave_Start_Date || lvDays_(rec.Leave_Start_Date, rec.Leave_End_Date) + 1 > lvMaxSpanDays_()) throw portalErr_('BAD_REQUEST', 'Not a valid student leave.');
+  return lvApplyToCapturedAttendance_(rec, { email: email, role: 'student' });
+}
+
+/* ==========================================================================
+ *  r152 — AZURE IS THE PRIMARY DASHBOARD (Script Property AZURE_PRIMARY=redirect)
+ * --------------------------------------------------------------------------
+ *  Anyone who opens this web app gets a small page that sends them to the Azure dashboard (AZURE_DASHBOARD_URL), carrying a
+ *  ticket link (?ticket=…). This project stays deployed and working as the BACKUP: "?stay=1" (link on the page) opens it as before,
+ *  and a Google sign-in that is already under way (?code=…) always finishes here. Unset AZURE_PRIMARY = exactly as before.
+ * ========================================================================== */
+function apsAzurePrimaryPage_(e) {
+  var p = (e && e.parameter) || {};
+  if (p.code || p.error || p.stay === '1' || p.azureJob) return null;
+  var props = PropertiesService.getScriptProperties();
+  if (String(props.getProperty('AZURE_PRIMARY') || '').trim().toLowerCase() !== 'redirect') return null;
+  var base = String(props.getProperty('AZURE_DASHBOARD_URL') || '').trim().replace(/\/+$/, '');
+  if (!/^https:\/\/[A-Za-z0-9.-]+(:\d+)?$/.test(base)) return null; // not set: the dashboard opens here, as before
+  var ticket = String(p.ticket || '').trim().toUpperCase(), q = /^APS-\d{8}-\d{4,6}$/.test(ticket) ? '?ticket=' + encodeURIComponent(ticket) : '';
+  var to = base + '/' + q, stay = ScriptApp.getService().getUrl() + '?stay=1' + (q ? '&' + q.slice(1) : ''), e2 = htmlEscape_;
+  var html = '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>APS Dashboard</title></head>' +
+    '<body style="margin:0;font-family:Arial,Helvetica,sans-serif;background:#f4f7f8;color:#1f2a30;">' +
+    '<div style="max-width:520px;margin:12vh auto 0;padding:28px 24px;background:#fff;border-radius:14px;box-shadow:0 2px 10px rgba(0,0,0,.08);text-align:center;">' +
+    '<div style="font-size:20px;font-weight:700;margin-bottom:8px;">The APS Dashboard has moved</div>' +
+    '<div style="font-size:15px;line-height:1.5;margin-bottom:22px;">Please use the new APS Dashboard. Your sign-in, classes and data are the same.</div>' +
+    '<a href="' + e2(to) + '" target="_top" style="display:inline-block;background:#0b6e79;color:#fff;text-decoration:none;font-weight:700;font-size:16px;padding:14px 26px;border-radius:10px;min-width:220px;">Open the APS Dashboard</a>' +
+    '<div style="font-size:12px;color:#5f6b70;margin-top:22px;">Having trouble? <a href="' + e2(stay) + '" target="_top" style="color:#0b6e79;">Use the backup dashboard</a></div>' +
+    '</div><script>try{window.top.location.replace(' + JSON.stringify(to) + ');}catch(x){}</script></body></html>';
+  return HtmlService.createHtmlOutput(html).setTitle('APS Dashboard').setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+/* ==========================================================================
  *  r137 — JOBS ON AZURE'S TIMETABLE (Azure Phase 4 step 1)
  * --------------------------------------------------------------------------
  *  The five repeating jobs that decide for themselves what is due (every run is safe to repeat):
@@ -705,7 +753,14 @@ var APS_TABLES_ = {
   ctaSelection: { book: 'main', sheets: ['Teacher_Availability_Selection'], fns: ['submitClassTeacherAvailability'] },
   // r150 (Azure v0.32.0): Tickets — owned only when named (TABLES_OWNER=all,tickets); saves send email, attachments go to Drive here
   tickets: { book: 'main', sheets: ['APS_TICKETS', 'APS_TICKET_MESSAGES', 'APS_TICKET_PARTICIPANTS', 'APS_TICKET_AUDIT_LOG', 'APS_TICKET_CONFIG'],
-    fns: ['createTicket', 'replyTicket', 'updateTicket', 'assignTicket', 'addTicketParticipant', 'removeTicketParticipant', 'saveTicketSettings'], optIn: true }
+    fns: ['createTicket', 'replyTicket', 'updateTicket', 'assignTicket', 'addTicketParticipant', 'removeTicketParticipant', 'saveTicketSettings'], optIn: true },
+  // r151 (Azure v0.33.0): Apply Leave — owned only when named (TABLES_OWNER=all,tickets,leave); a student's attendance is marked here (lvAttendance)
+  leave: { book: 'main', sheets: ['APS_LEAVE_REQUESTS', 'APS_LEAVE_AUDIT'], fns: ['submitLeaveRequest', 'retryLeaveNotification'], optIn: true },
+  // r152 (Azure v0.34.0): School Leave (announcement emails — by name only), parent feedback, Teacher Appreciation settings
+  schoolLeave: { book: 'main', sheets: ['APS_SCHOOL_LEAVES', 'APS_SCHOOL_LEAVE_AUDIT_LOG', 'APS_SCHOOL_LEAVE_EMAIL_LOG'],
+    fns: ['saveSchoolLeave', 'approveSchoolLeave', 'cancelSchoolLeave', 'sendSchoolLeaveNotification', 'deleteSchoolLeaveDraft'], optIn: true },
+  feedback: { book: 'main', sheets: ['Teacher_Star_Points'], fns: ['submitParentFeedback'] },
+  appreciationConfig: { book: 'main', sheets: ['TEACHER_APPRECIATION_CONFIG', 'TEACHER_APPRECIATION_CONFIG_AUDIT'], fns: ['saveTeacherAppreciationConfig'] }
 };
 var APS_TBL_V_ = 'APS_TBL_V_', APS_TBL_H_ = 'APS_TBL_H_';
 
@@ -758,6 +813,7 @@ function apsTblInvalidate_(name) {
     if (name === 'Course_Meet_Link_Map') classMeetLinksInvalidate_();
     if (name === 'Dashboard_HM_VP_Access') hmvpChanged_();                                   // r146
     if (name === 'Dashboard_Access_Control') CacheService.getScriptCache().remove(AC_CACHE_KEY_);
+    if (name === 'APS_SCHOOL_LEAVES') slInvalidate_();                                       // r152
   } catch (e) { /* the caches expire by themselves */ }
 }
 /** Azure's entries of an allow-listed Script Property map, merged into this project's (e.g. the availability realtime map). */

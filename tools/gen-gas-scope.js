@@ -61,6 +61,17 @@ const FEATURES = {
     'saveCourseMeetLinkMapping', 'getOrCreateMeetLinkMapSheet_', 'classMeetMapEnsureHeader_', 'classMeetLinksInvalidate_', 'isApsEmailAllowed_', 'classAccessDenied_', 'classAccessAuditRows_', 'classAccessSheet_',
     // v0.28.0: Head Master & VP access, Access Control, the weekly Teacher Availability form
     'saveHmVpAssignment', 'setHmVpAssignmentStatus', 'addDefaultHmVpAssignments', 'saveAccessControl', 'getAccessControl', 'submitClassTeacherAvailability',
+    // v0.34.0 (Phase 5 step 5): School Leave, parent feedback, Teacher Appreciation settings
+    'saveSchoolLeave', 'approveSchoolLeave', 'cancelSchoolLeave', 'sendSchoolLeaveNotification', 'deleteSchoolLeaveDraft', 'submitParentFeedback', 'saveTeacherAppreciationConfig',
+    'DS_EN_DAYS_',
+    'slLong_', 'slRange_',
+    'ABSENCE_CONFIG', 'slCell_', 'slHtml_', 'slInvalidate_', 'slSubject_', 'slText_',
+    'TA_CONFIG_AUDIT_HEADER_', 'slFind_', 'slLocked_', 'slNewId_', 'slNotify_', 'slNow_', 'slOverlaps_', 'slValidate_', 'slWrite_', 'taCellText_', 'taSheet_', 'taUpsert_',
+    // v0.33.0 (Phase 5 step 4): Leave
+    'submitLeaveRequest', 'retryLeaveNotification',
+    'ttmList_',
+    'LV_AUDIT_HEADER_', 'LV_AUDIT_SHEET_', 'LV_FIRST_MUTABLE_', 'amAppend_', 'amCell_', 'lvCoverageSteps_', 'lvEsc_', 'lvH_', 'lvList_', 'lvNames_', 'lvP_', 'lvRecipients_', 'lvRowsTable_', 'lvSheet_', 'lvSign_',
+    'LV_MSG_', 'LV_OPEN_', 'lvAudit_', 'lvDays_', 'lvNotify_', 'lvOverrideLabel_', 'lvResend_', 'lvWriteLocked_', 'lvWrite_', 'srmSafeErr_',
     // v0.32.0 (Phase 5 step 3): Tickets
     'createTicket', 'replyTicket', 'updateTicket', 'assignTicket', 'addTicketParticipant', 'removeTicketParticipant', 'saveTicketSettings',
     'tkAssigneeNames_', 'tkEmailWhen_',
@@ -91,7 +102,7 @@ const PROVIDED = ['LockService', 'apsDashboardUrl_', 'getGoogleProfileName_', 'S
   'classMeetLiveSnapshot_', 'classMeetApplyLive_',
   // v0.32.0 tickets owned by Azure SQL: the email goes to Azure's outbox (sent after the save is stored); attachments are uploaded to
   // Drive through Apps Script (signed action tkAttach) at the point Code.gs uploads them
-  'apsGmailSend_', 'tkSaveAttachments_', 'tkTicketUrl_',
+  'apsGmailSend_', 'tkSaveAttachments_', 'tkTicketUrl_', 'lvApplyToCapturedAttendance_', // v0.33.0: Leave — attendance marked in Apps Script
   // chat is not on Azure yet: a constant chat version, so the page never reloads a chat it cannot load here
   'chatVersion_',
   // r125: the Download Key of an emailed student is an HMAC with the Apps Script secret EXAM_QP_DOWNLOAD_KEY_SECRET, which

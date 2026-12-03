@@ -4,7 +4,7 @@
 #   Part A source : ..\APS-Classroom-Dashboard\CURRENT_PROD_CODE\aps_dashboard_generic_claude_prompt.txt
 #   Part A md5    : 422baae2530bb9008d76a546102ccd5c
 #   Part B source : docs\prompt\azure_prompt_addendum.txt
-#   Part B md5    : c508f52b0ef3e9cd0cd038a2c1f6fe3b
+#   Part B md5    : 84562c9531d2379d6a8c89a3de64ebd6
 ##############################################################################
 
 # PART A — Generic APS Dashboard prompt (copied word for word; applies in full)
@@ -1354,3 +1354,20 @@ header is longer, or Code.gs fails quietly in the mock.
   was re-run); failures → EMAIL_FAILED audit row (second owned save, tkAudit_) + patchMailResults (Code.gs's message). From =
   TICKET_MAIL_FROM (APS domain only) else donotreply@. writes.ts: a fallback save of an owned table triggers an immediate check.
   Apps Script r150: Code.gs hooks in the 7 ticket saves; apsTablesForward_ keeps a save WITH attachments local; azureBridgeTicketAttach_.
+- v0.33.0 (Apps Script r151): PHASE 5 STEP 4 — APPLY LEAVE OWNED BY AZURE SQL (by name only; OPT_IN_TABLES tickets, leave). TABLES.leave =
+  APS_LEAVE_REQUESTS (key 0, at 18 Updated_At), APS_LEAVE_AUDIT (log); fns submitLeaveRequest, retryLeaveNotification. runTicketSave is now the
+  shared MAILING save: per table auditSheet + isSentRow + correct (second owned save) + patch. Leave correct: the part's key in
+  Notification_Detail → "KEY=FAILED Azure could not send it: …", Notification_Status recomputed (SENT / PARTIAL / FAILED), lvWrite_ +
+  lvAudit_ EMAIL_FAILED; patch → mailOk false + LV_MSG_.mailFail (submit) / ok false + detail (resend), leave = lvPublic_. Runtime PROVIDED
+  lvApplyToCapturedAttendance_: flags io.need (Code.gs catches its errors) → Azure asks Apps Script (action lvAttendance) and runs again
+  with the answer. Apps Script r151: hooks in the 2 leave saves; azureBridgeLeaveAttendance_ (owned only; the leave's own student; dates /
+  span / id checked) → lvApplyToCapturedAttendance_.
+- v0.34.0 (Apps Script r152): AZURE PRIMARY + PHASE 5 STEP 5. TABLES += schoolLeave (APS_SCHOOL_LEAVES key 0 at 10, audit log, email log;
+  5 saves; OPT_IN), feedback (Teacher_Star_Points key 0+1+5 at 10), appreciationConfig (TEACHER_APPRECIATION_CONFIG key 0 at 2 + audit).
+  MAILING.schoolLeave: email-log rows (Status SENT) ↔ outbox; correct = row FAILED + error, status recomputed as slNotify_ (ANNOUNCEMENT
+  SENT/PARTIAL/FAILED, CANCELLATION_*), Notified_Version / Notification_Sent_At restored from the pre-save grid when not every list got it,
+  slAudit_ NOTIFICATION_PARTIAL/FAILED; patch the {status, sent, failed, lists} answer. correct() gets the pre-save grids. Mail profile
+  ATTENDANCE → ATTENDANCE_MAIL_FROM (attendance@, "APS Attendance"). Readiness: owned tables + Apps Script AZURE_PRIMARY (live key).
+  Apps Script r152: hooks in the 7 saves; mirror of APS_SCHOOL_LEAVES → slInvalidate_; doGet hook apsAzurePrimaryPage_ (AZURE_PRIMARY=
+  redirect + valid AZURE_DASHBOARD_URL; never for ?code / ?error / ?stay=1; ticket carried only when it matches the ticket pattern).
+  RULE: saves that touch Classroom / Drive / Zoho / Script Properties / job-written sheets stay in Apps Script until their dependency moves.

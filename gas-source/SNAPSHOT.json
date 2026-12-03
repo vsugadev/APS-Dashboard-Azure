@@ -1,10 +1,10 @@
 {
-  "copiedAt": "2026-12-02T23:00:00.000Z",
-  "from": "APS-Classroom-Dashboard (release r150 = r149 + Tickets as an owned table by name; tkAttach)",
+  "copiedAt": "2026-12-03T00:00:00.000Z",
+  "from": "APS-Classroom-Dashboard (release r152 = r151 + School Leave / feedback / appreciation settings as owned tables; AZURE_PRIMARY redirect)",
   "files": {
     "Code.gs": {
-      "bytes": 2062474,
-      "md5": "43a5d6895315cc5b592822cc4f60a906"
+      "bytes": 2064631,
+      "md5": "72e5b0607f1ee0162d0161fbc0d9fd4a"
     },
     "Dashboard.html": {
       "bytes": 1471429,
@@ -23,8 +23,8 @@
       "md5": "b6a5417adbb0a22730b0c4c8700266f2"
     },
     "AzureBridge.gs": {
-      "bytes": 72205,
-      "md5": "f7cab8ac121a3be21ead9b4a7a2a2662"
+      "bytes": 78457,
+      "md5": "6321e4b7c294f4d69904fde29e104a4e"
     }
   }
 }

@@ -68,6 +68,8 @@ export function registerParallelRun(reg: Registry, now: () => number = Date.now,
 export interface ReadinessFacts {
   googleOk: boolean | null; bridgeOk: boolean; sessionsSql: boolean; chatReady: boolean | null; classLiveError: string | null;
   jobs: string[]; timedJobs?: string[]; mailOk: boolean | null; mailJobs: string[]; mailJobsPreview: boolean; dbCopy: string[]; dbReads: string[]; feedbackReady: boolean;
+  /** v0.34.0: Apps Script's AZURE_PRIMARY (live data) and the tables Azure SQL owns */
+  azurePrimary?: string; tablesOwned?: string[];
 }
 export function readinessLines(cfg: AppConfig, f: ReadinessFacts): string[] {
   const L: string[] = [], ok = (b: boolean, what: string, fix = '') => L.push((b ? 'OK     ' : 'CHECK  ') + what + (b || !fix ? '' : ' — ' + fix));
@@ -84,6 +86,8 @@ export function readinessLines(cfg: AppConfig, f: ReadinessFacts): string[] {
   ok(f.mailJobs.length > 0, 'Email jobs on Azure: ' + (f.mailJobs.join(', ') || 'none') + (f.mailJobsPreview ? ' (PREVIEW)' : ''), 'optional: AZURE_MAIL_JOBS');
   ok(f.dbCopy.length > 0, 'Spreadsheet copies in Azure SQL: ' + (f.dbCopy.join(', ') || 'none') + (f.dbReads.length ? '; reads from the copy: ' + f.dbReads.join(', ') : ''), 'optional: DB_COPY');
   const g = parseParallelUsers(cfg.parallelRunUsers);
+  if (f.tablesOwned) ok(f.tablesOwned.length > 0, 'Saves owned by Azure SQL (TABLES_OWNER): ' + (f.tablesOwned.join(', ') || 'none'), 'set TABLES_OWNER (Azure and Apps Script) — e.g. all,tickets,leave,schoolLeave');
+  if (f.azurePrimary !== undefined) ok(f.azurePrimary === 'redirect', 'Azure is the primary dashboard (Apps Script sends people here)', 'Apps Script Script Property AZURE_PRIMARY=redirect (Apps Script stays the backup: ?stay=1)');
   ok(cfg.parallelRunOn || cfg.reportProblems, cfg.parallelRunOn ? 'Test-run bar + "Report a difference"' : '"Report a problem" button for everyone', 'set REPORT_PROBLEMS=on (live) or PARALLEL_RUN=on (test run)');
   ok(g.emails.size + g.roles.size > 0, 'Test group: ' + (g.emails.size + g.roles.size ? [...g.roles].join(', ') + (g.roles.size && g.emails.size ? ', ' : '') + (g.emails.size ? g.emails.size + ' named person(s)' : '') : 'EVERYONE can sign in'), 'set PARALLEL_RUN_USERS to limit the test group');
   ok(f.feedbackReady, 'Difference reports stored (dbo.parallel_feedback)', 'needs Azure SQL');

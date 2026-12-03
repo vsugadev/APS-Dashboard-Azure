@@ -52,6 +52,18 @@ export const TABLES: TableDef[] = [
   { key: 'tickets', book: 'main', sheets: [{ name: 'APS_TICKETS', keyCols: [0], atCol: 25 }, { name: 'APS_TICKET_MESSAGES', keyCols: [0], atCol: 8 },
     { name: 'APS_TICKET_PARTICIPANTS', keyCols: [0, 2], atCol: 8 }, { name: 'APS_TICKET_AUDIT_LOG', keyCols: null, atCol: 0 }, { name: 'APS_TICKET_CONFIG', keyCols: [0], atCol: 3 }],
     fns: ['createTicket', 'replyTicket', 'updateTicket', 'assignTicket', 'addTicketParticipant', 'removeTicketParticipant', 'saveTicketSettings'] },
+  // v0.33.0 (Apps Script r151) — Phase 5 step 4: Apply Leave. Saves send email (from Azure, after the store); a student's captured attendance
+  // is marked Excused in Apps Script (action lvAttendance — the attendance spreadsheet stays Apps Script's). By name only (OPT_IN_TABLES).
+  { key: 'leave', book: 'main', sheets: [{ name: 'APS_LEAVE_REQUESTS', keyCols: [0], atCol: 18 }, { name: 'APS_LEAVE_AUDIT', keyCols: null, atCol: 0 }],
+    fns: ['submitLeaveRequest', 'retryLeaveNotification'] },
+  // v0.34.0 (Apps Script r152) — Phase 5 step 5: School Leave (Admin Control; announcement emails from Azure, by name only),
+  // parent feedback (Teacher_Star_Points) and the Teacher Appreciation settings (with their audit)
+  { key: 'schoolLeave', book: 'main', sheets: [{ name: 'APS_SCHOOL_LEAVES', keyCols: [0], atCol: 10 }, { name: 'APS_SCHOOL_LEAVE_AUDIT_LOG', keyCols: null, atCol: 0 },
+    { name: 'APS_SCHOOL_LEAVE_EMAIL_LOG', keyCols: null, atCol: 0 }],
+    fns: ['saveSchoolLeave', 'approveSchoolLeave', 'cancelSchoolLeave', 'sendSchoolLeaveNotification', 'deleteSchoolLeaveDraft'] },
+  { key: 'feedback', book: 'main', sheets: [{ name: 'Teacher_Star_Points', keyCols: [0, 1, 5], atCol: 10 }], fns: ['submitParentFeedback'] },
+  { key: 'appreciationConfig', book: 'main', sheets: [{ name: 'TEACHER_APPRECIATION_CONFIG', keyCols: [0], atCol: 2 }, { name: 'TEACHER_APPRECIATION_CONFIG_AUDIT', keyCols: null, atCol: 0 }],
+    fns: ['saveTeacherAppreciationConfig'] },
 ];
 export const TABLE_FNS = TABLES.reduce((a, t) => a.concat(t.fns), [] as string[]);
 export const TABLES_NOT_READY = 'TABLES_NOT_READY';

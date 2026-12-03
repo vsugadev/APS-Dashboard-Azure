@@ -7,7 +7,7 @@ import type { AppContext } from '../app/context';
 import { gasRun } from '../api/endpoints/classes';
 import { bridgeCall, type FetchLike } from '../live/liveSource';
 import { decodeSheetGrid, TABLES, TABLES_NOT_READY, type MirrorPort, type MirrorAnswer, type MirrorRequest, type SheetStatus } from './tablesOwner';
-import { NeedAttachments, type OutMail, type TicketIo } from '../gas/runtime';
+import { type OutMail, type TicketIo } from '../gas/runtime';
 import { GmailSender, mailTokenProvider, testGuardSettings } from '../mail/gmailSender';
 
 /** Entries of an allow-listed Script Property map that this save added or changed (Apps Script merges them into its own). */
@@ -23,7 +23,7 @@ export function changedEntries(before: string | null | undefined, after: string 
 
 /** The Code.gs function `fn` for a session Azure has already verified, as an owned save. */
 export async function runTableSave(ctx: AppContext, session: { email: string; role: string }, token: string, fn: string, args: unknown[]): Promise<unknown> {
-  if (TICKET_FNS.indexOf(fn) > -1) return runTicketSave(ctx, session, token, fn, args);
+  if (MAILING_FNS.indexOf(fn) > -1) return runTicketSave(ctx, session, token, fn, args); // v0.32.0 Tickets, v0.33.0 Leave
   const owner = ctx.tables!;
   const t = owner.tableForFn(fn);
   const value = await owner.save(fn, session.email, async (writable) => {
@@ -75,11 +75,13 @@ export const TICKET_MAIL_OFF = 'TICKET_MAIL_OFF';
 export const TICKET_FNS = (TABLES.find((t) => t.key === 'tickets') || { fns: [] as string[] }).fns;
 const AUDIT_SHEET = 'APS_TICKET_AUDIT_LOG';
 const MAIL_FAILED_TEXT = 'The email could not be sent; the ticket is saved. Admin has been notified in the audit log.';
-const PROFILE_NAMES: Record<string, string> = { TICKETS: 'APS Dashboard Tickets' };
+const PROFILE_NAMES: Record<string, string> = { TICKETS: 'APS Dashboard Tickets', ATTENDANCE: 'APS Attendance' }; // Code.gs APS_MAIL_PROFILES_ display names
 
 export interface TicketPorts {
   send(from: string, displayName: string, m: OutMail['m']): Promise<{ ok: boolean; error?: string }>;
   upload(email: string, files: unknown[]): Promise<unknown[]>;
+  /** tests only; production asks Apps Script (action lvAttendance) */
+  leaveAttendance?(email: string, rec: Record<string, string>, actor: { email: string; role: string }): Promise<unknown>;
 }
 let portsOverride: TicketPorts | null = null;
 /** tests: replace the mail / attachment ports */
@@ -107,39 +109,158 @@ function ticketPorts(ctx: AppContext): TicketPorts | null {
 
 /** The mailbox a profile sends From — Code.gs apsMailFrom_ (Script Property, else its default); only an APS mailbox. */
 export function ticketMailFrom(ctx: AppContext, live: { script: Record<string, string> }, profile: string): string {
-  const key = profile === 'TICKETS' ? 'TICKET_MAIL_FROM' : '';
-  const v = String((key && (live.script[key] || ctx.cfg.scriptSettings[key])) || 'donotreply@avvaiyarpadasalai.org').trim().toLowerCase();
-  return ctx.cfg.allowedDomains.indexOf(v.split('@')[1] || '') > -1 ? v : 'donotreply@avvaiyarpadasalai.org';
+  // Code.gs APS_MAIL_PROFILES_: TICKETS → TICKET_MAIL_FROM (donotreply@), ATTENDANCE → ATTENDANCE_MAIL_FROM (attendance@)
+  const [key, dflt] = profile === 'ATTENDANCE' ? ['ATTENDANCE_MAIL_FROM', 'attendance@avvaiyarpadasalai.org'] : ['TICKET_MAIL_FROM', 'donotreply@avvaiyarpadasalai.org'];
+  const v = String(live.script[key] || ctx.cfg.scriptSettings[key] || dflt).trim().toLowerCase();
+  return ctx.cfg.allowedDomains.indexOf(v.split('@')[1] || '') > -1 ? v : dflt;
+}
+
+/** v0.33.0: what differs per mailing table — which new audit rows stand for a sent mail (in send order), how a mail Azure could not
+ *  send is recorded (inside a second owned save), and how the answer shows it. */
+interface MailingTable {
+  auditSheet: string;
+  isSentRow(r: unknown[]): boolean;
+  correct(S: any, fn: string, failed: { row: unknown[]; error: string }[], before: Record<string, unknown[][]>): unknown;
+  patch(fn: string, value: unknown, failedTo: string[][], corrected: unknown): unknown;
+}
+const fnsOf = (k: string) => (TABLES.find((t) => t.key === k) || { fns: [] as string[] }).fns;
+export const MAILING_FNS = TICKET_FNS.concat(fnsOf('leave'), fnsOf('schoolLeave'));
+const MAILING: Record<string, MailingTable> = {
+  tickets: {
+    auditSheet: AUDIT_SHEET,
+    isSentRow: (r) => String(r[3]) === 'EMAIL_SENT',
+    correct: (S, _fn, failed) => { for (const f of failed) S.tkAudit_({ Ticket_ID: String(f.row[1] || ''), Ticket_Number: String(f.row[2] || '') }, 'EMAIL_FAILED', '', String(f.row[5] || ''), { email: 'system', name: 'Email' }, 'Azure could not send it: ' + f.error); return null; },
+    patch: (_fn, value, failedTo) => patchMailResults(value, failedTo),
+  },
+  // Leave: lvNotify_ keeps per-part results in Notification_Detail ("NOTICE=SENT; CONFIRM=SENT") and the Resend button sends only the parts
+  // that are not SENT — so a part Azure could not send is marked FAILED in the leave row too (and Notification_Status recomputed as Code.gs does).
+  leave: {
+    auditSheet: 'APS_LEAVE_AUDIT',
+    isSentRow: (r) => String(r[2]) === 'EMAIL_SENT',
+    correct: (S, fn, failed) => {
+      let last: any = null;
+      for (const f of failed) {
+        const id = String(f.row[1] || ''), key = String(f.row[9] || '').split(' · ')[0];
+        const rec = (S.lvRows_() || []).filter((x: any) => x.Leave_ID === id)[0];
+        if (!rec || !/^[A-Z_]+$/.test(key)) continue;
+        const parts = String(rec.Notification_Detail || '').split(';').map((x: string) => x.trim()).filter(Boolean)
+          .map((x: string) => (x === key + '=SENT' ? key + '=FAILED Azure could not send it: ' + f.error.slice(0, 100) : x));
+        const sent = parts.filter((x: string) => /=SENT$/.test(x)).length;
+        rec.Notification_Detail = parts.join('; ').slice(0, 1000);
+        rec.Notification_Status = sent === parts.length ? 'SENT' : (sent ? 'PARTIAL' : 'FAILED');
+        rec.Updated_At = S.rosterTs_(new Date());
+        S.lvWrite_(rec);
+        S.lvAudit_('EMAIL_FAILED', rec, { email: 'system', role: 'SYSTEM' }, 'FAILED', key + ' · Azure could not send it: ' + f.error);
+        last = { leave: S.lvPublic_(rec, fn === 'retryLeaveNotification'), detail: rec.Notification_Detail, mailFail: S.LV_MSG_.mailFail };
+      }
+      return last;
+    },
+    patch: (fn, value, _failedTo, corrected) => {
+      const c = corrected as { leave: unknown; detail: string; mailFail: string } | null;
+      if (!c || !value || typeof value !== 'object') return value;
+      const v = value as Record<string, unknown>;
+      if (fn === 'submitLeaveRequest') { v.mailOk = false; v.message = c.mailFail; v.leave = c.leave; }
+      else { v.ok = false; v.message = 'The notification could not be sent: ' + c.detail; v.leave = c.leave; }
+      return v;
+    },
+  },
+  // School Leave: slNotify_ writes one APS_SCHOOL_LEAVE_EMAIL_LOG row per mailing list (SENT / FAILED) and sets the leave's
+  // Notification_Status from those rows; "Resend" sends to the lists without a SENT row. A list Azure could not send to: its row FAILED,
+  // the status recomputed the way slNotify_ does, and Notified_Version / Notification_Sent_At back to before when not every list got it.
+  schoolLeave: {
+    auditSheet: 'APS_SCHOOL_LEAVE_EMAIL_LOG',
+    isSentRow: (r) => String(r[5]) === 'SENT',
+    correct: (S, _fn, failed, before) => {
+      const esh = S.ctaSheet_(S.SL_EMAIL_SHEET_, S.SL_EMAIL_HEADER_), width = S.SL_EMAIL_HEADER_.length;
+      const grid = esh.getLastRow() >= 2 ? esh.getRange(2, 1, esh.getLastRow() - 1, width).getValues() : [];
+      const byLeave: Record<string, { ver: string; kind: string; failedNow: number }> = {};
+      for (const f of failed) {
+        const i = grid.findIndex((r: unknown[]) => String(r[0]) === String(f.row[0]));
+        if (i < 0) continue;
+        const row = grid[i].map(String); row[5] = 'FAILED'; row[6] = ('Azure could not send it: ' + f.error).slice(0, 400);
+        esh.getRange(i + 2, 1, 1, width).setNumberFormat('@').setValues([row]); grid[i] = row;
+        const id = String(f.row[1]); const b = byLeave[id] = byLeave[id] || { ver: String(f.row[8]), kind: String(f.row[9]), failedNow: 0 }; b.failedNow++;
+      }
+      const prev: Record<string, string[]> = {};
+      for (const r of ((before.APS_SCHOOL_LEAVES || []) as unknown[][]).slice(1)) prev[String(r[0])] = (r || []).map((x) => String(x === null || x === undefined ? '' : x));
+      let last: { status: string; failedNow: number } | null = null;
+      for (const [id, b] of Object.entries(byLeave)) {
+        const o = (S.slReadAll_() || []).filter((x: any) => x.Leave_ID === id)[0]; if (!o) continue;
+        const lists: string[] = S.slLists_(), sent: Record<string, boolean> = {};
+        for (const r of grid) if (String(r[1]) === id && String(r[5]) === 'SENT' && String(r[8]) === b.ver && String(r[9]) === b.kind) sent[String(r[2])] = true;
+        const all = lists.every((l) => sent[l]), some = lists.some((l) => sent[l]);
+        if (b.kind === 'ANNOUNCEMENT') {
+          o.Notification_Status = all ? 'SENT' : (some ? 'PARTIAL' : 'FAILED');
+          if (!all && prev[id]) { o.Notified_Version = prev[id][16] || ''; o.Notification_Sent_At = prev[id][14] || ''; }
+        } else o.Notification_Status = all ? 'CANCELLATION_SENT' : 'CANCELLATION_' + (some ? 'PARTIAL' : 'FAILED');
+        S.slWrite_(o);
+        S.slAudit_(id, 'NOTIFICATION_' + (some ? 'PARTIAL' : 'FAILED'), b.kind + ' v' + b.ver, b.failedNow + ' list(s) Azure could not send to — use Resend', 'system');
+        last = { status: o.Notification_Status, failedNow: b.failedNow };
+      }
+      return last;
+    },
+    patch: (_fn, value, _failedTo, corrected) => {
+      const c = corrected as { status: string; failedNow: number } | null;
+      if (!c) return value;
+      const walk = (x: any): boolean => {
+        if (!x || typeof x !== 'object') return false;
+        if (typeof x.status === 'string' && typeof x.sent === 'number' && typeof x.failed === 'number' && Array.isArray(x.lists)) { x.status = c.status; x.sent = Math.max(0, x.sent - c.failedNow); x.failed += c.failedNow; return true; }
+        return Object.values(x).some(walk);
+      };
+      walk(value);
+      return value;
+    },
+  },
+};
+
+/** Apps Script does one step for a save: the attachments (Drive) or a student's captured attendance (attendance spreadsheet). */
+async function appsScriptStep(ctx: AppContext, ports: TicketPorts, email: string, need: NonNullable<TicketIo['need']>): Promise<unknown> {
+  if (need.kind === 'attach') return ports.upload(email, need.files);
+  if (ports.leaveAttendance) return ports.leaveAttendance(email, need.rec, need.actor);
+  const r: any = await bridgeCall(ctx.cfg.appsScriptBridgeUrl, ctx.cfg.appsScriptBridgeSecret, { action: 'lvAttendance', v: 1, email, rec: need.rec, actor: need.actor }, fetch as unknown as FetchLike, Date.now, 150_000);
+  if (!r || typeof r !== 'object') throw new Error('BAD_ANSWER');
+  return r;
 }
 
 async function runTicketSave(ctx: AppContext, session: { email: string; role: string }, token: string, fn: string, args: unknown[]): Promise<unknown> {
   const owner = ctx.tables!;
+  const t = owner.tableForFn(fn)!;
+  const M = MAILING[t.key];
   const ports = ticketPorts(ctx);
   if (!ports) throw new Error(TICKET_MAIL_OFF);
-  let uploaded: unknown[] | null = null;
-  let outbox: OutMail[] = [], sentRows: unknown[][] = [];
+  let uploaded: unknown[] | null = null, attendance: unknown | null = null;
+  let outbox: OutMail[] = [], sentRows: unknown[][] = [], beforeGrids: Record<string, unknown[][]> = {};
   const value = await owner.save(fn, session.email, async (writable) => {
-    const before = new Set(((owner.gridOf('main', AUDIT_SHEET) || { values: [] }).values || []).slice(1).map((r) => String((r || [])[0])));
-    for (;;) {
-      const io: TicketIo = { outbox: [], uploaded };
+    const before = new Set(((owner.gridOf(t.book, M.auditSheet) || { values: [] }).values || []).slice(1).map((r) => JSON.stringify(r)));
+    beforeGrids = {}; for (const s of t.sheets) beforeGrids[s.name] = ((owner.gridOf(t.book, s.name) || { values: [] }).values || []) as unknown[][];
+    for (let step = 0; step < 4; step++) {
+      const io: TicketIo = { outbox: [], uploaded, attendance, need: null };
       const dirty: Record<string, unknown[][]> = {}; let tz = '';
+      let v: unknown, err: unknown = null;
       try {
-        const v = await gasRun(ctx, session, (S) => S[fn](token, ...JSON.parse(JSON.stringify(args))), {
+        v = await gasRun(ctx, session, (S) => S[fn](token, ...JSON.parse(JSON.stringify(args))), {
           writableSheets: writable, ticketIo: io,
           captureMain: (books) => { for (const wb of [books.main, books.attendance]) if (wb) { Object.assign(dirty, wb.dirtySheets()); tz = tz || wb.getSpreadsheetTimeZone(); } },
         });
-        outbox = io.outbox.slice();
-        sentRows = ((dirty[AUDIT_SHEET] || []).slice(1) as unknown[][]).filter((r) => r && !before.has(String(r[0])) && String(r[3]) === 'EMAIL_SENT');
-        return { value: v, dirty, timeZone: tz, props: {} };
-      } catch (e) {
-        if (e instanceof NeedAttachments && !uploaded) {
-          try { uploaded = await ports.upload(session.email, e.files); }
-          catch (u) { if (/^[A-Z_]{3,40}$/.test(String((u as Error).message)) || /fetch|network|timeout/i.test(String((u as Error).message))) { console.warn('[Tables] ' + fn + ': attachments could not be uploaded through Apps Script (' + String((u as Error).message).slice(0, 60) + ') — the save goes to Apps Script.'); throw new Error(TABLES_NOT_READY); } throw u; }
-          continue; // the same save again, now with the uploaded files
+      } catch (e) { err = e; }
+      const need = io.need;
+      if (need && ((need.kind === 'attach' && !uploaded) || (need.kind === 'leaveAttendance' && !attendance))) {
+        let got: unknown;
+        try { got = await appsScriptStep(ctx, ports, session.email, need); }
+        catch (u) {
+          const m = String((u as Error).message);
+          if (/^[A-Z_]{3,40}$/.test(m) || /fetch|network|timeout/i.test(m)) { console.warn('[Tables] ' + fn + ': Apps Script could not do its part (' + (need.kind === 'attach' ? 'attachments' : 'attendance') + ': ' + m.slice(0, 60) + ') — the save goes to Apps Script.'); throw new Error(TABLES_NOT_READY); }
+          throw u; // Code.gs's own message (e.g. a file type it does not allow)
         }
-        throw e;
+        if (need.kind === 'attach') uploaded = got as unknown[]; else attendance = got;
+        continue; // the same save again, with Apps Script's answer
       }
+      if (err) throw err;
+      outbox = io.outbox.slice();
+      sentRows = ((dirty[M.auditSheet] || []).slice(1) as unknown[][]).filter((r) => r && !before.has(JSON.stringify(r)) && M.isSentRow(r));
+      return { value: v, dirty, timeZone: tz, props: {} };
     }
+    throw new Error('Azure runtime: the save asked Apps Script for the same step again.');
   });
   if (!outbox.length) return value;
   const live = await ctx.live.get();
@@ -151,18 +272,19 @@ async function runTicketSave(ctx: AppContext, session: { email: string; role: st
     if (!r.ok) failed.push({ i, error: String(r.error || 'send failed').slice(0, 200) });
   }
   if (!failed.length) return value;
-  console.warn('[Tables] ' + fn + ': ' + failed.length + ' of ' + outbox.length + ' ticket email(s) could not be sent from Azure (' + failed[0].error + ') — EMAIL_FAILED written to the ticket audit log.');
+  console.warn('[Tables] ' + fn + ': ' + failed.length + ' of ' + outbox.length + ' email(s) could not be sent from Azure (' + failed[0].error + ') — recorded as failed (' + t.key + ').');
+  let corrected: unknown = null;
   if (sentRows.length === outbox.length) {
     await owner.save(fn, 'system', async (writable) => {
       const dirty: Record<string, unknown[][]> = {}; let tz = '';
-      await gasRun(ctx, null, (S) => { for (const f of failed) { const r = sentRows[f.i]; S.tkAudit_({ Ticket_ID: String(r[1] || ''), Ticket_Number: String(r[2] || '') }, 'EMAIL_FAILED', '', String(r[5] || ''), { email: 'system', name: 'Email' }, 'Azure could not send it: ' + f.error); } }, {
+      corrected = await gasRun(ctx, null, (S) => M.correct(S, fn, failed.map((f) => ({ row: sentRows[f.i], error: f.error })), beforeGrids), {
         writableSheets: writable,
         captureMain: (books) => { for (const wb of [books.main, books.attendance]) if (wb) { Object.assign(dirty, wb.dirtySheets()); tz = tz || wb.getSpreadsheetTimeZone(); } },
       });
       return { value: null, dirty, timeZone: tz, props: {} };
-    }).catch((e) => console.warn('[Tables] EMAIL_FAILED audit row not stored: ' + String((e as Error).message).slice(0, 80)));
-  }
-  return patchMailResults(value, failed.map((f) => outbox[f.i].m.to));
+    }).catch((e) => console.warn('[Tables] the failed email could not be recorded: ' + String((e as Error).message).slice(0, 80)));
+  } else console.warn('[Tables] ' + fn + ': ' + outbox.length + ' email(s) but ' + sentRows.length + ' EMAIL_SENT row(s) — failure not recorded in the sheet.');
+  return M.patch(fn, value, failed.map((f) => outbox[f.i].m.to), corrected);
 }
 
 /** Code.gs tkNotify_ answers { ok, to, cc, error } per mail; a mail Azure could not send says so, with Code.gs's own words. */

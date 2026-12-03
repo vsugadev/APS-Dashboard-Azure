@@ -271,6 +271,8 @@ if (require.main === module) {
       jobs: [], timedJobs: [], mailOk: null, mailJobs: [], mailJobsPreview: !!cfg.mailJobsPreviewTo, dbCopy: cfg.dbCopyBooks, dbReads: cfg.dbReadBooks, feedbackReady: !!ctx.feedback };
     void checkGoogleAccess(ctx).then((ok) => { facts.googleOk = ok; });
     void checkLiveBridge(ctx).then((ok) => { facts.bridgeOk = ok; });
+    const primary = () => { void ctx.live.get().then((l) => { facts.azurePrimary = String(l.script.AZURE_PRIMARY || '').trim().toLowerCase(); }).catch(() => undefined); };
+    primary(); setInterval(primary, 3_600_000).unref?.(); // v0.34.0: Apps Script's AZURE_PRIMARY for the readiness block
     if (ctx.classLive instanceof RoutedClassLive) { // v0.30.0
       const rl = ctx.classLive;
       if (rl.mode === 'compare' || rl.mode === 'native') {
@@ -282,6 +284,7 @@ if (require.main === module) {
     { // v0.21.0: parallel-run readiness — one block ~90 s after start, then daily
       const report = () => {
         facts.chatReady = ctx.chat ? ctx.chat.ready : null;
+        facts.tablesOwned = ctx.tables ? cfg.tablesOwned : []; // v0.34.0
         facts.classLiveError = ctx.classLive ? ((ctx.classLive as unknown as { error?: string }).error || null) : 'not configured';
         console.log('[ParallelRun] readiness (v' + APP_VERSION + '):\n  ' + readinessLines(cfg, facts).join('\n  '));
       };

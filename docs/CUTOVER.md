@@ -202,7 +202,7 @@ The `[ParallelRun]` readiness block now shows two expected CHECK lines: "Test gr
 
 | Item | Owner | Notes |
 |---|---|---|
-| namaps.org/dashboard and the APS Gate page → `https://aps-dashboard-ap.azurewebsites.net` | APS admin | rollback: point back to the Apps Script /exec |
+| namaps.org/dashboard and the APS Gate page → `https://aps-dashboard-ap.azurewebsites.net` | APS admin | rollback: point back to the Apps Script /exec. v0.34.0 / r152: also set Apps Script `AZURE_PRIMARY=redirect` so old /exec links land on Azure (`?stay=1` = backup) — MIGRATION_RUNBOOK §4b |
 | `AZURE_TIMED_JOBS` (12 fixed-time jobs) + the same names in Apps Script `APS_JOBS_ON_AZURE` | APS admin | §4 AZURE_PRIMARY |
 | Monday report: `removeMultipleClassroomReportTrigger`, then remove `MAIL_JOBS_PREVIEW_TO` | APS admin | only after a matching preview |
 | §9 security (personal Gmail refused, SQL networking, Zoho key rotation) and rollback rehearsal | APS admin | not in checks 1–7 |
