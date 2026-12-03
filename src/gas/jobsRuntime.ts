@@ -96,17 +96,16 @@ export function mapCache(m: Map<string, { v: string; exp: number }>, now: () => 
     putAll: (o: Record<string, unknown>, sec?: number) => { for (const k of Object.keys(o || {})) put(k, o[k], sec); }, removeAll: (ks: string[]) => { for (const k of ks || []) m.delete(String(k)); } };
 }
 
-export function makeJobsRuntime(d: JobsRuntimeDeps): Record<string, unknown> {
-  const base = makeRuntime({ ...d, isRosterHiddenStaffEmail_: () => false, apsTabAllowed_: () => true, isOnCallCoordinatorEmail_: () => false } as RuntimeDeps);
-  const record = (kind: string, detail: string) => { if (d.writes.length < 2000) d.writes.push({ kind, detail: detail.slice(0, 300) }); };
-  /** A GET: the answer when fetched in an earlier pass, else recorded and the run stops (NeedData). */
+/** v0.35.0: the Google READ layer, shared by the native jobs and the screens that read Classroom — Classroom.<A>.<B>.list / get, Admin
+ *  Reports, Admin Directory as REST with the service account. A GET is answered from an earlier pass, else asked for (NeedData) and the
+ *  run starts again with the answer. A change (create / patch / remove …) goes to `onWrite` (jobs: recorded; screens: refused). */
+export function googleReads(api: Map<string, ApiAnswer>, needApi: (r: ApiRequest) => void, onWrite: (kind: string, args: unknown[]) => unknown) {
   const get = (r: ApiRequest, label: string): any => {
-    const a = d.api.get(apiKey(r));
-    if (!a) { d.needApi(r); throw new NeedData({ kind: 'book', book: ('api:' + r.url) as never }); }
+    const a = api.get(apiKey(r));
+    if (!a) { needApi(r); throw new NeedData({ kind: 'book', book: ('api:' + r.url) as never }); }
     if (!a.ok) throw new Error('API call to ' + label + ' failed with error: ' + (a.error || ('HTTP ' + a.status)));
     return JSON.parse(JSON.stringify(a.body === undefined ? {} : a.body));
   };
-  /** Classroom.<A>.<B>…<method>(…) → REST, like the Apps Script advanced service. */
   const classroomNode = (chain: string[]): any => new Proxy(function () { /* node */ }, {
     get: (_t, prop: string) => {
       if (COLLECTION[prop]) return classroomNode(chain.concat(prop));
@@ -116,11 +115,23 @@ export function makeJobsRuntime(d: JobsRuntimeDeps): Record<string, unknown> {
       const scopes = COLLECTION[chain[depth - 1]].scopes;
       if (prop === 'list') return (...a: unknown[]) => get({ service: 'classroom', url: CLASSROOM + path(a, false) + queryString(a[depth - 1]), scopes }, label);
       if (prop === 'get') return (...a: unknown[]) => get({ service: 'classroom', url: CLASSROOM + path(a, true), scopes }, label);
-      return (...a: unknown[]) => { // create / patch / remove / modify … — never executed here
-        record('Classroom ' + chain.join('.') + '.' + prop, JSON.stringify(a).slice(0, 300));
-        return prop === 'remove' ? {} : Object.assign({ id: 'not-created-on-azure' }, (a[0] && typeof a[0] === 'object') ? a[0] : {});
-      };
+      return (...a: unknown[]) => onWrite('Classroom ' + chain.join('.') + '.' + prop, a);
     },
+  });
+  const services = {
+    Classroom: classroomNode([]),
+    AdminReports: { Activities: { list: (userKey: string, app: string, o: unknown) => get({ service: 'reports', url: 'https://admin.googleapis.com/admin/reports/v1/activity/users/' + seg(userKey) + '/applications/' + seg(app) + queryString(o), scopes: [SCOPE.reports] }, 'reports.activities.list') } },
+    AdminDirectory: { Users: { get: (userKey: string, o: unknown) => get({ service: 'directory', url: 'https://admin.googleapis.com/admin/directory/v1/users/' + seg(userKey) + queryString(o), scopes: [SCOPE.directory] }, 'directory.users.get') } },
+  };
+  return { get, classroomNode, services };
+}
+
+export function makeJobsRuntime(d: JobsRuntimeDeps): Record<string, unknown> {
+  const base = makeRuntime({ ...d, isRosterHiddenStaffEmail_: () => false, apsTabAllowed_: () => true, isOnCallCoordinatorEmail_: () => false } as RuntimeDeps);
+  const record = (kind: string, detail: string) => { if (d.writes.length < 2000) d.writes.push({ kind, detail: detail.slice(0, 300) }); };
+  const { get, classroomNode } = googleReads(d.api, d.needApi, (kind, a) => {
+    record(kind, JSON.stringify(a).slice(0, 300));
+    return kind.endsWith('.remove') ? {} : Object.assign({ id: 'not-created-on-azure' }, (a[0] && typeof a[0] === 'object') ? a[0] : {});
   });
   const fetchGet = (url: string, opt: any): any => {
     const method = String((opt && opt.method) || 'get').toLowerCase();

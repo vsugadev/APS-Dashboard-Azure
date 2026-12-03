@@ -66,11 +66,11 @@ export const WRITE_THROUGH: string[] = [
  */
 // v0.31.0: getWeeklyPanelData, getMyExamQuestionPapers, getTamilThadam, resolveTicketStudent, getAppreciationCertificateStudents,
 // getTeacherAppreciationTeachers, exportExamQuestionPaperAudit and getAdminWebAppDeploymentInfo now run on Azure (src/api/endpoints/reads.ts)
+// v0.35.0: the Examination course options / previews / search and Add Student context read Classroom on Azure (reads.ts)
 export const READ_THROUGH: string[] = [
-  'checkZohoConnection', 'exportGrading', 'getAddStudentContext', 'getAssignmentMonitoringAdmin',
-  'getExamQuestionPaperContext', 'getExaminationCourseOptions', 'getGradingData', 'getMaintenanceStatus', 'getMeetPreviewData', 'getMissingGradingAdmin',
-  'getTeacherAppreciationData', 'getTicketAttachment', 'getZohoFieldMapping', 'getZohoSyncStatus', 'previewExaminationAnnouncement',
-  'previewExaminationClasswork', 'previewZohoStudentSync', 'searchExaminationAnnouncement', 'getChatMessages',
+  'checkZohoConnection', 'exportGrading', 'getAssignmentMonitoringAdmin',
+  'getExamQuestionPaperContext', 'getGradingData', 'getMaintenanceStatus', 'getMeetPreviewData', 'getMissingGradingAdmin',
+  'getTeacherAppreciationData', 'getTicketAttachment', 'getZohoFieldMapping', 'getZohoSyncStatus', 'previewZohoStudentSync', 'getChatMessages',
 ];
 /** v0.14.0: Azure's front door ends a browser request after ~230 s, so Azure gives up at 220 s. Apps Script keeps going
  *  (≤ 6 minutes) and the action still completes there. */

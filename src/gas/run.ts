@@ -8,7 +8,8 @@ import type { AppContext } from '../app/context';
 import type { WorkbookKey, ValuesRequest } from '../data/types';
 import { makeGasScope } from './scope.generated';
 import { REQUEST } from '../app/requestContext';
-import { makeRuntime, SnapWorkbook, NeedData, valuesKey, type NeedRequest, type RuntimeDeps } from './runtime';
+import { makeRuntime, SnapWorkbook, NeedData, valuesKey, READ_ONLY_MSG, type NeedRequest, type RuntimeDeps } from './runtime';
+import { googleReads, apiKey, type ApiAnswer, type ApiRequest } from './jobsRuntime';
 
 export const MAX_LOADS = 30;
 /** Copied Code.gs functions that give the ID of another spreadsheet a reader opens (Script Property or Code.gs default).
@@ -101,7 +102,11 @@ export async function runGas<T>(ctx: AppContext, opts: GasRunOptions, fn: (S: an
   runStats.runs++;
   const rq = REQUEST.getStore(); // v0.24.2: time spent waiting for data, for the [Perf] slow line
   const timed = async <X>(p: Promise<X>): Promise<X> => { const t = Date.now(); try { return await p; } finally { if (rq) rq.dataMs += Date.now() - t; } };
+  // v0.35.0: screens that READ Google Classroom / the directory (the service account, read-only): answers kept across the runs
+  const api = new Map<string, ApiAnswer>(); const apiPending = new Map<string, ApiRequest>();
+  const google = ctx.googleFetch ? googleReads(api, (r) => { if (!api.has(apiKey(r))) apiPending.set(apiKey(r), r); }, () => { throw new Error(READ_ONLY_MSG); }).services : null;
   for (let attempt = 0; attempt <= MAX_LOADS; attempt++) {
+    apiPending.clear();
     runStats.attempts++; if (rq) rq.runs++;
     const pending: NeedRequest[] = [];
     const need = (n: NeedRequest) => { pending.push(n); };
@@ -123,7 +128,7 @@ export async function runGas<T>(ctx: AppContext, opts: GasRunOptions, fn: (S: an
       ...Array.from(opened).map(openExtra),
     ]));
     const mainWb = new SnapWorkbook(idOf('main'), m.sheets, m.timeZone, m.titles, 'main', need, (opts.writableSheets && opts.writableSheets.main) || false);
-    const rt = makeRuntime({ ...opts.deps, main: mainWb, attendance: att, values, bookIds, need, extra, extraIds });
+    const rt = makeRuntime({ ...opts.deps, main: mainWb, attendance: att, values, bookIds, need, extra, extraIds, googleServices: google });
     const S = makeGasScope(rt);
     if (!idsDone) {
       idsDone = true;
@@ -137,6 +142,11 @@ export async function runGas<T>(ctx: AppContext, opts: GasRunOptions, fn: (S: an
     }
     let result: T | undefined, error: unknown = null;
     try { result = await fn(S); } catch (e) { error = e; }
+    if (apiPending.size) { // v0.35.0: the Google reads this run asked for, fetched together (6 at a time), then the run starts again
+      const list = Array.from(apiPending.values());
+      for (let i = 0; i < list.length; i += 6) await timed(Promise.all(list.slice(i, i + 6).map(async (r) => { api.set(apiKey(r), await ctx.googleFetch!(r)); })));
+      continue;
+    }
     if (!pending.length) {
       if (opts.key) remember(opts.key, opts.preload, loaded, opened, usedValues, extraIds);
       if (error) throw error; if (opts.capture) opts.capture(extra);

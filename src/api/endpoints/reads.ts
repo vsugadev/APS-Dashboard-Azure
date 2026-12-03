@@ -108,6 +108,14 @@ export const READS2: Record<string, string[]> = {
     'getAppreciationCertificateStudents',
     'getTeacherAppreciationTeachers',
     'exportExamQuestionPaperAudit'
+  ],
+  // v0.35.0: screens that READ Google Classroom / the directory, through the service account (read-only)
+  'Classroom reads (v0.35.0)': [
+    'getExaminationCourseOptions',
+    'previewExaminationAnnouncement',
+    'previewExaminationClasswork',
+    'searchExaminationAnnouncement',
+    'getAddStudentContext'
   ]
 };
 

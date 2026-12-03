@@ -171,6 +171,8 @@ export interface RuntimeDeps {
   ticketIo?: TicketIo;
   /** v0.32.0: the Apps Script web app address (the bridge's /exec URL) — ticket links in emails point to it, as from Apps Script */
   webAppUrl?: string;
+  /** v0.35.0: Classroom / AdminDirectory / AdminReports READS through the service account (src/gas/jobsRuntime.ts googleReads) */
+  googleServices?: Record<string, unknown> | null;
 }
 
 export interface OutMail { profile: string; m: { to: string[]; cc: string[]; bcc: string[]; replyTo: string; subject: string; html: string; text: string } }
@@ -179,6 +181,8 @@ export interface OutMail { profile: string; m: { to: string[]; cc: string[]; bcc
 export interface TicketIo { outbox: OutMail[]; uploaded: unknown[] | null; attendance?: unknown | null; need?: { kind: 'attach'; files: unknown[] } | { kind: 'leaveAttendance'; rec: Record<string, string>; actor: { email: string; role: string } } | null }
 /** v0.32.0: Code.gs reached the point where it saves attachments; Azure uploads them through Apps Script and runs the save again. */
 export class NeedAttachments extends Error { constructor(public files: unknown[]) { super('NEED_ATTACHMENTS'); } }
+/** A Google service Azure cannot reach here (no service account): any use fails with a clear message, caught by Code.gs's own catch. */
+const unavailable = (name: string): any => new Proxy(function () { /* node */ }, { get: () => unavailable(name), apply: () => { throw new Error('Azure runtime: ' + name + ' is not available (GOOGLE_SERVICE_ACCOUNT_JSON / GOOGLE_IMPERSONATE_USER not set).'); } });
 const addrs = (v: unknown): string[] => (Array.isArray(v) ? v : String(v || '').split(',')).map((x) => String(x || '').trim()).filter(Boolean);
 
 /** Every property key the copied code asked for in this process ('S:' Script, 'U:' User) — tests use it to prove each
@@ -285,6 +289,10 @@ export function makeRuntime(d: RuntimeDeps): Record<string, unknown> {
     // secret EXAM_QP_DOWNLOAD_KEY_SECRET, which never leaves Apps Script (NEVER list) — Azure shows no key for those students
     // (keys of Dashboard downloads come from the download log and still show). Never a guessed or wrong key.
     examQpDownloadKey_: () => '',
+    // v0.35.0: Google Classroom / directory READS (list / get) for the screens that need them; a change is refused (READ_ONLY)
+    Classroom: (d.googleServices && d.googleServices.Classroom) || unavailable('Classroom'),
+    AdminDirectory: (d.googleServices && d.googleServices.AdminDirectory) || unavailable('AdminDirectory'),
+    AdminReports: (d.googleServices && d.googleServices.AdminReports) || unavailable('AdminReports'),
     // v0.32.0 Tickets owned by Azure SQL (src/db/tablesSave.ts): the email Code.gs sends goes to the outbox — Azure sends it after the
     // save is stored (and records EMAIL_FAILED if it cannot). Anywhere else Azure sends no email from a copied screen.
     apsGmailSend_: (name: unknown, m: any) => {

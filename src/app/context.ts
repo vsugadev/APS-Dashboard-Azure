@@ -32,6 +32,8 @@ export interface AppContext {
   /** v0.17.0: live Google Meet class status from Apps Script (absent = schedule-based status only). */
   classLive?: import('../live/classLive').ClassLiveSource;
   google: GoogleAuth;
+  /** v0.35.0: Google REST GET with the service account (Classroom / directory reads of the copied screens); absent = not available */
+  googleFetch?: (r: import('../gas/jobsRuntime').ApiRequest) => Promise<import('../gas/jobsRuntime').ApiAnswer>;
   nonces: StateNonces;
   /** v0.21.0: parallel-run difference reports (Azure SQL); absent without a database. */
   feedback?: import('../parallel/parallelRun').FeedbackStore;

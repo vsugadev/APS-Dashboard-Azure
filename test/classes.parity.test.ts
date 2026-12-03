@@ -322,8 +322,9 @@ test('Remaining read-only calls (Phase 2 step 6, 62 functions) match Code.gs for
   const viewers: [string, string][] = [['admin@aps.org', 'admin'], ['hm@aps.org', 'headmaster'], ['bod@aps.org', 'vcfo_amchsts_bod'], [F.vpEmail, 'teacher'],
     ['kavitha_aps8130@avvaiyarpadasalai.org', 'teacher'], ['sa0_aps6650@avvaiyarpadasalai.org', 'student']];
   const problems: string[] = []; let same = 0, refusals = 0, answers = 0;
+  const { restFromMock } = await import('./jobsMock'); const googleFetch = restFromMock(G).fetchApi; // v0.35.0: Classroom reads answered by the same mock services
   for (const name of Object.values(READS2).flat()) for (const [email, role] of viewers) {
-    const ctx = testContext({ cfg }); ctx.data = new FixtureDataSource({ courses: J(G.readAllCoursesFromCache_()), userRoles: {}, accessOverrides: {}, sheets: sheetsFromMock(F) }); ctx.live = liveFromMock(F);
+    const ctx = testContext({ cfg }); ctx.data = new FixtureDataSource({ courses: J(G.readAllCoursesFromCache_()), userRoles: {}, accessOverrides: {}, sheets: sheetsFromMock(F) }); ctx.live = liveFromMock(F); ctx.googleFetch = googleFetch;
     const token = await ctx.sessions.create({ email, role });
     let gas: any; try { gas = J(G[name](F.tok(email, role))); } catch (e) { gas = { err: (e as Error).message }; }
     if (gas === undefined) gas = null;
@@ -332,11 +333,22 @@ test('Remaining read-only calls (Phase 2 step 6, 62 functions) match Code.gs for
     // mailReady: Code.gs checks its mail credentials; they never leave Apps Script and Azure sends no email yet → false.
     if (gas && typeof gas === 'object' && 'mailReady' in gas && a && typeof a === 'object') { assert.equal(a.mailReady, false, name + ': no email on Azure'); a.mailReady = gas.mailReady; }
     if (name === 'getCacheSheetUrl' && gas === 'u' && typeof a === 'string' && /^https:\/\/docs\.google\.com\/spreadsheets\/d\/[^/]+\/edit$/.test(a)) gas = a; // the mock's getUrl() is the literal 'u'
+    // v0.35.0: the Examination previews give a random batch label (EXB<time>_<4 random>) that the page sends back with Publish for the audit
+    // (examSafeBatchId_ only checks its format) — random on both sides, so compared by format
+    for (const x of [a, gas]) if (x && typeof x === 'object' && typeof x.batchId === 'string' && /^EXB\d{14}_[A-Z0-9]{4}$/.test(x.batchId)) x.batchId = 'EXB_random';
     const d = diffs(a, gas);
     if (d.length) problems.push(role + ' ' + name + ': ' + d.slice(0, 3).join(' | '));
     else { same++; if (gas && gas.err) refusals++; else answers++; }
   }
   assert.deepEqual(problems, [], problems.length + ' differences:\n' + problems.slice(0, 40).join('\n'));
+  { // v0.35.0: the Classroom-reading screens really answered from Classroom (REST through the service account), not by refusing
+    const m = restFromMock(G); const ctx = testContext({ cfg }); ctx.data = new FixtureDataSource({ courses: J(G.readAllCoursesFromCache_()), userRoles: {}, accessOverrides: {}, sheets: sheetsFromMock(F) }); ctx.live = liveFromMock(F); ctx.googleFetch = m.fetchApi;
+    const r: any = await reg.call(ctx, 'getExaminationCourseOptions', [await ctx.sessions.create({ email: 'admin@aps.org', role: 'admin' })]);
+    assert.ok(r.ok && JSON.stringify(r.ok).length > 50, 'exam course options for Admin: ' + JSON.stringify(r).slice(0, 200));
+    assert.ok(m.calls.some((c) => /classroom\.googleapis\.com\/v1\/courses/.test(c.url)), 'Classroom read over REST');
+    const t: any = await reg.call(ctx, 'getExaminationCourseOptions', [await ctx.sessions.create({ email: 'sa0_aps6650@avvaiyarpadasalai.org', role: 'student' })]);
+    assert.ok(t.err, 'a student is refused, as in Code.gs');
+  }
   // the seeded parts really came back through Azure (other spreadsheets opened read-only by ID)
   const one = async (name: string, email: string, role: string) => { const ctx = testContext({ cfg }); ctx.data = new FixtureDataSource({ courses: J(G.readAllCoursesFromCache_()), userRoles: {}, accessOverrides: {}, sheets: sheetsFromMock(F) }); ctx.live = liveFromMock(F); return (await reg.call(ctx, name, [await ctx.sessions.create({ email, role })]) as any).ok; };
   assert.equal((await one('getMyReferenceLetterRequests', kav, 'teacher')).length, 2, 'reference letters');

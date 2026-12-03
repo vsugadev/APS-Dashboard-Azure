@@ -1,6 +1,6 @@
 {
   "copiedAt": "2026-12-03T00:00:00.000Z",
-  "from": "APS-Classroom-Dashboard (release r152 = r151 + School Leave / feedback / appreciation settings as owned tables; AZURE_PRIMARY redirect)",
+  "from": "APS-Classroom-Dashboard (release r153 = r152 + five Classroom-reading screens answered by Azure; AzureBridge.gs only)",
   "files": {
     "Code.gs": {
       "bytes": 2064631,
@@ -23,8 +23,8 @@
       "md5": "b6a5417adbb0a22730b0c4c8700266f2"
     },
     "AzureBridge.gs": {
-      "bytes": 78457,
-      "md5": "6321e4b7c294f4d69904fde29e104a4e"
+      "bytes": 78586,
+      "md5": "ca4a7c0abad9bf17e8cfc1184c3727ed"
     }
   }
 }

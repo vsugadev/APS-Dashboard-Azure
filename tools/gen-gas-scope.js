@@ -46,6 +46,11 @@ const FEATURES = {
     'getHmVpAssignments', 'hmvpRequireAdmin_', 'hmvpPublic_'],
   // v0.31.0 (speed): screens that went to Apps Script although they need no Google service beyond the spreadsheets
   // (read-through since v0.14.0 / v0.25.2) — now the copied Code.gs on Azure; their Script Property writes stay in the request
+  // v0.35.0: screens that READ Google Classroom / the directory — Examination course options / previews / search, Add Student context
+  classroomReads: ['getExaminationCourseOptions', 'previewExaminationAnnouncement', 'previewExaminationClasswork', 'searchExaminationAnnouncement', 'getAddStudentContext',
+    'examDriveFileId_', 'examFormatInstant_', 'examWallTime_',
+    'ADS_INVALID_EMAIL_', 'ADS_NOT_FOUND_', 'ADS_NO_PERMISSION_', 'EXAM_ANNOUNCEMENT_ID_RE_', 'adsIsNotFound_', 'examCourseSummary_', 'examFormatIso_', 'examMaterialFromLink_', 'examStripAnnouncementId_', 'examStripSignature_', 'examText_', 'examValidateDue_', 'splitNameAndPhone_', 'validateExaminationSchedule_',
+    'EXAMINATION_ACTIONS', 'EXAMINATION_STATUS', 'adsMemberships_', 'adsNormalizeApsEmail_', 'adsResolveStudent_', 'adsViewer_', 'callWithBackoff_', 'examAnnouncementBody_', 'examAnnouncementEditableBody_', 'examAnnouncementIdLine_', 'examAnnouncementRow_', 'examAuditRowsForAnnouncement_', 'examDescriptionFor_', 'examExtractAnnouncementId_', 'examFriendlyError_', 'examGradeGroups_', 'examListAnnouncementsWithId_', 'examNewBatchId_', 'examNormalizeClasswork_', 'examResolveCourses_', 'examValidAnnouncementId_', 'getExaminationCourses_'],
   reads3: ['getWeeklyPanelData', 'getMyExamQuestionPapers', 'getTamilThadam', 'resolveTicketStudent', 'getAppreciationCertificateStudents',
     'getTeacherAppreciationTeachers', 'exportExamQuestionPaperAudit', 'getDashboardEnvironment_', 'WEB_APP_DEPLOYMENT_NAME', 'WEB_APP_DEPLOYMENT_DATETIME',
     'examQpRandom_',
@@ -102,6 +107,7 @@ const PROVIDED = ['LockService', 'apsDashboardUrl_', 'getGoogleProfileName_', 'S
   'classMeetLiveSnapshot_', 'classMeetApplyLive_',
   // v0.32.0 tickets owned by Azure SQL: the email goes to Azure's outbox (sent after the save is stored); attachments are uploaded to
   // Drive through Apps Script (signed action tkAttach) at the point Code.gs uploads them
+  'Classroom', 'AdminDirectory', 'AdminReports', // v0.35.0: Google reads through the service account (src/gas/jobsRuntime.ts googleReads)
   'apsGmailSend_', 'tkSaveAttachments_', 'tkTicketUrl_', 'lvApplyToCapturedAttendance_', // v0.33.0: Leave — attendance marked in Apps Script
   // chat is not on Azure yet: a constant chat version, so the page never reloads a chat it cannot load here
   'chatVersion_',
@@ -112,7 +118,7 @@ const PROVIDED = ['LockService', 'apsDashboardUrl_', 'getGoogleProfileName_', 'S
 // (slAudit_ appends to APS_SCHOOL_LEAVE_AUDIT_LOG; Azure does not write it.)
 // Apps Script globals: any the copied code uses must be provided by the runtime (checked — nothing can be undefined).
 const APPS_SCRIPT_GLOBALS = ['Sheets', 'SpreadsheetApp', 'CacheService', 'PropertiesService', 'Utilities', 'Session', 'Logger', 'HtmlService', 'ContentService', 'Drive', 'People', 'Gmail', 'Calendar', 'XmlService', 'Charts', 'Maps', 'Classroom', 'ScriptApp', 'UrlFetchApp', 'DriveApp', 'GmailApp', 'MailApp', 'LockService', 'AdminDirectory', 'AdminReports'];
-const FORBIDDEN_CALLS = /ScriptApp|Classroom\.|UrlFetchApp|GmailApp|MailApp|DriveApp|AdminDirectory|AdminReports/; // v0.13.0: LockService provided (Azure serialises Special Classes saves itself) // property writes are allowed: the runtime keeps them in the request only (Phase 3)
+const FORBIDDEN_CALLS = /ScriptApp|UrlFetchApp|GmailApp|MailApp|DriveApp/; // v0.35.0: Classroom / AdminDirectory / AdminReports READS are provided (service account; a change is refused) // v0.13.0: LockService provided (Azure serialises Special Classes saves itself) // property writes are allowed: the runtime keeps them in the request only (Phase 3)
 
 /** True when a '/' at position j starts a regex literal (not division): previous non-space char is an operator/bracket or a keyword. */
 function regexStart(src, j) {

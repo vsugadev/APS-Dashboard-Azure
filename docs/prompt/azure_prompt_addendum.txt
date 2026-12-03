@@ -628,3 +628,10 @@ header is longer, or Code.gs fails quietly in the mock.
   Apps Script r152: hooks in the 7 saves; mirror of APS_SCHOOL_LEAVES → slInvalidate_; doGet hook apsAzurePrimaryPage_ (AZURE_PRIMARY=
   redirect + valid AZURE_DASHBOARD_URL; never for ?code / ?error / ?stay=1; ticket carried only when it matches the ticket pattern).
   RULE: saves that touch Classroom / Drive / Zoho / Script Properties / job-written sheets stay in Apps Script until their dependency moves.
+- v0.35.0 (Apps Script r153): CLASSROOM READ SCREENS. jobsRuntime.googleReads(api, needApi, onWrite) = shared Google read layer
+  (Classroom list/get, AdminDirectory.Users.get, AdminReports reads; REST through the service account; unknown answer → needApi +
+  NeedData, run.ts fetches 6 at a time via ctx.googleFetch and runs the pass again). The screen runtime provides Classroom /
+  AdminDirectory / AdminReports from it (onWrite throws READ_ONLY_MSG); without the service account they throw "not available".
+  gen-gas-scope FEATURES.classroomReads: getExaminationCourseOptions, previewExaminationAnnouncement, previewExaminationClasswork,
+  searchExaminationAnnouncement, getAddStudentContext → READS2; removed from READ_THROUGH. Apps Script r153: AZURE_BRIDGE_READS_
+  trimmed to the same list (AzureBridge.gs only; Code.gs unchanged).

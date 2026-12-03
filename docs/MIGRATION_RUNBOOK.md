@@ -1,4 +1,4 @@
-# APS Dashboard → Azure: migration runbook (v0.34.0 + Apps Script r152)
+# APS Dashboard → Azure: migration runbook (v0.35.0 + Apps Script r153)
 
 *2026-12-02. The remaining migration work, in order. Every step can be undone, and Code.gs (the Apps Script dashboard) stays
 the working backup the whole time. Scripts in `tools/` only read, unless a step says otherwise. None of them prints a secret.*
@@ -182,12 +182,16 @@ Do these in order. Each step can be undone, and Apps Script stays deployed and w
 **Backup / rollback:** `…/exec?stay=1` opens the Apps Script dashboard directly at any time. To stop sending people to Azure, delete
 `AZURE_PRIMARY`. To move saves back, remove the table names from `TABLES_OWNER` on both sides (the Sheets are already current).
 
-**Still in Apps Script after v0.34.0** (they need Google access or jobs Azure does not have yet): saves that change Google Classroom
+**Still in Apps Script after v0.35.0** (they need Google access or jobs Azure does not have yet): saves that change Google Classroom
 (add / move / remove students, examination publishing, coverage apply, temp teachers), Drive (exam paper PDFs, backups, letters,
 certificates), Zoho, the settings kept as Script Properties (live / class status, stages, configs), attendance corrections (the
 attendance sync writes those sheets), grade / timing change requests (their numbers come from a Script Property counter) and the
 background jobs. Those move with the Classroom write / Drive scopes, the settings move (Phase 6) and the native jobs (after their week
 of MATCH).
+
+**v0.35.0 / r153:** the five Classroom-only read screens (examination course options, announcement / classwork preview,
+announcement search, Add Student class list) are answered by Azure through the service account. Deploy Azure v0.35.0 first,
+then r153 (AzureBridge.gs → New version); r153 stops Apps Script answering those five for Azure.
 
 **Next Phase 5 steps:** coverage, exams, letters, attendance — one at a time, the same way.
 

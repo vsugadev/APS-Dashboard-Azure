@@ -51,6 +51,7 @@ import { registerParallelRun, MssqlFeedbackStore, readinessLines, type Readiness
 import { ShadowComparer, MssqlShadowStore, bridgeAppsScriptRunner } from './parallel/shadow';
 import { TimedJobScheduler, bridgeScheduleSource, parseTimedList } from './jobs/timed';
 import { NativeShadow, MssqlShadowRunStore, noteUserActivity } from './jobs/nativeShadow';
+import { googleApiFetcher } from './jobs/nativeJobs';
 import { parseNativeList } from './jobs/nativeJobs';
 import { MailJobRunner, MssqlMailJobStore, liveMailJobDeps, parseMailJobList } from './mail/mailJobs';
 
@@ -106,6 +107,7 @@ export function createContext(cfg: AppConfig): AppContext {
     else console.warn('[Tables] TABLES_OWNER is set but the Apps Script bridge is not — without it the Google Sheet backup could not be kept current, so Apps Script keeps owning these tables.');
   }
   const out: AppContext = { cfg, data, live, heartbeat, sessions, chat, classLive, feedback, tables, google: googleAuth(cfg), nonces: new StateNonces(600_000, Date.now, StateNonces.keyFromSecret(cfg.oauthClientSecret)) } as AppContext;
+  if (cfg.dataMode !== 'fixture' && cfg.serviceAccountJson) out.googleFetch = googleApiFetcher(serviceAccountTokenProvider(cfg)); // v0.35.0: Classroom reads of the copied screens
   ctxRef = out;
   return out;
 }
