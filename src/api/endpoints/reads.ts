@@ -97,9 +97,33 @@ export const READS2: Record<string, string[]> = {
     'loadZohoSyncStudents'
   ],
   'Tamil Thadam': [
-    'searchTamilThadamStudents'
+    'searchTamilThadamStudents',
+    'getTamilThadam' // v0.31.0: was read through Apps Script
+  ],
+  // v0.31.0 (speed): screens that went to Apps Script although they need no Google service beyond the spreadsheets
+  'Moved from Apps Script (v0.31.0)': [
+    'getWeeklyPanelData',
+    'getMyExamQuestionPapers',
+    'resolveTicketStudent',
+    'getAppreciationCertificateStudents',
+    'getTeacherAppreciationTeachers',
+    'exportExamQuestionPaperAudit'
   ]
 };
+
+/** v0.31.0: Admin → deployment information. Code.gs answers its own constants + the Apps Script web app address
+ *  (ScriptApp.getService().getUrl()), which is the bridge's /exec address — no Apps Script round trip needed. */
+export function registerDeploymentInfo(reg: Registry): void {
+  reg.register('getAdminWebAppDeploymentInfo', async (ctx, [token]) => {
+    const s = await requireSession(ctx, token);
+    return gasRun(ctx, { email: s.email, role: s.role }, (S) => {
+      S.requireValidSession_(token);
+      if (!S.isAdminRole_(s.role)) throw new Error('Only Admin users can view deployment information.');
+      return { name: S.WEB_APP_DEPLOYMENT_NAME, dateTime: S.WEB_APP_DEPLOYMENT_DATETIME, environment: S.getDashboardEnvironment_(),
+        url: /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(ctx.cfg.appsScriptBridgeUrl || '') ? ctx.cfg.appsScriptBridgeUrl : '' };
+    }, { key: 'getAdminWebAppDeploymentInfo' });
+  });
+}
 
 export function registerReads2(reg: Registry): void {
   for (const name of Object.values(READS2).flat()) {

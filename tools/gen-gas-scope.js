@@ -44,6 +44,14 @@ const FEATURES = {
   hmvp: ['hmvpScopeForViewer_', 'hmvpScoped_', 'hmvpCourseAllowed_', 'hmvpFilterCourses_', 'hmvpCourseIdSet_', 'isAdminOrHmForCourse_', 'hmvpRoleLabel_',
     'hmvpActiveFor_', 'hmvpReadAll_', 'hmvpReadAllRaw_', 'hmvpActiveEmailSet_', 'hmvpParseScope_', 'hmvpScopeOptions_', 'hmvpScopeText_', 'hmvpBool_', 'hmvpCellText_',
     'getHmVpAssignments', 'hmvpRequireAdmin_', 'hmvpPublic_'],
+  // v0.31.0 (speed): screens that went to Apps Script although they need no Google service beyond the spreadsheets
+  // (read-through since v0.14.0 / v0.25.2) — now the copied Code.gs on Azure; their Script Property writes stay in the request
+  reads3: ['getWeeklyPanelData', 'getMyExamQuestionPapers', 'getTamilThadam', 'resolveTicketStudent', 'getAppreciationCertificateStudents',
+    'getTeacherAppreciationTeachers', 'exportExamQuestionPaperAudit', 'getDashboardEnvironment_', 'WEB_APP_DEPLOYMENT_NAME', 'WEB_APP_DEPLOYMENT_DATETIME',
+    'examQpRandom_',
+    'TD_BOOK_MEMO_', 'TEACHER_STAR_POINTS_SHEET_NAME', 'examQpClean_', 'examQpNewId_', 'tdBook_',
+    'APPRECIATION_LETTER_TYPE', 'EXAM_QP_SUMMARY_HEADER', 'TD_ACTIVITY_HEADER_', 'TD_BADGES_DEFAULT_', 'TD_BADGE_HEADER_', 'TD_METRICS_', 'TD_METRIC_OF_TYPE_', 'TD_SBADGE_HEADER_', 'TD_STREAK_MILESTONES_', 'TD_STUDENT_HEADER_', 'TD_STUDENT_SHEET_', 'cctCell_', 'examQpAppendAtomic_', 'examQpAuditRow_', 'examQpRowFromObject_', 'getOrCreateTeacherStarPointsSheet_', 'tdAyOf_', 'tdDate_', 'tdSheet_',
+    'EXAM_QP_EVENTS', 'TD_CACHE_SECONDS_', 'TD_FUTURE_METRICS_', 'TD_LEVELS_', 'TD_MONTHS_', 'TD_TYPES_', 'computeTeacherSummaryFromRows_', 'examIsAllowedCourseName_', 'examQpAudit_', 'examQpNoteWindowOpened_', 'examQpSummariesFor_', 'readParentFeedbackRows_', 'slMarkAvailability_', 'summarizeTeacherStars_', 'tdAyEnded_', 'tdAyLabel_', 'tdBadges_', 'tdCurrentAy_', 'tdDerive_', 'tdLevel_', 'tdPersist_', 'tdPositive_', 'tdScore_', 'tdStored_', 'tdViewAudit_', 'tdViewer_', 'teacherAppreciationRoster_', 'tkResolveStudent_', 'updateTeacherAvailabilityRealtimeCache_'],
   // v0.27.0 (Phase 5 step 2): saves of the tables owned by Azure SQL run on Azure — the Code.gs functions themselves, against
   // writable copies of ONLY their own sheets (src/db/tablesOwner.ts); everything else they touch stays read-only.
   tables: ['saveDashboardUserRole', 'deleteDashboardUserRole', 'getDashboardUserRoles', 'getOrCreateUserRoleSheet_', 'requireSuperAdminViewer_',

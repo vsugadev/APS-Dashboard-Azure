@@ -105,6 +105,65 @@ Rules:
 
 ---
 
+## B0.R RESPONSIVE LAYOUT — every APS screen, desktop to phone (agreed 2026-11-25, Parent Portal v0.2.1)
+
+Applies to every page and every future UI change (APS Parent Portal, Azure APS Dashboard pages built by us, emails excepted).
+UI/layout only: never change business logic, API, database, authentication or validation to achieve it.
+
+- **Mobile-first CSS with standard breakpoints:** phone < 768 px · tablet 768–1024 px · desktop > 1024 px · large desktop > 1440 px.
+  No layout that only works at one screen size.
+- **Desktop / laptop:** use the browser width. Main content ≈ 80–90 % of the window (side padding about 5 vw), with a maximum
+  container width (Parent Portal: 1680 px) so large screens are not over-stretched. No narrow ~400–500 px centred column for
+  signed-in pages (short sign-in / register / reset forms may stay ~480 px for readability).
+- **Forms:** one column on a phone; two columns from 768 px for related fields (First / Last name, Mobile / WhatsApp,
+  City / State, ZIP / Country); long fields (street address, comments, textareas) span the full width. Submit buttons ≥ 260 px
+  on desktop, full width on a phone. Controls `width: 100%`, never fixed pixel widths.
+- **Phone:** everything inside 100 % of the viewport — no horizontal scrolling; 16 px side padding (12–20 px); text wraps
+  (`overflow-wrap`); tap targets ≥ 44 px; navigation becomes a menu (hamburger) button below 900 px, horizontal with the active
+  page highlighted on desktop.
+- **Tables:** inside a horizontal scroll container (only the table scrolls, never the page). Cards: responsive padding;
+  card lists flow as an auto-fill grid (one per row on a phone).
+- **Basics:** `box-sizing: border-box` everywhere; `html, body { overflow-x: hidden }`; `min-width: 0` on grid/flex children;
+  images `max-width: 100%`; colours only from the B0.T tokens; spacing from the spacing tokens.
+- **Verify before every UI release** with screenshots (Playwright) at 1920×1080, 1440×900, 1280×800, 1024×768, 768×1024,
+  430×932, 390×844 and 375×667, and an automatic check that the page is never wider than the viewport
+  (`document.documentElement.scrollWidth <= innerWidth`).
+
+---
+
+## B0.Z CONTACT, ADDRESS, SHIPPING & TIME-ZONE ACCURACY (agreed 2026-11-25, Parent Portal v0.3.0)
+
+APS families live worldwide. Every screen, email and export that shows contact data, an address or a class time follows this.
+
+- **Class time = APS schedule, always in `America/New_York`.** It is the authoritative value (store the APS slot, e.g. the Zoho
+  "Preferred Class Timing" value, plus `aps_timezone`). The student's local time is ONLY a calculated view and is never stored
+  as the schedule. Never show a time without its zone: always "APS Time: Saturday 12:00 PM – 1:30 PM ET" AND "Your student's
+  local time: Saturday 9:00 AM – 10:30 AM PT" — on add student, confirmation, household page, emails, admin views, and every
+  future screen (enrollment / payment confirmation, class-change request / approval, Google Classroom info).
+- **Conversion:** IANA zones only (`America/New_York`, `Asia/Kolkata`, …), worked out for a real class date, so daylight saving,
+  the day of the week, end-time-after-midnight and date changes are always right. Never a fixed offset ("EST = UTC-5"). Say
+  "Eastern Time (ET)", not "EST". One shared implementation (Parent Portal: `public/schedule.js`, used by browser and server).
+- **Student time zone:** suggested from address country + device + saved value; if not confident, the parent must choose from a
+  searchable list (city examples). Never guess silently. A time-zone change NEVER changes the APS class — show old and new local
+  times and "Your APS class time has NOT changed"; a real change goes through a class-change / Service Request.
+- **Confirmations:** the parent ticks "I understand APS schedules classes using Eastern Time …" before an enrollment is final;
+  existing registrations get "Action required" until confirmed.
+- **Phones:** international (country code + number), validated with libphonenumber rules, stored normalised as E.164 plus the
+  ISO country. Mobile / WhatsApp is required and must be verified (email code now — free; SMS later behind the same API); a
+  changed number is unverified until verified again. "Preferred Number to Contact" (Mobile / WhatsApp or Other) is required.
+  WhatsApp may equal the mobile or be a separate validated number.
+- **Mailing address:** required; international fields (line 1, line 2, city / town, state / province / region where needed,
+  postal / ZIP where the country has one, ISO country); country-specific checks; optional autocomplete (Azure Maps, server-side,
+  cached) and an optional GPS check that only WARNS ("Address is correct – Continue"); explicit confirmation checkbox before
+  registration. Addresses are immutable rows (`pp.addresses`): a change adds a row and closes the old one, so shipments
+  (`pp.shipments`) keep the address used at the time. Device GPS coordinates are never stored or returned.
+- **Privacy:** contact / address / verification details only for the family and authorised APS admins; no codes, tokens, GPS or
+  validation responses in logs, audit details or other users' views.
+- **Cost / performance:** no paid service without approval (SMS needs a decision); external lookups only from the server, cached;
+  never re-geocode or call a service just to display a stored value.
+
+---
+
 ## B1. Projects and folders
 
 Azure project (this repository):
@@ -537,3 +596,9 @@ header is longer, or Code.gs fails quietly in the mock.
   codes in the persistent cache; started/ended marks = Apps Script's live marks merged with Azure's own, 2 days; directory answers kept 6 h;
   Join clicks from the Azure session, roster/window rules of Code.gs). RoutedClassLive: AZURE_CLASS_LIVE on | compare (Apps Script shown,
   compared ≤1/min, hourly line) | native (Azure; Apps Script fallback) | off. writes.ts: recordMeetJoinClick also noteJoin (session email).
+- v0.31.0 (Apps Script r149): SPEED — 8 READ_THROUGH screens moved to Azure. gen-gas-scope FEATURES.reads3 (+ their closure):
+  getWeeklyPanelData, getMyExamQuestionPapers, getTamilThadam, resolveTicketStudent, getAppreciationCertificateStudents,
+  getTeacherAppreciationTeachers, exportExamQuestionPaperAudit → READS2 (registerReads2; parity test 6 viewers); getAdminWebAppDeploymentInfo →
+  registerDeploymentInfo (Code.gs constants + getDashboardEnvironment_ + the bridge /exec URL only when it is a script.google.com exec URL).
+  Removed from READ_THROUGH and AzureBridge.gs AZURE_BRIDGE_READS_ (lists stay identical). Live allow-list + TAMIL_THADAM_CERTIFICATE_YEARS
+  (both sides). Deploy order: Azure first, then Apps Script (r149 refuses those 8 names from an older Azure).

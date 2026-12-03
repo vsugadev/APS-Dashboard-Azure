@@ -63,13 +63,13 @@ export const WRITE_THROUGH: string[] = [
  * tested). Nothing is cached or refreshed afterwards. Ported natively one by one later; then they leave this list.
  * Not here: chat (polled often), the exam download / preview ticket protocol (Apps Script caches + Promise).
  */
+// v0.31.0: getWeeklyPanelData, getMyExamQuestionPapers, getTamilThadam, resolveTicketStudent, getAppreciationCertificateStudents,
+// getTeacherAppreciationTeachers, exportExamQuestionPaperAudit and getAdminWebAppDeploymentInfo now run on Azure (src/api/endpoints/reads.ts)
 export const READ_THROUGH: string[] = [
-  'checkZohoConnection', 'exportExamQuestionPaperAudit', 'exportGrading', 'getAddStudentContext', 'getAdminWebAppDeploymentInfo', 'getAssignmentMonitoringAdmin',
+  'checkZohoConnection', 'exportGrading', 'getAddStudentContext', 'getAssignmentMonitoringAdmin',
   'getExamQuestionPaperContext', 'getExaminationCourseOptions', 'getGradingData', 'getMaintenanceStatus', 'getMeetPreviewData', 'getMissingGradingAdmin',
-  'getTamilThadam', 'getTeacherAppreciationData', 'getTicketAttachment', 'getZohoFieldMapping', 'getZohoSyncStatus', 'previewExaminationAnnouncement',
-  'previewExaminationClasswork', 'previewZohoStudentSync', 'searchExaminationAnnouncement', 'getChatMessages', 'getMyExamQuestionPapers', 'getWeeklyPanelData',
-  'resolveTicketStudent',
-  'getAppreciationCertificateStudents', 'getTeacherAppreciationTeachers', // v0.25.2 (r143)
+  'getTeacherAppreciationData', 'getTicketAttachment', 'getZohoFieldMapping', 'getZohoSyncStatus', 'previewExaminationAnnouncement',
+  'previewExaminationClasswork', 'previewZohoStudentSync', 'searchExaminationAnnouncement', 'getChatMessages',
 ];
 /** v0.14.0: Azure's front door ends a browser request after ~230 s, so Azure gives up at 220 s. Apps Script keeps going
  *  (≤ 6 minutes) and the action still completes there. */

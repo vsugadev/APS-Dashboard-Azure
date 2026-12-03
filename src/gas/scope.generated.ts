@@ -8323,6 +8323,736 @@ function hmvpPublic_(a) {
     active: a.active, createdAt: a.createdAt, createdBy: a.createdBy, updatedAt: a.updatedAt, updatedBy: a.updatedBy };
 }
 
+function getWeeklyPanelData(sessionToken) {
+  var session = requireValidSession_(sessionToken);
+  var allCourses = readAllCoursesFromCache_();
+  var ctx = getViewerContext_(allCourses, { email: session.email, role: session.role }); // { email, role, courses } — already role-filtered, same as getDashboardData
+  var weekId = getCurrentWeekId_();
+  var weekLabel = getWeekLabel_(weekId);
+  var result = { weekId: weekId, weekLabel: weekLabel, role: ctx.role };
+
+  result.availability = buildAvailabilityBoard_(ctx.courses, weekId);
+  try { slMarkAvailability_(result.availability, ctx.courses, weekId); } catch (eSL) { /* informational */ } // r110
+  // Seed the lightweight realtime availability cache from the authoritative Sheet
+  // once per weekly-panel load; subsequent 2-second polls read only Script Properties.
+  try { updateTeacherAvailabilityRealtimeCache_(weekId, result.availability); } catch (eRt) { console.warn('[Storage] availability overlay not saved: ' + (eRt && eRt.message)); } // r103: display-only overlay
+
+  if (isAdminOrHm_(ctx.role) || ctx.role === VCFO_AMCHSTS_BOD_ROLE) {
+    var teacherEmails = {};
+    ctx.courses.forEach(function (c) {
+      var t = primaryTeacherOf_(c);
+      if (t && t.email) teacherEmails[normalizeEmail_(t.email)] = t;
+    });
+    var allFeedbackRows = readParentFeedbackRows_(); // read once, summarize every teacher from this same array
+    result.teacherPerformance = Object.keys(teacherEmails).map(function (key) {
+      var t = teacherEmails[key];
+      var summary = computeTeacherSummaryFromRows_(allFeedbackRows, t.email);
+      summary.teacherName = t.name;
+      return summary;
+    }).sort(function (a, b) { return (b.totalStars || 0) - (a.totalStars || 0); });
+  } else if (ctx.role === 'teacher') {
+    var mySummary = summarizeTeacherStars_(ctx.email);
+    mySummary.teacherName = findDisplayName_(allCourses, ctx.email);
+    result.teacherPerformance = [mySummary];
+  } else if (ctx.role === 'student') {
+    var allFeedbackForStudent = readParentFeedbackRows_(); // read once, reused below for this week's own rows AND every enrolled teacher's summary
+    var weekFeedback = allFeedbackForStudent.filter(function (r) { return r.weekId === weekId && normalizeEmail_(r.studentEmail) === ctx.email; });
+    var byCourse = {};
+    weekFeedback.forEach(function (r) { byCourse[r.courseId] = r; });
+    result.myClasses = ctx.courses.map(function (c) {
+      var teacher = primaryTeacherOf_(c);
+      var mine = byCourse[c.id];
+      return {
+        courseId: c.id, courseName: c.name, section: c.section,
+        teacherEmail: teacher ? teacher.email : '', teacherName: teacher ? teacher.name : '',
+        myFeedback: mine ? { thumbs: mine.thumbs, stars: mine.stars, updatedAt: mine.updatedAt } : null,
+        teacherSummary: teacher ? computeTeacherSummaryFromRows_(allFeedbackForStudent, teacher.email) : null
+      };
+    });
+  }
+
+  return result;
+}
+
+function getMyExamQuestionPapers(sessionToken) {
+  apsRequireTabForToken_(sessionToken, 'exam.questionPaper'); // r56: Admin Control → Access Control
+  const v = examQpViewer_(sessionToken);
+  if (!v.isStudent) throw new Error('Only students have personal question papers.');
+  const nowMs = Date.now();
+  const courses = readAllCoursesFromCache_().filter(function (c) { return examIsAllowedCourseName_(c.name) && courseHasStudentEmail_(c, v.email); });
+  const byId = {};
+  courses.forEach(function (c) { byId[String(c.id)] = c; });
+  let me = { name: '', email: v.email, apsId: getAPSIdFromEmail(v.email) };
+  courses.some(function (c) { const s = (c.students || []).filter(function (x) { return normalizeEmail_(x.email) === v.email; })[0]; if (s && s.name) { me.name = s.name; return true; } return false; });
+  const records = examQpReadRecords_().filter(function (r) {
+    if (!byId[r.Course_ID]) return false;
+    if (r.Status !== EXAM_QP_STATUS.PUBLISHED && !(r.Status === EXAM_QP_STATUS.CANCELLED && r.Published_Date_Time)) return false;
+    const w = examQpWindowOf_(r);
+    return !!w && w.close.getTime() + EXAM_QP_CONFIG.STUDENT_HISTORY_DAYS * 86400000 > nowMs;
+  });
+  const mine = examQpSummariesFor_(records.map(function (r) { return r.Question_Paper_ID; }), v.email);
+  const viewAudits = [];
+  const papers = records.map(function (r) {
+    const w = examQpWindowOf_(r);
+    let state = 'WAITING';
+    if (r.Status === EXAM_QP_STATUS.CANCELLED) state = 'CANCELLED';
+    else if (examQpBool_(r.Locked)) state = 'LOCKED';
+    else if (nowMs >= w.close.getTime()) state = 'CLOSED';
+    else if (nowMs >= w.release.getTime()) state = 'AVAILABLE';
+    const s = mine[r.Question_Paper_ID] || {};
+    const cache = CacheService.getScriptCache();
+    const viewKey = 'examQpView_' + r.Question_Paper_ID + '_' + Utilities.base64EncodeWebSafe(v.email).slice(0, 40);
+    if (!cache.get(viewKey)) { cache.put(viewKey, '1', 21600); viewAudits.push({ type: EXAM_QP_EVENTS.STUDENT_VIEWED_EXAM, examId: r.Exam_ID, qpId: r.Question_Paper_ID, className: r.Class_Name, studentName: me.name, result: state }); }
+    if (state === 'AVAILABLE') examQpNoteWindowOpened_(r, viewAudits);
+    return {
+      questionPaperId: r.Question_Paper_ID, examId: r.Exam_ID, examTitle: r.Exam_Title, className: r.Class_Name, shortClass: String(r.Class_Name).split('|')[0].trim(),
+      grade: r.Grade, teacherName: r.Teacher_Name, state: state, releaseAt: w.release.getTime(), closeAt: w.close.getTime(), startAt: w.start.getTime(),
+      releaseLabel: examQpLabel_(w.release), releaseTimeLabel: examQpTimeLabel_(w.release), releaseLongLabel: examQpLongLabel_(w.release),
+      closeLabel: examQpLabel_(w.close), startLabel: examQpLabel_(w.start), myDownloadCount: Number(s.Download_Count || 0),
+      myLastDownload: s.Last_Download_Date_Time ? examQpLabel_(examQpParseTs_(s.Last_Download_Date_Time)) : '',
+      myFirstDownload: s.First_Download_Date_Time ? examQpLabel_(examQpParseTs_(s.First_Download_Date_Time)) : '',
+      myDownloadKey: Number(s.Download_Count || 0) ? (s.Download_Key || examQpDownloadKey_(r.Question_Paper_ID, v.email)) : '' // shown again after the first download
+    };
+  }).sort(function (a, b) { return a.releaseAt - b.releaseAt; });
+  if (viewAudits.length) examQpAudit_(v, viewAudits);
+  return { serverNow: Date.now(), student: me, papers: papers };
+}
+
+function getTamilThadam(sessionToken, opts) {
+  var me = tdViewer_(sessionToken, opts), email = me.email;
+  var curAy = tdCurrentAy_(), ay = String(opts && opts.year || curAy);
+  if (!/^\d{4}-\d{4}$/.test(ay)) ay = curAy;
+  if (me.admin) tdViewAudit_(me, ay);
+  var tag = function (r) { if (me.admin) { r = JSON.parse(JSON.stringify(r)); r.viewer = { mode: 'admin', readOnly: true, studentEmail: email }; } return r; };
+  var cache = CacheService.getScriptCache(), ck = 'td_v1_' + email + '_' + ay;
+  try { var hit = cache.get(ck); if (hit) return tag(JSON.parse(hit)); } catch (e) { /* recompute */ }
+  var courses = readAllCoursesFromCache_().filter(function (c) { return courseHasStudentEmail_(c, email); });
+  var mine = courses.filter(function (c) { return courseNameMatches_(c.name); })[0] || courses[0] || null;
+  var stu = mine ? (mine.students || []).filter(function (s) { return normalizeEmail_(s.email) === email; })[0] : null;
+  var name = stu ? personDisplayNameServer_(stu.name) : email.split('@')[0];
+  var apsId = getAPSIdFromEmail(email), p = mine ? parseAPSClassroomName(mine.name) : {};
+  var badgesDef = tdBadges_(), stored = null;
+  try { stored = tdStored_(email, ay); } catch (eS) { console.warn('[TamilThadam] storage: ' + (eS && eS.message)); stored = { rowNum: 0, acts: [], badges: {}, years: [] }; }
+  var d = null, acts, streak = { current: 0, best: 0 };
+  if (ay === curAy) {
+    d = tdDerive_(email);
+    acts = d.acts.filter(function (a) { return a.ay === ay; });
+    streak = { current: d.raw.streak || 0, best: d.raw.bestStreak || 0 };
+  } else {
+    acts = stored.acts; // an earlier year: its saved snapshot (source data of that year is archived)
+  }
+  var score = tdScore_(acts, badgesDef);
+  if (ay !== curAy) streak.best = score.metrics.bestStreak;
+  if (ay === curAy && stored.sh) { try { var lock = LockService.getScriptLock(); if (lock.tryLock(8000)) { try { tdPersist_(email, name, apsId, ay, acts, score, {}, stored, streak); } finally { lock.releaseLock(); } } } catch (eP) { console.warn('[TamilThadam] persist: ' + (eP && eP.message)); } }
+  var m = score.metrics, lvl = tdLevel_(m.points), src = d ? d.sources : { attendance: true, grading: true, appreciation: true }, raw = d ? d.raw : {};
+  var badges = badgesDef.map(function (b) {
+    var future = TD_FUTURE_METRICS_.indexOf(b.metric) > -1, got = score.earned[b.id];
+    return { id: b.id, name: b.name, ta: b.ta, icon: b.icon, earned: !!got, date: got || '', desc: got ? b.desc : '', hint: got ? '' : b.hint, comingSoon: future && !got };
+  });
+  // "This week" = the latest class weekend (Fri–Sun) on or before today, plus the days after it (homework handed in mid-week)
+  var nowD = new Date(), todayStr = Utilities.formatDate(nowD, APS_TZ, 'yyyy-MM-dd'), back = (easternDayOfWeek_(nowD) + 2) % 7;
+  var wkStart = Utilities.formatDate(new Date(new Date(todayStr + 'T12:00:00Z').getTime() - back * 86400000), 'UTC', 'yyyy-MM-dd');
+  var thisWeek = acts.filter(function (a) { return a.date >= wkStart && a.date <= todayStr; });
+  var recent = acts.slice(-8).reverse();
+  var months = {}; acts.forEach(function (a) { var mo = Number(a.date.slice(5, 7)), k = TD_MONTHS_[(mo + 4) % 12]; months[k] = (months[k] || 0) + a.pts; });
+  var startYear = Number(ay.split('-')[0]);
+  var journey = TD_MONTHS_.slice(1, 10).map(function (mn, i) { return { month: mn, year: i < 4 ? startYear : startYear + 1, points: months[mn] || 0 }; });
+  // milestones along the journey (positive only)
+  var miles = [], cum = 0, firstBadge = Object.keys(score.earned).map(function (k) { return score.earned[k]; }).sort()[0], counters = {}, classesSeen = 0;
+  acts.forEach(function (a, i) {
+    var before = cum; cum += a.pts;
+    if (i === 0) miles.push({ date: a.date, icon: '🌱', text: 'First Tamil Thadam activity!' });
+    counters[a.type] = (counters[a.type] || 0) + 1;
+    if (a.type === 'CLASS') { classesSeen++; if (classesSeen === 3) miles.push({ date: a.date, icon: '👏', text: '3 classes joined!' }); }
+    if (counters[a.type] === 1 && { HOMEWORK: 1, QUIZ: 1, PROJECT: 1, EXAM: 1, APPRECIATION: 1 }[a.type]) miles.push({ date: a.date, icon: TD_TYPES_[a.type].icon, text: 'First ' + TD_TYPES_[a.type].label.toLowerCase() + '!' });
+    if (a.type === 'STREAK') miles.push({ date: a.date, icon: '🔥', text: a.desc });
+    TD_LEVELS_.forEach(function (l) { if (l.min > 0 && before < l.min && cum >= l.min) miles.push({ date: a.date, icon: l.icon, text: 'Reached ' + l.ta + ' (' + l.en + ') — ' + l.min + ' points!' }); });
+  });
+  if (firstBadge) miles.push({ date: firstBadge, icon: '🏅', text: 'First badge earned!' });
+  miles.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+  var pct = function (a, b) { return b > 0 ? Math.round(100 * a / b) : null; };
+  var progress = [
+    { key: 'attendance', icon: '🎯', label: 'Classes joined', value: src.attendance ? (raw.attWeeks ? m.classes + ' classes' : null) : null, sub: src.attendance && raw.attWeeks ? pct(raw.attJoined, raw.attWeeks) + '% of your class weeks' : '', msg: 'Great job joining your Tamil class! Keep your learning journey going.' },
+    { key: 'homework', icon: '📚', label: 'Homework completed', value: src.grading && raw.hwAssigned ? pct(raw.hwDone, raw.hwAssigned) + '%' : null, sub: src.grading && raw.hwAssigned ? m.homework + ' activities completed' : '', msg: 'Excellent effort! Every completed activity strengthens your Tamil skills.' },
+    { key: 'quizzes', icon: '📝', label: 'Quizzes completed', value: src.grading && (m.quizzes || raw.hwAssigned) ? String(m.quizzes) : null, sub: '', msg: 'Every quiz is another opportunity to learn.' },
+    { key: 'projects', icon: '🧩', label: 'Projects completed', value: src.grading && (m.projects || raw.hwAssigned) ? String(m.projects) : null, sub: '' },
+    { key: 'exams', icon: '🎓', label: 'Examinations completed', value: src.grading && (m.exams || raw.hwAssigned) ? String(m.exams) : null, sub: '' },
+    { key: 'fullClasses', icon: '🌟', label: 'Whole-class participation', value: src.attendance && raw.attWeeks ? String(m.fullClasses) : null, sub: 'classes you stayed for from start to end' },
+    { key: 'appreciation', icon: '💌', label: 'Teacher appreciation', value: m.appreciations ? String(m.appreciations) : null, sub: m.appreciations ? 'certificates received' : '' },
+    { key: 'speaking', icon: '🎤', label: 'Speaking activities', value: null, comingSoon: true },
+    { key: 'reading', icon: '📖', label: 'Reading activities', value: null, comingSoon: true },
+    { key: 'cultural', icon: '🎭', label: 'Cultural activities', value: null, comingSoon: true }
+  ].filter(function (x) { return !((x.key === 'appreciation' || x.key === 'quizzes' || x.key === 'projects' || x.key === 'exams' || x.key === 'fullClasses') && (x.value === '0' || (x.key === 'appreciation' && !x.value))); }) // a zero is never shown — the item appears with the first one
+   .map(function (x) { if (x.value === null && !x.comingSoon) x.comingSoon = true; return x; });
+  var ended = tdAyEnded_(ay), certNo = '';
+  if (ended && m.activities) {
+    var sig = Utilities.computeHmacSha256Signature(email + '|' + ay, 'APS-TAMIL-THADAM');
+    certNo = 'TT-' + ay.slice(2, 4) + ay.slice(7, 9) + '-' + apsId + '-' + sig.slice(0, 3).map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join('').toUpperCase();
+  }
+  var result = {
+    student: { name: name, firstName: String(name).split(' ')[0], apsId: apsId === 'APSXXX' ? '' : apsId, grade: p.nilai ? zhGradeLabel_(p.nilai) : '', classroom: mine ? String(mine.name).split('|')[0].trim() : '' },
+    year: ay, yearLabel: tdAyLabel_(ay), years: [curAy].concat(stored.years.filter(function (y) { return y !== curAy; })).sort().reverse(), current: ay === curAy,
+    points: m.points, badgeCount: Object.keys(score.earned).length, streak: streak.current, bestStreak: streak.best, level: lvl, empty: !m.activities,
+    message: tdPositive_(m, streak.current), badges: badges, progress: progress,
+    thisWeek: thisWeek.map(function (a) { return { icon: TD_TYPES_[a.type].icon, label: TD_TYPES_[a.type].label, desc: a.desc, pts: a.pts, date: a.date }; }),
+    weekPoints: thisWeek.reduce(function (s, a) { return s + a.pts; }, 0),
+    recent: recent.map(function (a) { return { icon: TD_TYPES_[a.type].icon, label: TD_TYPES_[a.type].label, desc: a.desc, pts: a.pts, date: a.date, msg: TD_TYPES_[a.type].msg }; }),
+    journey: journey, milestones: miles.slice(-12), streakMessage: streak.current >= 10 ? '🔥 ' + streak.current + ' Weeks — Tamil Thadam Champion!' : streak.current >= 6 ? '🔥 ' + streak.current + ' Weeks — Excellent Consistency!' : streak.current >= 4 ? '🔥 ' + streak.current + ' Weeks — Great Start!' : streak.current >= 1 ? '🔥 ' + streak.current + ' week' + (streak.current > 1 ? 's' : '') + ' — keep it going!' : '🌱 Join your next class to start a new streak!',
+    pointsTable: Object.keys(TD_TYPES_).map(function (k) { return { icon: TD_TYPES_[k].icon, label: TD_TYPES_[k].label, pts: TD_TYPES_[k].pts }; }),
+    comingSoon: [{ icon: '🎤', label: 'Speaking activity', pts: 10 }, { icon: '📖', label: 'Reading activity', pts: 10 }, { icon: '🎭', label: 'Cultural activity', pts: 20 }, { icon: '🙋', label: 'Class participation', pts: 5 }],
+    certificate: certNo ? { number: certNo, issued: Utilities.formatDate(new Date(), APS_TZ, 'MMMM d, yyyy'), level: lvl, points: m.points, badges: badges.filter(function (b) { return b.earned; }).map(function (b) { return b.icon + ' ' + b.name; }), activities: m.activities } : null,
+    yearEnded: ended
+  };
+  try { cache.put(ck, JSON.stringify(result), TD_CACHE_SECONDS_); } catch (e) { /* optional */ }
+  return tag(result);
+}
+
+function resolveTicketStudent(sessionToken, studentEmail, courseId) {
+  apsRequireTabForToken_(sessionToken, 'tickets'); // r56: Admin Control → Access Control
+  var v = tkViewer_(sessionToken);
+  return tkResolveStudent_(v, readAllCoursesFromCache_(), studentEmail, courseId);
+}
+
+function getAppreciationCertificateStudents(sessionToken) {
+  apsRequireTabForToken_(sessionToken, 'letters.appreciation'); // r56: Admin Control → Access Control
+  var session = requireValidSession_(sessionToken);
+  var courses = appreciationTeacherCourses_(session);
+  var byEmail = {};
+  courses.forEach(function (c) {
+    (c.students || []).forEach(function (s) {
+      var e = normalizeEmail_(s.email);
+      if (!e) return;
+      var row = byEmail[e] || (byEmail[e] = { studentId: e, studentFullName: String(s.name || '').trim() || e, studentEmail: e, validEmail: isApsEmailAllowed_(e), courses: [] });
+      row.courses.push({ courseId: String(c.id), courseName: c.name, label: String(c.name || '').split('|')[0].trim(), nilai: extractNilaiFromCourseName_(c.name) });
+    });
+  });
+  // r42: Google Classroom filter options = the classes this viewer may use (labels only; no emails).
+  var classes = courses.map(function (c) { return { courseId: String(c.id), label: String(c.name || '').split('|')[0].trim(), courseName: c.name, nilai: extractNilaiFromCourseName_(c.name) }; })
+    .sort(function (a, b) { return naturalCompareJs_(a.label, b.label); });
+  var students = Object.keys(byEmail).map(function (k) { return byEmail[k]; })
+    .sort(function (a, b) { return naturalCompareJs_(a.studentFullName, b.studentFullName); });
+  students.forEach(function (st) { st.courses.sort(function (a, b) { return naturalCompareJs_(a.label, b.label); }); });
+  return { teacherEmail: normalizeEmail_(session.email), minWords: APPRECIATION_MIN_WORDS, maxWords: APPRECIATION_MAX_WORDS, students: students, classes: classes, allClasses: canSendTeacherAppreciation_(session.role) };
+}
+
+function getTeacherAppreciationTeachers(sessionToken) {
+  apsRequireTabForToken_(sessionToken, 'letters.teacherLetter'); // r56: Admin Control → Access Control
+  var session = requireValidSession_(sessionToken);
+  if (!canSendTeacherAppreciation_(session.role)) throw new Error(APPRECIATION_MSG_.notLeader);
+  var byEmail = teacherAppreciationRoster_();
+  var teachers = Object.keys(byEmail).map(function (k) { return byEmail[k]; })
+    .sort(function (a, b) { return naturalCompareJs_(a.teacherFullName, b.teacherFullName); });
+  teachers.forEach(function (t) { t.courses.sort(function (a, b) { return naturalCompareJs_(a.label, b.label); }); });
+  return { senderEmail: normalizeEmail_(session.email), minWords: APPRECIATION_MIN_WORDS, maxWords: APPRECIATION_MAX_WORDS, teachers: teachers, nilaiOptions: NILAI_FILTER_OPTIONS.slice(1) };
+}
+
+function exportExamQuestionPaperAudit(sessionToken, filters) {
+  apsRequireTabForToken_(sessionToken, 'exam.questionPaper'); // r56: Admin Control → Access Control
+  const v = examQpViewer_(sessionToken);
+  if (!v.canExport) throw new Error('Only Admin can export examination audit data.');
+  const m = getExamQuestionPaperMonitoring(sessionToken, filters);
+  const q = function (s) { s = String(s === null || s === undefined ? '' : s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
+  const lines = [['Student', 'APSID', 'Email', 'Class', 'Teacher', 'Exam', 'Question_Paper_ID', 'Release Time', 'First Download', 'Last Download', 'Download Count', 'Failed Attempts', 'Status', 'Download Key'].map(q).join(',')];
+  m.students.forEach(function (s) {
+    lines.push([s.studentName, s.apsId, s.email, s.className, s.teacherName, s.examTitle, s.questionPaperId, s.releaseLabel, s.firstDownload, s.lastDownload, s.downloadCount, s.failedAttempts, s.status, s.downloadKey].map(q).join(','));
+  });
+  examQpAudit_(v, [{ type: 'AUDIT_EXPORTED', result: 'SUCCESS', metadata: { rows: m.students.length, filters: filters || {} } }]);
+  return { fileName: 'exam-question-paper-audit_' + Utilities.formatDate(new Date(), APS_TZ, 'yyyyMMdd-HHmm') + '.csv', csv: lines.join('\r\n') };
+}
+
+var WEB_APP_DEPLOYMENT_NAME = 'APS Dashboard Production';
+
+var WEB_APP_DEPLOYMENT_DATETIME = 'Not recorded';
+
+function examQpRandom_(n) {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const hex = (Utilities.getUuid() + Utilities.getUuid()).replace(/[^0-9a-f]/gi, '');
+  let out = '';
+  for (let i = 0; out.length < n && i + 1 < hex.length; i += 2) out += alphabet[parseInt(hex.substr(i, 2), 16) % alphabet.length];
+  return out;
+}
+
+var TD_BOOK_MEMO_ = { ss: null };
+
+var TEACHER_STAR_POINTS_SHEET_NAME = 'Teacher_Star_Points';
+
+function examQpClean_(v, max) { return String(v === null || v === undefined ? '' : v).replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max || 200); }
+
+function examQpNewId_(prefix, len) { return prefix + '-' + Utilities.formatDate(new Date(), APS_TZ, 'yyyyMMdd') + '-' + examQpRandom_(len); }
+
+function tdBook_() {
+  var props = PropertiesService.getScriptProperties(), id = props.getProperty('TAMIL_THADAM_SPREADSHEET_ID');
+  if (id) return openSpreadsheetByIdWithRetry_(id, '[TamilThadam]');
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    id = props.getProperty('TAMIL_THADAM_SPREADSHEET_ID');
+    if (id) return openSpreadsheetByIdWithRetry_(id, '[TamilThadam]');
+    var ss = SpreadsheetApp.create('APS Tamil Thadam — student achievements (do not share)');
+    props.setProperty('TAMIL_THADAM_SPREADSHEET_ID', ss.getId());
+    return ss;
+  } finally { lock.releaseLock(); }
+}
+
+var APPRECIATION_LETTER_TYPE = 'APS Appreciation Certificate';
+
+const EXAM_QP_SUMMARY_HEADER = ['Summary_Key', 'Question_Paper_ID', 'Exam_ID', 'Exam_Title', 'Class_Name', 'Course_ID', 'Student_Full_Name', 'APSID',
+  'Student_Email', 'Teacher_Name', 'First_Download_Date_Time', 'Last_Download_Date_Time', 'Download_Count', 'Failed_Attempts',
+  'Last_Status', 'Updated_Date_Time', 'Download_Key'];
+
+var TD_ACTIVITY_HEADER_ = ['Activity_ID', 'APSID', 'Student_Email', 'Academic_Year', 'Activity_Type', 'Activity_Date', 'Points', 'Source', 'Description', 'Status', 'Created_Timestamp'];
+
+var TD_BADGES_DEFAULT_ = [
+  ['TAMIL_EXPLORER', 'Tamil Explorer', 'தமிழ் ஆய்வாளர்', 'Your very first Tamil Thadam activity.', '⭐', 'Join your Tamil class to begin your journey!', 'activities', 1],
+  ['ATTENDANCE_STAR', 'Attendance Star', 'வருகை நட்சத்திரம்', 'Joined 10 Tamil classes.', '🎯', 'Every class you join brings you closer to this star!', 'classes', 10],
+  ['PARTICIPATION_STAR', 'Class Participation Star', 'பங்கேற்பு நட்சத்திரம்', 'Stayed for the whole class 5 times.', '🌟', 'Enjoy the whole class with your friends to unlock this!', 'fullClasses', 5],
+  ['HOMEWORK_CHAMPION', 'Homework Champion', 'வீட்டுப்பாட வீரர்', 'Completed 10 homework activities.', '📚', 'One more learning activity brings you closer!', 'homework', 10],
+  ['QUIZ_EXPLORER', 'Quiz Explorer', 'வினாடி வினா ஆய்வாளர்', 'Completed 5 quizzes.', '📝', 'Every quiz is a new learning adventure!', 'quizzes', 5],
+  ['PROJECT_STAR', 'Project Star', 'திட்டப்பணி நட்சத்திரம்', 'Completed a Tamil project.', '🧩', 'Your next project could make you a Project Star!', 'projects', 1],
+  ['EXAM_STAR', 'Exam Star', 'தேர்வு நட்சத்திரம்', 'Completed a Tamil examination.', '🎓', 'Completing your examination unlocks this star!', 'exams', 1],
+  ['LEARNING_STREAK', 'Learning Streak', 'தொடர் கற்றல்', 'Joined class 4 weeks in a row.', '🔥', 'Keep joining class week after week!', 'bestStreak', 4],
+  ['APPRECIATION_STAR', 'Appreciation Star', 'பாராட்டு நட்சத்திரம்', 'Received an appreciation certificate from your teacher.', '💌', 'Your effort in class is always noticed!', 'appreciations', 1],
+  ['TAMIL_SPEAKER', 'Tamil Speaker', 'தமிழ் பேச்சாளர்', 'Completed Tamil speaking activities.', '🏅', 'Speaking activities are coming soon — keep speaking Tamil!', 'speaking', 5],
+  ['SPEAKING_STAR', 'Speaking Star', 'பேச்சு நட்சத்திரம்', 'Recognised for Tamil speaking.', '🎤', 'Coming soon — your confidence in Tamil is growing!', 'speaking', 10],
+  ['READING_CHAMPION', 'Reading Champion', 'வாசிப்பு வீரர்', 'Completed Tamil reading activities.', '📖', 'Keep enjoying Tamil reading — this badge is coming soon!', 'reading', 5],
+  ['CULTURAL_STAR', 'Cultural Star', 'கலாச்சார நட்சத்திரம்', 'Took part in APS Tamil cultural activities.', '🎭', 'Cultural activities are coming soon — a celebration awaits!', 'cultural', 1],
+  ['ACHIEVEMENT_STAR', 'Tamil Achievement Star', 'தமிழ் சாதனை நட்சத்திரம்', 'Reached 1,000 Tamil Thadam points.', '🏆', 'Your journey is growing — keep going!', 'points', 1000]
+];
+
+var TD_BADGE_HEADER_ = ['Badge_ID', 'Badge_Name', 'Tamil_Name', 'Description', 'Icon', 'Hint', 'Metric', 'Threshold', 'Active', 'Order'];
+
+var TD_METRICS_ = ['activities', 'classes', 'fullClasses', 'homework', 'onTime', 'quizzes', 'quizHigh', 'projects', 'exams', 'bestStreak', 'appreciations', 'points', 'speaking', 'reading', 'cultural', 'participation'];
+
+var TD_METRIC_OF_TYPE_ = { CLASS: 'classes', FULL_CLASS: 'fullClasses', HOMEWORK: 'homework', ON_TIME: 'onTime', QUIZ: 'quizzes', QUIZ_HIGH: 'quizHigh', PROJECT: 'projects', EXAM: 'exams', APPRECIATION: 'appreciations' };
+
+var TD_SBADGE_HEADER_ = ['APSID', 'Student_Email', 'Badge_ID', 'Academic_Year', 'Earned_Date', 'Recorded_Timestamp'];
+
+var TD_STREAK_MILESTONES_ = [4, 6, 10];
+
+var TD_STUDENT_HEADER_ = ['Key', 'APSID', 'Student_Email', 'Student_Name', 'Academic_Year', 'Total_Points', 'Current_Level', 'Badge_Count', 'Learning_Streak', 'Best_Streak',
+  'Last_Activity_Date', 'Updated_Timestamp', 'Activities_JSON', 'Badges_JSON'];
+
+var TD_STUDENT_SHEET_ = 'TAMIL_THADAM_STUDENT', TD_ACTIVITY_SHEET_ = 'TAMIL_THADAM_ACTIVITY', TD_BADGE_SHEET_ = 'TAMIL_THADAM_BADGES', TD_SBADGE_SHEET_ = 'TAMIL_THADAM_STUDENT_BADGES';
+
+function cctCell_(v) { var s = String(v === null || v === undefined ? '' : v); return /^[=+\-@]/.test(s) ? "'" + s : s; }
+
+function examQpAppendAtomic_(meta, rows) {
+  rows.forEach(function (row) { meta.sheet.appendRow(row); });
+}
+
+function examQpAuditRow_(v, ev) {
+  return {
+    Audit_ID: examQpNewId_('EQA', 8), Event_Type: ev.type, Exam_ID: ev.examId || '', Question_Paper_ID: ev.qpId || '',
+    User_Email: v ? v.email : '', User_Role: v ? v.role : '', APSID: ev.apsId || (v ? getAPSIdFromEmail(v.email) : ''),
+    Student_Name: ev.studentName || '', Class_Name: ev.className || '', Timestamp_EST: examQpTs_(new Date()),
+    Result: ev.result || '', Reason: examQpClean_(ev.reason, 500), Metadata: ev.metadata ? JSON.stringify(ev.metadata).slice(0, 2000) : ''
+  };
+}
+
+function examQpRowFromObject_(meta, obj) {
+  const row = new Array(meta.width).fill('');
+  Object.keys(obj).forEach(function (k) {
+    if (meta.col[k] === undefined) return;
+    const v = obj[k];
+    row[meta.col[k]] = v === null || v === undefined ? '' : String(v);
+  });
+  return row;
+}
+
+function getOrCreateTeacherStarPointsSheet_() {
+  var ss = getWorkbook_();
+  var sheet = ss.getSheetByName(TEACHER_STAR_POINTS_SHEET_NAME);
+  if (sheet) return sheet;
+  sheet = ss.insertSheet(TEACHER_STAR_POINTS_SHEET_NAME);
+  sheet.getRange(1, 1, 1, 11).setValues([[
+    'Week ID', 'Student Email', 'Parent Email', 'Teacher Email', 'Teacher Name',
+    'Course ID', 'Course Name', 'Thumbs', 'Stars', 'Feedback At', 'Updated At'
+  ]]).setFontWeight('bold');
+  sheet.setFrozenRows(1);
+  return sheet;
+}
+
+function tdAyOf_(dateStr) {
+  var m = /^(\d{4})-(\d{2})/.exec(String(dateStr || ''));
+  if (!m) return '';
+  var y = Number(m[1]), mo = Number(m[2]);
+  return mo >= 8 ? y + '-' + (y + 1) : (y - 1) + '-' + y;
+}
+
+function tdDate_(v) { var m = /(\d{4}-\d{2}-\d{2})/.exec(String(v || '')); return m ? m[1] : ''; }
+
+function tdSheet_(name, header) {
+  var ss = TD_BOOK_MEMO_.ss || (TD_BOOK_MEMO_.ss = tdBook_()), sh = ss.getSheetByName(name);
+  if (!sh) { sh = ss.insertSheet(name); sh.getRange(1, 1, 1, header.length).setValues([header]).setFontWeight('bold'); sh.setFrozenRows(1); }
+  return sh;
+}
+
+const EXAM_QP_EVENTS = {
+  EXAM_CREATED: 'EXAM_CREATED', EXAM_UPDATED: 'EXAM_UPDATED', EXAM_DELETED: 'EXAM_DELETED',
+  QUESTION_PAPER_UPLOADED: 'QUESTION_PAPER_UPLOADED', QUESTION_PAPER_REPLACED: 'QUESTION_PAPER_REPLACED',
+  QUESTION_PAPER_PUBLISHED: 'QUESTION_PAPER_PUBLISHED', QUESTION_PAPER_UNPUBLISHED: 'QUESTION_PAPER_UNPUBLISHED',
+  QUESTION_PAPER_CANCELLED: 'QUESTION_PAPER_CANCELLED', QUESTION_PAPER_LOCKED: 'QUESTION_PAPER_LOCKED', QUESTION_PAPER_UNLOCKED: 'QUESTION_PAPER_UNLOCKED',
+  STUDENT_VIEWED_EXAM: 'STUDENT_VIEWED_EXAM', DOWNLOAD_WINDOW_OPENED: 'DOWNLOAD_WINDOW_OPENED', DOWNLOAD_ATTEMPTED: 'DOWNLOAD_ATTEMPTED',
+  DOWNLOAD_COMPLETED: 'DOWNLOAD_COMPLETED', DOWNLOAD_FAILED: 'DOWNLOAD_FAILED', INVALID_APSID: 'INVALID_APSID',
+  UNAUTHORIZED_DOWNLOAD_ATTEMPT: 'UNAUTHORIZED_DOWNLOAD_ATTEMPT', LATE_DOWNLOAD_ATTEMPT: 'LATE_DOWNLOAD_ATTEMPT', ADMIN_OVERRIDE: 'ADMIN_OVERRIDE',
+  SETTINGS_UPDATED: 'SETTINGS_UPDATED',
+  TEACHER_COPY_DOWNLOADED: 'TEACHER_COPY_DOWNLOADED', QUESTION_PAPER_EMAILED: 'QUESTION_PAPER_EMAILED', // r67
+  TEACHER_COPY_DENIED: 'TEACHER_COPY_DENIED', TEACHER_COPY_EMAIL_SENT: 'TEACHER_COPY_EMAIL_SENT', TEACHER_COPY_EMAIL_FAILED: 'TEACHER_COPY_EMAIL_FAILED', TEACHER_COPY_EMAIL_SKIPPED: 'TEACHER_COPY_EMAIL_SKIPPED' // r104
+};
+
+var TD_CACHE_SECONDS_ = 600;
+
+var TD_FUTURE_METRICS_ = ['speaking', 'reading', 'cultural', 'participation'];
+
+var TD_LEVELS_ = [
+  { min: 0, icon: '🌱', ta: 'தமிழ் தொடக்கம்', en: 'Tamil Beginning' }, { min: 200, icon: '🌿', ta: 'தமிழ் வளர்ச்சி', en: 'Tamil Growth' },
+  { min: 500, icon: '⭐', ta: 'தமிழ் திறமை', en: 'Tamil Talent' }, { min: 1000, icon: '🏆', ta: 'தமிழ் சாதனை', en: 'Tamil Achievement' },
+  { min: 2000, icon: '👑', ta: 'தமிழ் சிறப்பு', en: 'Tamil Excellence' }
+];
+
+var TD_MONTHS_ = ['August', 'September', 'October', 'November', 'December', 'January', 'February', 'March', 'April', 'May', 'June', 'July'];
+
+var TD_TYPES_ = {
+  CLASS:       { pts: 10, icon: '✅', label: 'Joined Tamil class', msg: 'Great job joining your Tamil class!', src: 'Attendance' },
+  FULL_CLASS:  { pts: 25, icon: '🎯', label: 'Full class — stayed for the whole class', msg: 'Wonderful — you stayed for the whole class!', src: 'Attendance' },
+  HOMEWORK:    { pts: 10, icon: '📚', label: 'Homework completed', msg: 'Excellent effort! Every completed activity strengthens your Tamil.', src: 'Google Classroom' },
+  ON_TIME:     { pts: 5,  icon: '⏰', label: 'Homework submitted on time', msg: 'Right on time — great planning!', src: 'Google Classroom' },
+  QUIZ:        { pts: 10, icon: '📝', label: 'Quiz completed', msg: 'Great learning effort! Every quiz is another chance to learn.', src: 'Google Classroom' },
+  QUIZ_HIGH:   { pts: 10, icon: '🌟', label: 'Quiz — wonderful score', msg: 'What a wonderful quiz result!', src: 'Google Classroom' },
+  PROJECT:     { pts: 20, icon: '🧩', label: 'Project completed', msg: 'Fantastic project work!', src: 'Google Classroom' },
+  EXAM:        { pts: 10, icon: '🎓', label: 'Examination completed', msg: 'Well done for completing your examination!', src: 'Google Classroom' },
+  APPRECIATION:{ pts: 20, icon: '💌', label: 'Appreciation certificate from your teacher', msg: 'Your teacher appreciated your effort — wonderful!', src: 'Appreciation Certificate' },
+  STREAK:      { pts: 25, icon: '🔥', label: 'Learning streak milestone', msg: 'Amazing learning streak! Keep the momentum going!', src: 'Attendance' }
+};
+
+function computeTeacherSummaryFromRows_(rows, teacherEmail) {
+  var normalized = normalizeEmail_(teacherEmail);
+  var weekId = getCurrentWeekId_();
+  var mine = rows.filter(function (r) { return normalizeEmail_(r.teacherEmail) === normalized; });
+  var totalStars = 0, starCount = 0, thumbsUp = 0, thumbsDown = 0, thisWeekStars = 0, thisWeekCount = 0;
+  mine.forEach(function (r) {
+    if (r.stars) {
+      totalStars += r.stars;
+      starCount++;
+      if (r.weekId === weekId) { thisWeekStars += r.stars; thisWeekCount++; }
+    }
+    if (r.thumbs === 'up') thumbsUp++;
+    if (r.thumbs === 'down') thumbsDown++;
+  });
+  return {
+    teacherEmail: teacherEmail,
+    totalFeedback: mine.length,
+    totalStars: totalStars,
+    averageStars: starCount ? Math.round((totalStars / starCount) * 10) / 10 : null,
+    thumbsUp: thumbsUp,
+    thumbsDown: thumbsDown,
+    thisWeekAverageStars: thisWeekCount ? Math.round((thisWeekStars / thisWeekCount) * 10) / 10 : null,
+    thisWeekFeedbackCount: thisWeekCount
+  };
+}
+
+function examIsAllowedCourseName_(name) {
+  return String(name || '').trim().endsWith(EXAMINATION_CONFIG.COURSE_SUFFIX);
+}
+
+function examQpAudit_(v, events) {
+  if (!events || !events.length) return;
+  try {
+    // Atomic appends: no lock needed, and never collides with other writers.
+    const meta = examQpSheet_(EXAM_QP_CONFIG.SHEET_AUDIT, EXAM_QP_AUDIT_HEADER);
+    examQpAppendAtomic_(meta, events.map(function (e) { return examQpRowFromObject_(meta, examQpAuditRow_(v, e)); }));
+  } catch (e) {
+    console.error('[ExamQP] audit write failed: ' + (e && e.message) + ' :: ' + JSON.stringify(events).slice(0, 1500));
+  }
+}
+
+function examQpNoteWindowOpened_(r, audits) {
+  const cache = CacheService.getScriptCache();
+  const key = 'examQpOpened_' + r.Question_Paper_ID;
+  if (cache.get(key)) return;
+  cache.put(key, '1', 21600);
+  audits.push({ type: EXAM_QP_EVENTS.DOWNLOAD_WINDOW_OPENED, examId: r.Exam_ID, qpId: r.Question_Paper_ID, className: r.Class_Name, result: 'AVAILABLE', metadata: { release: r.Calculated_Release_Date_Time, close: r.Calculated_Close_Date_Time } });
+}
+
+function examQpSummariesFor_(qpIds, email) {
+  if (!qpIds.length) return {};
+  const meta = examQpSheet_(EXAM_QP_CONFIG.SHEET_SUMMARY, EXAM_QP_SUMMARY_HEADER);
+  const last = meta.sheet.getLastRow();
+  const out = {};
+  if (last < 2) return out;
+  const want = {};
+  qpIds.forEach(function (id) { want[id] = true; });
+  meta.sheet.getRange(2, 1, last - 1, meta.width).getValues().forEach(function (row) {
+    const o = examQpObjectFromRow_(meta, row);
+    if (!want[o.Question_Paper_ID]) return;
+    if (email) { if (normalizeEmail_(o.Student_Email) === email) out[o.Question_Paper_ID] = o; }
+    else out[o.Question_Paper_ID + '|' + normalizeEmail_(o.Student_Email)] = o;
+  });
+  return out;
+}
+
+function readParentFeedbackRows_() {
+  var sheet = getOrCreateTeacherStarPointsSheet_();
+  var lastRow = sheet.getLastRow();
+  if (lastRow < 2) return [];
+  var values = sheet.getRange(2, 1, lastRow - 1, 11).getValues();
+  return values.map(function (row, i) {
+    return {
+      rowNum: i + 2,
+      weekId: row[0], studentEmail: row[1], parentEmail: row[2],
+      teacherEmail: row[3], teacherName: row[4], courseId: String(row[5]), courseName: row[6],
+      thumbs: row[7] || '', stars: row[8] ? Number(row[8]) : null,
+      feedbackAt: row[9] || '', updatedAt: row[10] || ''
+    };
+  }).filter(function (r) { return r.weekId && r.courseId; });
+}
+
+function slMarkAvailability_(rows, courses, weekId) {
+  var byId = {}; (courses || []).forEach(function (c) { byId[String(c.id)] = c; });
+  (rows || []).forEach(function (r) { var c = byId[String(r.courseId)]; if (!c) return; var d = apsClassDateInWeek_(weekId, examQpParseClassName_(c.name).dayOfWeek); var st = d ? getAPSSchoolLeaveStatus(d) : null; if (st && st.isSchoolLeave) { r.schoolLeave = true; r.schoolLeaveTitle = st.leaveTitle; r.schoolLeaveDate = d; } });
+}
+
+function summarizeTeacherStars_(teacherEmail) {
+  return computeTeacherSummaryFromRows_(readParentFeedbackRows_(), teacherEmail);
+}
+
+function tdAyEnded_(ay) {
+  var open = String(zhProp_('TAMIL_THADAM_CERTIFICATE_YEARS', '')).split(/[,\s]+/).filter(Boolean);
+  if (open.indexOf(ay) > -1) return true; // the school may open the certificate early (e.g. at the last class)
+  var end = Number(String(ay).split('-')[1]);
+  return !!end && Utilities.formatDate(new Date(), APS_TZ, 'yyyy-MM-dd') >= end + '-06-01';
+}
+
+function tdAyLabel_(ay) { return String(ay).replace('-', '–'); }
+
+function tdBadges_() {
+  var cache = CacheService.getScriptCache();
+  try { var c = JSON.parse(cache.get('td_badges_v1') || 'null'); if (c) return c; } catch (e) { /* reload */ }
+  var out = [];
+  try {
+    var sh = tdSheet_(TD_BADGE_SHEET_, TD_BADGE_HEADER_);
+    if (sh.getLastRow() < 2) sh.getRange(2, 1, TD_BADGES_DEFAULT_.length, TD_BADGE_HEADER_.length).setValues(TD_BADGES_DEFAULT_.map(function (b, i) { return b.concat(['TRUE', i + 1]); }));
+    sh.getRange(2, 1, sh.getLastRow() - 1, TD_BADGE_HEADER_.length).getValues().forEach(function (r) {
+      if (!r[0] || String(r[8]).toUpperCase() === 'FALSE' || TD_METRICS_.indexOf(String(r[6])) < 0 || !(Number(r[7]) > 0)) return;
+      out.push({ id: String(r[0]), name: String(r[1]), ta: String(r[2]), desc: String(r[3]), icon: String(r[4]), hint: String(r[5]), metric: String(r[6]), threshold: Number(r[7]), order: Number(r[9]) || 99 });
+    });
+  } catch (eB) {
+    console.warn('[TamilThadam] badge sheet unavailable, using defaults: ' + (eB && eB.message));
+    out = TD_BADGES_DEFAULT_.map(function (b, i) { return { id: b[0], name: b[1], ta: b[2], desc: b[3], icon: b[4], hint: b[5], metric: b[6], threshold: b[7], order: i + 1 }; });
+  }
+  out.sort(function (a, b) { return a.order - b.order; });
+  try { cache.put('td_badges_v1', JSON.stringify(out), 3600); } catch (e) { /* optional */ }
+  return out;
+}
+
+function tdCurrentAy_() { var l = rosterAcademicYear_().label; return /^\d{4}-\d{4}$/.test(l) ? l : tdAyOf_(Utilities.formatDate(new Date(), APS_TZ, 'yyyy-MM-dd')); }
+
+function tdDerive_(email) {
+  var acts = [], sources = { attendance: false, grading: false, appreciation: false }, raw = { attWeeks: 0, attJoined: 0, hwAssigned: 0, hwDone: 0, profile: null };
+  var add = function (id, type, date, desc, extra) { if (!date) return; var t = TD_TYPES_[type]; acts.push({ id: id, type: type, date: date, pts: t.pts, desc: desc, ay: tdAyOf_(date), x: extra || '' }); };
+  // 1) Attendance — one CLASS per class week attended (score > 0), FULL_CLASS when the whole class was attended (score 100).
+  try {
+    var weeks = {};
+    attReadRecordsForFilters_({}, null).forEach(function (r) {
+      if (String(r.role).toUpperCase() !== 'STUDENT' || normalizeEmail_(r.email) !== email || r.score === null || r.score === undefined) return;
+      var key = r.courseId + '|' + (r.weekOf || r.date), cls = String(r.className || '').split('|')[0].trim();
+      var w = weeks[r.weekOf || r.date] = weeks[r.weekOf || r.date] || { date: r.date, attended: false, recorded: true };
+      if (Number(r.score) > 0) {
+        w.attended = true; if (r.date > w.date) w.date = r.date;
+        add('CLASS|' + key, 'CLASS', r.date, 'Joined ' + cls + ' on ' + r.date);
+        if (Number(r.score) >= 100) add('FULL|' + key, 'FULL_CLASS', r.date, 'Stayed for the whole class — ' + cls + ' on ' + r.date);
+      }
+    });
+    sources.attendance = true;
+    var wk = Object.keys(weeks).sort();
+    raw.attWeeks = wk.length; raw.attJoined = wk.filter(function (k) { return weeks[k].attended; }).length;
+    // learning streak: consecutive class weeks joined (a week with no class for the student never breaks it)
+    var run = 0, best = 0, done = {};
+    wk.forEach(function (k) {
+      var w = weeks[k];
+      run = w.attended ? run + 1 : 0;
+      if (run > best) best = run;
+      TD_STREAK_MILESTONES_.forEach(function (n) { var ay = tdAyOf_(w.date); if (run === n && !done[ay + n]) { done[ay + n] = 1; add('STREAK|' + ay + '|' + n, 'STREAK', w.date, n + ' weeks in a row of Tamil class!'); } });
+    });
+    raw.streak = run; raw.bestStreak = best;
+  } catch (eA) { console.warn('[TamilThadam] attendance unavailable: ' + (eA && eA.message)); }
+  // 2) Grading — approved Google Classroom assignments of the student's own classrooms.
+  try {
+    if (rosterEnabled_()) {
+      var rds = rosterDataset_(), mine = {};
+      rds.students.forEach(function (s) { if (normalizeEmail_(s.e) === email) mine[s.c] = true; });
+      var ids = Object.keys(mine), today = rosterTs_(new Date());
+      if (ids.length) {
+        var g = gradesForCourses_(ids);
+        ids.forEach(function (cid) {
+          var works = {}; (g[cid] && g[cid].w || []).forEach(function (w) { works[w.id] = w; });
+          var subs = {}; (g[cid] && g[cid].s || []).forEach(function (x) { if (normalizeEmail_(x.e) === email) subs[x.w] = x; });
+          Object.keys(works).forEach(function (wid) {
+            var w = works[wid], cat = gradesCategory_(w.t), x = subs[wid];
+            if (!cat || cat === 'ATTENDANCE') return; // attendance comes from the Attendance module (never counted twice)
+            var done = !!x && (x.st === 'TURNED_IN' || x.st === 'RETURNED'), d = done ? (tdDate_(x.ti) || tdDate_(x.rd) || tdDate_(x.gd) || tdDate_(w.due) || tdDate_(w.ad)) : '';
+            var title = String(w.t || '').trim();
+            if (cat === 'HOMEWORK') {
+              if (done || (w.due && w.due < today)) raw.hwAssigned++;
+              if (done) { raw.hwDone++; add('HW|' + wid, 'HOMEWORK', d, 'Homework completed — ' + title); if (!x.late) add('HWOT|' + wid, 'ON_TIME', d, 'Submitted on time — ' + title); }
+            } else if (cat === 'QUIZ' && done) {
+              add('QZ|' + wid, 'QUIZ', d, 'Quiz completed — ' + title);
+              var gr = Number(x.g), mx = Number(w.max);
+              if (x.g !== '' && mx > 0 && gr / mx >= 0.8) add('QZH|' + wid, 'QUIZ_HIGH', tdDate_(x.gd) || d, 'Wonderful quiz score — ' + title);
+            } else if (cat === 'PROJECT WORK' && done) add('PRJ|' + wid, 'PROJECT', d, 'Project completed — ' + title);
+            else if (cat === 'EXAMINATION' && done) add('EXM|' + wid, 'EXAM', d, 'Examination completed — ' + title);
+          });
+        });
+      }
+      sources.grading = true;
+    }
+  } catch (eG) { console.warn('[TamilThadam] grading unavailable: ' + (eG && eG.message)); }
+  // 3) Appreciation certificates received (sent successfully to this student).
+  try {
+    var sh = getWorkbook_().getSheetByName(APPRECIATION_CERTIFICATE_AUDIT_SHEET_NAME);
+    if (sh && sh.getLastRow() >= 2) sh.getRange(2, 1, sh.getLastRow() - 1, 9).getValues().forEach(function (r) {
+      if (normalizeEmail_(r[4]) !== email || String(r[8]) !== 'SENT' || String(r[7] || APPRECIATION_LETTER_TYPE) !== APPRECIATION_LETTER_TYPE) return;
+      var dt = r[0] instanceof Date ? r[0] : new Date(r[0]); if (isNaN(dt.getTime())) return;
+      var d = Utilities.formatDate(dt, APS_TZ, 'yyyy-MM-dd');
+      add('APR|' + dt.getTime(), 'APPRECIATION', d, 'Appreciation certificate from your teacher' + (r[6] ? ' — ' + String(r[6]).split('|')[0].trim() : ''));
+    });
+    sources.appreciation = true;
+  } catch (eP) { console.warn('[TamilThadam] appreciation unavailable: ' + (eP && eP.message)); }
+  // de-duplicate by id (a source can list the same thing twice); one activity per id, ever
+  var seen = {}; acts = acts.filter(function (a) { if (seen[a.id]) return false; seen[a.id] = 1; return true; });
+  acts.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : a.id < b.id ? -1 : 1; });
+  return { acts: acts, sources: sources, raw: raw };
+}
+
+function tdLevel_(pts) {
+  var i = 0; for (var k = 0; k < TD_LEVELS_.length; k++) if (pts >= TD_LEVELS_[k].min) i = k;
+  var cur = TD_LEVELS_[i], next = TD_LEVELS_[i + 1] || null;
+  return { icon: cur.icon, ta: cur.ta, en: cur.en, min: cur.min, next: next ? { icon: next.icon, ta: next.ta, en: next.en, min: next.min } : null,
+    pct: next ? Math.max(0, Math.min(100, Math.round(100 * (pts - cur.min) / (next.min - cur.min)))) : 100 };
+}
+
+function tdPersist_(email, name, apsId, ay, acts, score, badgesById, stored, streak) {
+  var now = rosterTs_(new Date()), byId = {}, oldById = {};
+  acts.forEach(function (a) { byId[a.id] = a; }); stored.acts.forEach(function (a) { oldById[a.id] = a; });
+  var ledger = [];
+  acts.forEach(function (a) { if (!oldById[a.id]) ledger.push([ay + '|' + email + '|' + a.id, apsId, email, ay, a.type, a.date, a.pts, TD_TYPES_[a.type].src, cctCell_(a.desc), 'AWARDED', now]); });
+  stored.acts.forEach(function (a) { if (!byId[a.id]) ledger.push([ay + '|' + email + '|' + a.id, apsId, email, ay, a.type, a.date, -a.pts, (TD_TYPES_[a.type] || {}).src || '', cctCell_('Source record changed — ' + a.desc), 'VOIDED', now]); });
+  var newBadges = Object.keys(score.earned).filter(function (id) { return !stored.badges[id]; });
+  if (!ledger.length && !newBadges.length && stored.rowNum) return;
+  if (ledger.length) { var la = tdSheet_(TD_ACTIVITY_SHEET_, TD_ACTIVITY_HEADER_); la.getRange(la.getLastRow() + 1, 1, ledger.length, TD_ACTIVITY_HEADER_.length).setValues(ledger); }
+  if (newBadges.length) { var sb = tdSheet_(TD_SBADGE_SHEET_, TD_SBADGE_HEADER_); sb.getRange(sb.getLastRow() + 1, 1, newBadges.length, TD_SBADGE_HEADER_.length).setValues(newBadges.map(function (id) { return [apsId, email, id, ay, score.earned[id], now]; })); }
+  var lvl = tdLevel_(score.metrics.points);
+  var row = [email + '|' + ay, apsId, email, cctCell_(name), ay, score.metrics.points, lvl.ta + ' (' + lvl.en + ')', Object.keys(score.earned).length, streak.current, streak.best,
+    acts.length ? acts[acts.length - 1].date : '', now, JSON.stringify(acts.map(function (a) { return [a.id, a.type, a.date, a.pts, a.desc]; })).slice(0, 49000), JSON.stringify(score.earned)];
+  if (stored.rowNum) stored.sh.getRange(stored.rowNum, 1, 1, row.length).setValues([row]); else stored.sh.appendRow(row);
+}
+
+function tdPositive_(m, streak) {
+  if (!m.activities) return 'Every great journey begins with the first step. Your first achievement is waiting for you! 👣';
+  if (streak >= 4) return '🔥 Amazing learning streak! Keep the momentum going!';
+  if (m.points >= 1000) return '🏆 Look how far you\'ve come! Your Tamil journey is shining!';
+  if (m.homework >= 5) return '📚 Excellent effort! Every completed activity strengthens your Tamil skills.';
+  if (m.classes >= 3) return '🌟 Wonderful effort! Keep learning and growing!';
+  return '🌱 Your Tamil journey is growing beautifully! Every step counts.';
+}
+
+function tdScore_(acts, badges) {
+  var m = { activities: 0, points: 0, bestStreak: 0 }, earned = {};
+  TD_METRICS_.forEach(function (k) { if (!(k in m)) m[k] = 0; });
+  var check = function (date) { badges.forEach(function (b) { if (!earned[b.id] && TD_FUTURE_METRICS_.indexOf(b.metric) < 0 && m[b.metric] >= b.threshold) earned[b.id] = date; }); };
+  acts.forEach(function (a) {
+    m.activities++; m.points += a.pts;
+    if (TD_METRIC_OF_TYPE_[a.type]) m[TD_METRIC_OF_TYPE_[a.type]]++;
+    if (a.type === 'STREAK') m.bestStreak = Math.max(m.bestStreak, Number(String(a.id).split('|')[2]) || 0);
+    check(a.date);
+  });
+  return { metrics: m, earned: earned };
+}
+
+function tdStored_(email, ay) {
+  var sh = tdSheet_(TD_STUDENT_SHEET_, TD_STUDENT_HEADER_), last = sh.getLastRow(), years = [], rowNum = 0;
+  if (last >= 2) sh.getRange(2, 1, last - 1, 1).getValues().forEach(function (r, i) {
+    var k = String(r[0]), p = k.lastIndexOf('|');
+    if (k.slice(0, p) === email) { years.push(k.slice(p + 1)); if (k.slice(p + 1) === ay) rowNum = i + 2; }
+  });
+  var acts = [], badges = {};
+  if (rowNum) {
+    var row = sh.getRange(rowNum, 1, 1, TD_STUDENT_HEADER_.length).getValues()[0];
+    try { acts = JSON.parse(row[12] || '[]').map(function (a) { return { id: a[0], type: a[1], date: a[2], pts: a[3], desc: a[4], ay: ay }; }); } catch (e) { acts = []; }
+    try { badges = JSON.parse(row[13] || '{}'); } catch (e2) { badges = {}; }
+  }
+  return { sh: sh, rowNum: rowNum, acts: acts, badges: badges, years: years };
+}
+
+function tdViewAudit_(v, ay) {
+  try {
+    var sh = tdSheet_('TAMIL_THADAM_VIEW_AUDIT', ['Date_Time', 'Viewed_By', 'Viewer_Role', 'Student_Email', 'APSID', 'Academic_Year']);
+    sh.appendRow([rosterTs_(new Date()), v.by, v.role === SUPERADMIN_ROLE ? 'Super Admin' : 'Admin', v.email, getAPSIdFromEmail(v.email), ay]);
+  } catch (e) { console.warn('[TamilThadam] view audit: ' + (e && e.message)); }
+}
+
+function tdViewer_(sessionToken, opts) {
+  var s = requireValidSession_(sessionToken), me = normalizeEmail_(s.email);
+  if (s.role === 'student') { apsRequireTabForToken_(sessionToken, 'tamilThadam'); return { email: me, admin: false }; }
+  if (!isAdminRole_(s.role)) throw new Error('Tamil Thadam is available to students (and to APS Admin for read-only support) only.');
+  apsRequireTabForToken_(sessionToken, 'tamilThadam');
+  var target = normalizeEmail_(opts && opts.studentEmail);
+  if (!target) throw new Error('Choose a student to view.');
+  var isStudent = readAllCoursesFromCache_().some(function (c) { return courseNameMatches_(c.name) && courseHasStudentEmail_(c, target); });
+  if (!isStudent) throw new Error('That person is not a student of an active class.');
+  return { email: target, admin: true, by: me, role: s.role };
+}
+
+function teacherAppreciationRoster_() {
+  var byEmail = {};
+  readAllCoursesFromCache_().forEach(function (c) {
+    if (!courseNameMatches_(c.name) || (c.courseState && c.courseState !== 'ACTIVE')) return;
+    (c.teachers || []).forEach(function (t) {
+      var e = normalizeEmail_(t.email);
+      if (!e || attIsExcludedEmail_(e) || isRosterHiddenStaffEmail_(e)) return;
+      var row = byEmail[e] || (byEmail[e] = { teacherId: e, teacherFullName: teacherDisplayName_(t.name) || e, teacherEmail: e, validEmail: isApsEmailAllowed_(e), courses: [] });
+      row.courses.push({ courseId: String(c.id), courseName: c.name, label: String(c.name || '').split('|')[0].trim(), nilai: extractNilaiFromCourseName_(c.name) });
+    });
+  });
+  return byEmail;
+}
+
+function tkResolveStudent_(v, courses, studentEmail, courseId) {
+  var e = normalizeEmail_(studentEmail);
+  if (!e) throw new Error('Student not found. Please search and select the student again.');
+  var scope = tkStudentScope_(v, courses);
+  if (scope.self && e !== v.email) throw new Error('Students can only raise tickets for themselves.');
+  var classes = scope.courses.filter(function (c) { return courseHasStudentEmail_(c, e); });
+  if (!classes.length) throw new Error('Student not found in the classes you can access.');
+  var course = courseId ? classes.filter(function (c) { return String(c.id) === String(courseId); })[0] : (classes.length === 1 ? classes[0] : null);
+  if (!course) {
+    if (courseId) throw new Error('Classroom not found for this student. Please choose one of the student\'s classes.');
+    course = classes[0];
+  }
+  var st = (course.students || []).filter(function (s) { return normalizeEmail_(s.email) === e; })[0] || {};
+  var chain = tkClassChain_(course, courses);
+  var missing = [];
+  if (!chain.primary.length) missing.push('Primary Teacher');
+  if (!chain.hm.length) missing.push('Headmaster');
+  if (!chain.vp.length) missing.push('VP');
+  return { student: { name: st.name || tkNameFor_(e, courses), email: e, apsId: st.apsId || extractAPSID_(e) },
+    courseId: String(course.id), classroom: String(course.name || ''), classes: classes.map(function (c) { return { courseId: String(c.id), classroom: String(c.name || '') }; }),
+    primaryTeacher: chain.primary, headmaster: chain.hm, vp: chain.vp, missing: missing };
+}
+
+function updateTeacherAvailabilityRealtimeCache_(weekId, rows) {
+  var map = apsAvailRealtimePrune_(getRealtimeAvailabilityMap_(), weekId);
+  var prefix = weekId + '|';
+  Object.keys(map).forEach(function (key) { if (key.indexOf(prefix) === 0) delete map[key]; });
+  (rows || []).forEach(function (r) {
+    map[weekId + '|' + r.courseId] = {
+      weekId: weekId, courseId: String(r.courseId), status: r.status || AVAILABILITY_STATUS.PENDING,
+      alternative: r.alternative || '', updatedAt: r.updatedAt || '', updatedByName: r.updatedByName || ''
+    };
+  });
+  PropertiesService.getScriptProperties().setProperty(TEACHER_AVAILABILITY_REALTIME_PROP_KEY, JSON.stringify(map));
+  return map;
+}
+
 function saveDashboardUserRole(sessionToken, email, role, active) {
   var tblFw_ = typeof apsTablesForward_ === 'function' ? apsTablesForward_('saveDashboardUserRole', sessionToken, arguments) : null; // r145: table owned by Azure SQL (AzureBridge.gs)
   if (tblFw_) return tblFw_.value;
@@ -8977,7 +9707,7 @@ function classMeetApplyLiveCopied_(c, schedule, now, snapshot, cache, startedMar
 
   APS_REQ_MEMO_ = {};
   rt.__copied = { classMeetApplyLive_: classMeetApplyLiveCopied_ };
-  return { extractMeetCode_, ctaSheet_, rosterTs_, normalizeEmail_, naturalCompareJs_, isAdminOrHm_, isAdminRole_, apsReqMemo_, rosterProp_, countryCodeToFlagServer_, resolveCountryFlag_, getCurrentWeekId_, easternDayOfWeek_, easternWallTimeToDate_, readTeacherAvailabilityMap_, getOrCreateTeacherAvailabilitySheet_, buildAvailabilityBoard_, primaryTeacherOf_, getWhatsAppLinksMap_, getWhatsAppLinksMapFromSheet_, getOrCreateWhatsAppLinksSheet_, applyWhatsAppLinks_, normalizeClassKey_, applyMeetLinks_, classMeetLinkMaps_, classMeetUrl_, classMeetJoinUrl_, attNormalizeMeetCode_, getAPSSchoolLeaveStatus, slCovering_, slEnabled_, slDateStr_, apsSchoolLeaves_, slReadAll_, slSheet_, dsShift_, dsDateParts_, tccStampToday_, tccCoverageMap_, tccRows_, tccGraceMinutes_, tccCanUse_, courseHasSupportEmail_, ttmStampCards_, ttmCardMap_, ttmRows_, ttmToday_, ttmFmtDate_, ttmCanUse_, ttmIsCoordinator_, apcIso_, acItem_, apcKeyOut_, apcVal_, rosterSheet_, acOverridesRaw_, scNorm_, scCodeOf_, scDate_, scTime_, scSafeUrl_, scParseOptions_, apsBigStore_, apcIsC_, apcDecodeObj_, srmFmt_, amDefaults_, amDayStart_, amDayEnd_, amOvRows_, rosterLoadTable_, rosterGet_, canViewAllDashboardFilters_, examQpStudentTeacherAccessEnabled_, rosterEnabled_, classRolesPrimary_, acOverrides_, acSwitchable_, acCell_, acProtected_, isNilai4To8Grade_, parseConfiguredClockTime_, cctStatus_, tccDateLabel_, tccZoned_, tccTzAbbrev_, tccTimeText_, tccApsIdNumber_, tccAnnouncementTitle_, getDashboardEnvironment_, examQpGenKey_, examQpComputeWindow_, examQpHmText_, examQpDayOf_, examQpHm_, scSheet_, scParseRow_, isPermissionDeniedError_, apsBigGetStored_, apcDecodeRaw_, getGoogleReviewEmailFooter, saSafeErr_, ttmRemovalReached_, zhProp_, mhgDefaults_, mhgEmails_, lvIsDate_, taMinutes_, taExpectedFor_, taBand_, taHighlights_, examLessonNames_, taMdY_, getOrCreateGradeTimeChangeSheet_, gtrRowToObject_, lvRoleLabel_, teacherDisplayName_, adsSchedule_, lvFmt_, ttmFmtTs_, amAccessFlag_, amSanitize_, amWindow_, amOverrides_, rosterDataset_, gradesForCourses_, amCounts_, amClassify_, amTypeOf_, amDueLabel_, amStatus_, amTsMs_, amAdd_, adsApsId_, amRates_, amPct_, amEscalate_, resolveViewerBadgeName_, canViewMonitoringFilters_, canViewMonitoringTotals_, examinationAccessForRole_, rosterAccessForRole_, apsRoleFor_, acEffectiveForRole_, getAllowedTimingsForGrade_, scheduleMatchesTimingOption_, timingOptionLabel_, cctAvailability_, cctPublicRecord_, parseAPSClassroomName, tccMinutes_, tkClassChain_, tccDateParts_, tccSession_, tccPublicRecord_, apsMailMode_, tccEmailHtml_, tccIsLive_, tccMeetFor_, tccDestContext_, tccDecorateDest_, tccDestRank_, tccMarkRecommended_, tccRecipients_, tccClassMax_, tccAnnouncementText_, tccSubject_, examQpConfig_, examQpSpreadsheet_, examQpTs_, examQpRecordCacheKey_, examQpAutoState_, examQpWindowOf_, examQpScheduleModeOf_, examQpExamStatus_, examQpLongLabel_, examQpTimeLabel_, examQpMissingFields_, examQpTeacherCopyTeachers_, getOrCreateReferenceLetterSheet_, rlRowToObject_, srmPublic_, adsRows_, adsPublic_, slDays_, scRecords_, openSpreadsheetByIdWithRetry_, scSpreadsheetId_, scEnrSheet_, scText_, scState_, scLabelOf_, scRangeLabel_, scTimeMinutes_, getGoogleReviewUrl, apsBigGet_, grMonth_, taEmailHistory_, htmlEscape_, taMonthLabelEn_, apsEmailShell_, taSafeErr_, taFirstName_, taMonthLabelTa_, taSign_, taPick_, classesPrimaryOnlyPrefix_, ttmTcsList_, attNameFromEmail_, ttmDisplayStatus_, tkParticipantsFor_, tkSheet_, tkCleanEmails_, classPrimaryNameFromEmail_, zhSheetId_, zhJobRunning_, zhJsonProp_, tkCourseById_, zhNorm_, zhGradeLabel_, zhEmail_, mhgSanitize_, mhgToday_, ccwExcludeRe_, mhgSafeLink_, mhgCode_, mhgDays_, mhgMdY_, taInt_, taToday_, taDow_, taTeacherLeaveIndex_, isAPSSchoolHoliday, taScoreOccurrence_, taDateMs_, gradesCategory_, taScoreTeacher_, taTs_, getTargetSpreadsheetId_, taViewer_, taReadTable_, taRowToTeacher_, taWeekBounds_, taWeekLabel_, acRequireAdmin_, readAllGtrRequests_, appendEstLabel_, getOrCreateAssignmentAuditSheet_, lvViewer_, lvRows_, lvAddDays_, lvMaxPastDays_, lvMaxSpanDays_, lvClasses_, lvClassLine_, lvPublic_, canSendTeacherAppreciation_, appreciationTeacherCourses_, amViewer_, amConfig_, amBuild_, amSummary_, amTeachers_, rosterAcademicYear_, rosterLabel_, gradesLastSync_, amHistoryFor_, buildAuthenticatedUserPayload_, requireSuperAdminViewer_, parseClassroomTitle_, isTimingChangeWindowOpen_, deriveApsId_, findTimingChangeCandidates_, getAllKnownGrades_, normalizeGradeName_, hasActiveGtrRequest_, isInEmailList_, cctViewer_, cctWeeks_, cctReadRecords_, cctAuditCounts_, cctRowFor_, getOrCreateMeetLinkMapSheet_, tccViewer_, tccCanUseOriginal_, tccSchedule_, tccPrimary_, tccUpcomingDates_, tccHistory_, attMailConfigured_, tccPublicPlan_, tccPlan_, getOrCreateUserRoleSheet_, examQpViewer_, examQpSheet_, examQpObjectFromRow_, examQpReadRecords_, examQpNormDownloadKey_, examQpReadEvents_, examQpLastSentMap_, examQpAutoStatusMap_, examQpClientRecord_, examQpStaffPaperBlock_, examQpTeacherCopyAccess_, examQpTeacherCopyBlock_, examQpTeacherCopyOpenMinutes_, examQpTeacherCopyEmailEnabled_, examQpSendOpenMinutes_, examQpMinutesLabel_, examQpBool_, examQpLabel_, examQpParseTs_, examQpSuspicious_, examQpRequireManage_, examQpFindRecord_, examRequireAccess_, getOrCreateExaminationAuditSheet_, findGradeChangeCandidates_, readAllReferenceLetterRequests_, srmViewer_, srmAudit_, adsAudit_, courseNameMatches_, srmRows_, srmClassTeacher_, slAdmin_, slPublic_, slLists_, slProfile_, scRequireAdmin_, scLoad_, scEnrollments_, scToday_, scSettings_, scAudienceAllows_, scPublic_, scSort_, scMyPrograms_, scFmtDate_, scTo24_, scClassroomName_, scSheetName_, grPromptState_, taStoredWeek_, taAdminReport_, taEmailsOn_, taMonthly_, taMonthOf_, taConfig_, taMonthlyEmail_, taWeeklyEmail_, taRound_, ttmViewer_, ttmTeachers_, ttmPublic_, ttmRemovalHour_, ttmHourLabel_, ttmClassInfo_, tkViewer_, tkLoad_, tkRead_, tkReadOnly_, tkConfig_, tkIsAdmin_, tkIsStaffRole_, tkDeptName_, tkMailMode_, tkMailFrom_, apsRequireCountryAdmin_, zhRequireAdmin_, zhSheet_, zhBook_, zhJobPublic_, zhJobGet_, tkAccess_, tkPublicRow_, zhApsStudents_, mhgConfig_, mhgCollect_, mhgEmail_, mhgCsv_, taClone_, taValidateConfig_, taCompletedWeek_, taEvaluate_, personDisplayNameServer_, tkStudentScope_, tkNameFor_, exportTeacherAppreciation, exportUserCountry, getAccessControlHistory, getAdminAssignmentAuditLog, getAdminClassroomAssignments, getApplyLeaveData, getAppreciationLetterAudit, getAssignmentHealthCard, getAssignmentMonitoring, getAssignmentMonitoringClass, getAssignmentMonitoringHistory, getAuthenticatedAPSUser, getAuthorizedEmailsForGroupSync, getCacheSheetUrl, getClassChangeContext, getClassChangeRequestsForApprover, getClassCoverageHistory, getClassCoverageTracking, getCourseMeetLinkMappings, getCourseNameSuffix, getCoverageBootstrap, getCoveragePlan, getDashboardRolePermissions, getDashboardUserRoles, getExamQuestionPaperAuditLog, getExamQuestionPaperMonitoring, getExamQuestionPaperPublishPreview, getExaminationHistory, getGradeChangeApproverInfo, getGradeChangeTimingOptions, getKnowledgeBaseVideos, getLastSyncError, getLastSyncInfo, getMyClassChangeRequests, getMyReferenceLetterRequests, getReferenceLetterAccessInfo, getReferenceLetterRequestsForApprover, getRemovalContext, getSchoolLeaveAdminData, getSchoolLeaveHistory, getShowContactPhone, getSpecialClassEnrollments, getSpecialClasses, getSpecialClassesAdmin, getStudentLoginNoticeStatus, getTeacherAppreciationAdminReport, getTeacherAppreciationEmailPreview, getTeacherAppreciationHistory, getTempTeacherData, getTicket, getTicketBootstrap, getTicketReports, getTicketSettings, getUserCountryAdmin, getZohoSyncHistory, getZohoSyncJob, listTickets, loadZohoSyncStudents, previewMissingGrading, previewTeacherAppreciation, searchTamilThadamStudents, searchTicketStudents, getAttendanceCourseAwkMap, defaultDashboardRolePermissions_, getEffectiveClassMinutes, attAttendedPct_, attScoreForPct_, attStatusForScore_, readDashboardRolePermissionsRaw_, attApplyClassDurationRule_, getConfigString_, readDashboardRolePermissions_, attColumnLetter_, attRowToRecord_, attReadSheetRecords_, attWeekIdForDateStr_, attShiftDateStr_, getDashboardRolePermission_, attSummaryKey_, attStudentOverallKey_, attSummaryOverall_, attWeekSheetNameForDate_, attReadRecordsForSheets_, attEffectiveScore_, ensureSheetHeader_, getAttendanceWeek1Start_, attListWeekSheets_, attWeekIdForNumber_, classSupportElevated_, courseHasStudentEmail_, requireDashboardMutationPermission_, readAttendanceSummaryMap_, getAPSIdFromEmail, attReadRecordsForFilters_, attOverallFor_, attCompareRecords_, attCountedMinutes_, attWeekNumberForWeekId_, formatAwkSheetName_, getOrCreateAttendanceAuditLogSheet_, attCellToText_, getAttendanceRecordsForViewer, getOnCallTeacherAttendance, getAttendanceWeekOptions, getAttendanceAuditLog, getAttendanceSyncDiagnostics, getAttendanceLastSyncInfo, getDirectoryIndex, classSupportGrantsAccess_, userHasCourseAccess_, directoryTierForRole_, applyNilaiAndClassTimeFilters_, getClassTeacherAvailabilityView, attOnCallPrefixes_, parseClockTime_, inferMissingMeridiem_, attIsOnCallEmail_, getConfigList_, isSyntacticallyValidEmail_, slAudit_, parseCourseSchedule_, attIsExcludedEmail_, normalizeClassTimeText_, ctaProp_, attMailAdminCc_, attMailCc_, apsMailProfile_, extractAPSID_, apsLeaveSkip_, apsClassDateInWeek_, examQpParseClassName_, readConfiguredUserRoles_, ctaExcludeRule_, ctaExcluded_, isHiddenTeacherName_, extractNilaiFromCourseName_, extractClassTimeFromCourseName_, ctaRoleFlags_, ctaConfig_, getWeekLabel_, ctaNilaiOptions_, ctaTimeOptions_, isReadOnlyRole_, apsMailFrom_, ctaReadSelections_, findDisplayName_, localPartOfEmail_, ctaApsId_, ctaAyMatch_, courseHasTeacherEmail_, ctaFmtTs_, ctaBuildReport_, getRealtimeStatusSnapshot, applyRosterHiddenStaffFilter_, applyLivePresence_, applyLastLogin_, applyStudentOnboardedFlag_, applyClassStatus_, getOnCallTeachers_, getRosterHiddenStaffVisible_, classesAlwaysShowEmail_, getPresenceMap_, getLastLoginMap_, normalizeLastLoginEntry_, summarizeLastLogin_, apsBigJson_, apsBigSetSafe_, getClassStatusOverrideMap_, computeAutomaticClassStatus_, formatLastLoginTimestamp_, classesAlwaysShowEmails_, apsBigSet_, apcEncodeRaw_, apcValIn_, apcT_, apsClassLiveBoxesForViewer_, apsViewerScope_, apsRecentActivity_, apsScopeById_, getLiveMap_, getTeacherNotInClassMap_, getNeedsTechSupportMap_, apsScopeByEmail_, apsClassLiveBox_, apsAllViewRole_, apsCoursesMemoGen_, getViewerContext_, getRealtimeAvailabilityMap_, getExternalActivityRealtimeMap_, classAccessFor_, classRolesLabel_, chatDisplayName_, findClassNamesForViewer_, classMeetOccurrence_, classMeetJoinClicks_, classMeetJsonGet_, saveSpecialClass, setSpecialClassActive, scValidate_, scAudit_, scSafeCell_, scInvalidate_, admcBuild_, admcEmail_, adsSpecialIds_, adsClassInfo_, adsClassify_, applyUserCountry_, getUserCountryMap_, ucLegacyMap_, ucMap_, ucRows_, ucSheet_, ucPref_, apsCountryOn_, hmvpScopeForViewer_, hmvpScoped_, hmvpCourseAllowed_, hmvpFilterCourses_, hmvpCourseIdSet_, isAdminOrHmForCourse_, hmvpRoleLabel_, hmvpActiveFor_, hmvpReadAll_, hmvpReadAllRaw_, hmvpActiveEmailSet_, hmvpParseScope_, hmvpScopeOptions_, hmvpScopeText_, hmvpBool_, hmvpCellText_, getHmVpAssignments, hmvpRequireAdmin_, hmvpPublic_, saveDashboardUserRole, deleteDashboardUserRole, recordViewerCountry, setMyDefaultCountry, getMyCountryPreference, setUserCountryByAdmin, ucSetCountry_, ucAudit_, ucRecordBrowser_, ucNameOf_, ucInvalidate_, ucCell_, setTeacherAvailabilityStatus, apsAvailRealtimePrune_, saveCourseMeetLinkMapping, classMeetMapEnsureHeader_, classMeetLinksInvalidate_, isApsEmailAllowed_, classAccessDenied_, classAccessAuditRows_, classAccessSheet_, saveHmVpAssignment, setHmVpAssignmentStatus, addDefaultHmVpAssignments, saveAccessControl, getAccessControl, submitClassTeacherAvailability, hmvpValidate_, hmvpLocked_, hmvpChanged_, hmvpNow_, hmvpWriteRow_, hmvpAudit_, hmvpSeedDefaults_, hmvpCell_, acEditableBy_, acOpenCell_, acSheet_, acCellValue_, acTableData_, acCellView_, CLASS_MEET_ENDED_GRACE_MIN, ATTENDANCE_CALL_WINDOW_EARLY_MIN, CLASS_MEET_HARD_STOP_AFTER_END_MIN, CLASS_MEET_JOIN_CACHE_PREFIX_, CLASS_ROLE_LABEL_, COURSES_MEMO_KEY_, TEACHER_AVAILABILITY_REALTIME_PROP_KEY, EXTERNAL_ACTIVITY_REALTIME_PROP_KEY, CLS_LIVE_BOX_CACHE_KEY_, COURSES_MEMO_SECONDS_, APS_RT_RECENT_KEY_, LIVE_PROP_KEY, TEACHER_NOT_IN_CLASS_PROP_KEY, NEEDS_TECH_SUPPORT_PROP_KEY, APS_IDLE_POLL_MS_, APC_ISO_RE_, CLASSES_ALWAYS_SHOW_CACHE_, APS_BIG_MOVED_, PRESENCE_PROP_KEY, LAST_LOGIN_PROP_KEY, LAST_LOGIN_SOURCE_ORDER, LAST_LOGIN_SOURCE_LABELS, CLASS_STATUS_PROP_KEY, CLASS_STATUS_COMPLETION_MINUTES, PRESENCE_ONLINE_WINDOW_MINUTES, ONBOARDED_STUDENTS_PROP_KEY, CLASS_STARTED_MARK_PROP_KEY, CLASS_MEET_ENDED_PROP_KEY, CLASS_STATUS_LABELS, CLASS_STATUS_COLOR_CATEGORY, ON_CALL_TEACHERS_PROP_KEY, ROSTER_HIDDEN_STAFF_VISIBLE_PROP_KEY, LAST_LOGIN_TIMEZONE, APS_TZ, AVAILABILITY_STATUS, TEACHER_AVAILABILITY_SHEET_NAME, WHATSAPP_LINKS_SHEET_NAME, CLASS_MEET_CACHE_KEY_, ATTENDANCE_MEET_LINK_MAP_SHEET_NAME, CLASS_MEET_DETECTED_SHEET_, EXAM_QP_BATCH_, SC_AUDIT_SHEET_, SC_AUDIT_HEADER_, SL_MEMO_, SL_CACHE_KEY_, SL_SHEET_, SL_HEADER_, SL_STATUS_, TCC_CACHE_KEY_, TCC_SHEET_, TCC_HEADER_, TTM_CARD_CACHE_, TTM_SHEET_, TTM_HEADER_, UC_SHEET_, UC_HEADER_, UC_CACHE_KEY_, UC_MEMO_, SUPERADMIN_ROLE, VCFO_AMCHSTS_BOD_ROLE, APC_DOMAIN_, APC_LL_SLOTS_, AC_CACHE_KEY_, AC_SHEET_, AC_HEADER_, AM_OV_SHEET_, AM_OV_HEADER_, AC_PROTECTED_, NILAI_4_TO_8_GRADE_NAMES, TCC_MONTHS_, APS_ENV_PROPERTY, SC_FIELDS_, GRADE_TIME_CHANGE_SHEET_NAME, GTR_FIELD_KEYS, AM_STAGES_, AM_NUM_LIMITS_, ROSTER_MEMO_, ROSTER_CONFIG, ROSTER_CLASSROOM_HEADER, ROSTER_TEACHER_HEADER, ROSTER_STUDENT_HEADER, GRADES_MEMO_, GRADES_CONFIG, GRADES_WORK_HEADER, GRADES_SUB_HEADER, CLASS_ROLE_RANK_, AC_CATALOG_, AVAILABILITY_ALTERNATIVE_LABELS, TCC_DAY_NAMES_, TCC_MAX_DAYS_AHEAD_, TCC_DAY_FULL_, CTA_AVAIL_ALT_LABELS_, EXAM_QP_AUTO_HEADER_, EXAM_QP_EXAM_STATUS, REFERENCE_LETTER_SHEET_NAME, REFERENCE_LETTER_DATE_TIME_COLUMNS_, REFERENCE_LETTER_FIELD_KEYS, ADS_SHEET_, ADS_HEADER_, SC_CACHE_KEY_, SC_SPREADSHEET_ID_DEFAULT_, SC_ENR_SHEET_, SC_STATES_, GR_URL_DEFAULT_, APC_KEYS_, TA_EMAIL_SHEET_, TA_EMAIL_HEADER_, DS_EN_MONTHS_, APS_SCHOOL_LOGO_URL, DS_TA_MONTHS_, CLASSES_PRIMARY_ONLY_PREFIXES_CACHE_, TTM_TCS_SHEET_, ZOHO_SYNC_SPREADSHEET_ID_DEFAULT_, MHG_TZ_, CCW_EXCLUDE_DEFAULT_, GRADES_CATEGORY_PREFIXES_, APPRECIATION_MIN_WORDS, APPRECIATION_MAX_WORDS, GTR_STATUS, EXAMINATION_HELP_LINKS_, TA_TZ_, GTR_COLUMNS, APS_TIMEZONE_LABEL, ASSIGN_CLASSROOM_AUDIT_SHEET_NAME, LV_SHEET_, LV_HEADER_, LV_STATUS_, APPRECIATION_MSG_, AM_OFF_MSG_, AM_MEMO_, AM_CONFIG_PROP_, ROSTER_STATUS, AM_LOG_SHEET_, AM_LOG_HEADER_, ON_CALL_COORDINATOR_LABEL_, GTR_ACTIVE_STATUSES, CCT_WEEKS_BACK_, CCT_SHEET_, CCT_HEADER_, TCC_DAY_INDEX_, EXAM_QP_MEMO_, EXAM_QP_PAPER_HEADER, EXAM_QP_DOWNLOAD_HEADER, EXAM_QP_SEND_SHEET_, EXAM_QP_SEND_HEADER_, EXAM_QP_AUTO_REASON_, EXAM_QP_AUTO_, EXAM_QP_MESSAGES_, EXAM_QP_TCOPY_MSG_, EXAM_QP_TCOPY_, REFERENCE_LETTER_COLUMNS, SRM_SHEET_, SRM_HEADER_, SL_LISTS_DEFAULT_, SC_ENR_CACHE_KEY_, SC_ENR_HEADER_, SC_CACHE_SECONDS_, SC_SETTINGS_PROPS_, SC_STATE_RANK_, SC_MONTHS_, SC_SHEET_DEFAULT_, GR_MESSAGE_, GR_PROMPT_PROP_PREFIX_, TA_BAND_, TA_RUNS_HEADER_, TA_METRICS_, TA_METRIC_LABELS_, TA_EMAILS_PROP_, TA_DEFAULTS_, TA_CONFIG_SHEET_, TA_CONFIG_HEADER_, TA_HIGHLIGHT_TA_, TA_OPENINGS_TA_, TA_CLOSINGS_TA_, TTM_MSG_, TTM_OPEN_, TK_SHEETS_, TK_DEFAULT_RULES_, TK_EMAIL_RE_, ZH_JOB_PROP_, ZH_DAY_NAMES_, ZH_SOURCES_, MHG_PROP_, MHG_CATS_, MHG_KIND_LABEL_, TA_ITEM_PREFIX_, TA_CLASS_STATUS_, EXAMINATION_TOPICS, EXAMINATION_ASSIGNMENT_NAMES, EXAMINATION_CLASSWORK_TYPES, EXAMINATION_PRESETS, TA_SCORES_SHEET_, TA_SCORES_HEADER_, TA_BAND_LABEL_, TA_HIGHLIGHT_EN_, AC_AUDIT_SHEET_, AC_AUDIT_HEADER_, AC_ROLE_LABELS_, APS_CLASS_TIMINGS, APPRECIATION_CERTIFICATE_AUDIT_SHEET_NAME, AM_MAX_ITEMS_, AM_GRADE_STEPS_, AM_STATUS_LABEL_, TARGET_SPREADSHEET_ID, CACHE_SHEET_ID_KEY, GTR_MESSAGES, GRADE_CHANGE_APPROVER_EMAILS, CCT_AUDIT_SHEET_, CCT_AUDIT_HEADER_, CCT_STATUSES_, CCT_ACTION_MAX_, EXAM_QP_CONFIG, EXAM_QP_AUDIT_HEADER, EXAM_QP_DOWNLOAD_STATUS, EXAM_QP_STATUS, EXAM_QP_STUDENT_STATUS, EXAM_QP_APS_DOMAIN_, EXAMINATION_CONFIG, EXAMINATION_AUDIT_HEADER, EXAM_AUDIT_COL, FINAL_APPROVER_EMAIL, KNOWLEDGE_BASE_VIDEOS, LAST_SYNC_ERROR_KEY, LAST_SYNC_KEY, REFERENCE_LETTER_SOURCE, REFERENCE_LETTER_APPROVER_EMAILS, REFERENCE_LETTER_FINAL_APPROVER_EMAIL, SRM_MIN_WORDS_, ADS_MULTI_ACK_, SL_TYPES_, SL_EMAIL_SHEET_, SL_EMAIL_HEADER_, SHOW_CONTACT_PHONE, SC_UNAVAILABLE_MSG_, SC_ENR_STATUSES_, SC_PAY_STATUSES_, AC_ROLES_, AC_OFF_MSG_, SC_AUDIENCES_, SC_MODES_, STUDENT_NOTICE_EXPIRY, STUDENT_NOTICE_PROP_PREFIX, APS_ALLOWED_DOMAINS, TTM_MIN_WORDS_, TK_TYPE_ICON_, TK_STATUSES_, TK_TYPES_, TK_PRIORITIES_, TK_ACTIVE_STATUSES_, TK_CHAIN_TYPES_, TK_EVENTS_, ZH_LOG_SHEET_, ZH_LOG_HEADER_, ATTENDANCE_EFFECTIVE_CAP_FROM_MIN, ATTENDANCE_EFFECTIVE_CAP_MIN, ATTENDANCE_SCORE_TIERS_, ATTENDANCE_STATUS, ROLE_PERMISSION_CACHE_KEY, ROLE_PERMISSION_PROP_KEY, ROLE_PERMISSION_CACHE_SECONDS, ATTENDANCE_COL_, ATTENDANCE_HEADER_ROW, ATTENDANCE_SPREADSHEET_ID, ATTENDANCE_OVERRIDE_SCORES_, ATTENDANCE_WEEK1_START_DEFAULT_, ATTENDANCE_WEEK_SHEET_PATTERN_, ATTENDANCE_SUMMARY_SHEET_NAME, ATTENDANCE_SUMMARY_HEADER_ROW, ATTENDANCE_SHEET_PREFIX, ATTENDANCE_AUDIT_LOG_SHEET_NAME, ATTENDANCE_ROLE, ATTENDANCE_SOURCE, ATTENDANCE_AUDIT_LOG_HEADER_ROW, ATTENDANCE_SYNC_DIAGNOSTIC_KEY, ATTENDANCE_LAST_SYNC_SUMMARY_KEY, AUTHORIZED_ROLE, EXAM_QP_DAY_TOKENS_, ATTENDANCE_ON_CALL_PREFIXES_MEMO_, ATTENDANCE_ON_CALL_PREFIXES_DEFAULT_, SL_AUDIT_SHEET_, SL_AUDIT_HEADER_, CLASS_SCHEDULE_DAY_TOKENS, ATTENDANCE_EXCLUDED_MEMO_, ADMIN_EMAILS, HEADMASTER_EMAILS, ATTENDANCE_ALWAYS_EXCLUDED_EMAILS_, VCFO_AMCHATS_BOD_EMAILS, ATTENDANCE_MAIL_ADMIN_CC_DEFAULT_, APS_MAIL_PROFILES_, USER_ROLE_CACHE_KEY, USER_ROLE_SHEET_NAME, USER_ROLE_CACHE_SECONDS, DASHBOARD_ROLES, SUPERADMIN_EMAILS, CTA_EXCLUDE_ROLES_, APS_GRADING_TEAM_EMAILS_, HIDDEN_TEACHER_NAMES, HIDDEN_TEACHER_NAME_PREFIXES, HIDDEN_TEACHER_EMAIL_PREFIXES, CTA_DEFAULT_TO_, NILAI_FILTER_OPTIONS, CLASS_TIME_FILTER_OPTIONS, CTA_SELECTION_SHEET_, CTA_SELECTION_HEADER_, CTA_LABEL_, CTA_CODE_TO_LABEL_, CTA_DAY_NAMES_, COURSE_NAME_SUFFIX, ADS_TYPES_, ADS_SPECIAL_NAME_RE_, HMVP_SHEET_, HMVP_HEADER_, HMVP_AUDIT_SHEET_, HMVP_AUDIT_HEADER_, HMVP_CACHE_KEY_, HMVP_CACHE_SECONDS_, HMVP_ROLE_LABELS_, HMVP_ALL_, HMVP_MSG_, HMVP_DEFAULTS_, HMVP_MEMO_, HMVP_EMAILS_MEMO_, AC_OPEN_ROLES_, USER_COUNTRY_PROP_KEY, UC_AUDIT_SHEET_, UC_AUDIT_HEADER_, CLASS_ACCESS_AUDIT_SHEET_, CLASS_ACCESS_AUDIT_HEADER_ };
+  return { extractMeetCode_, ctaSheet_, rosterTs_, normalizeEmail_, naturalCompareJs_, isAdminOrHm_, isAdminRole_, apsReqMemo_, rosterProp_, countryCodeToFlagServer_, resolveCountryFlag_, getCurrentWeekId_, easternDayOfWeek_, easternWallTimeToDate_, readTeacherAvailabilityMap_, getOrCreateTeacherAvailabilitySheet_, buildAvailabilityBoard_, primaryTeacherOf_, getWhatsAppLinksMap_, getWhatsAppLinksMapFromSheet_, getOrCreateWhatsAppLinksSheet_, applyWhatsAppLinks_, normalizeClassKey_, applyMeetLinks_, classMeetLinkMaps_, classMeetUrl_, classMeetJoinUrl_, attNormalizeMeetCode_, getAPSSchoolLeaveStatus, slCovering_, slEnabled_, slDateStr_, apsSchoolLeaves_, slReadAll_, slSheet_, dsShift_, dsDateParts_, tccStampToday_, tccCoverageMap_, tccRows_, tccGraceMinutes_, tccCanUse_, courseHasSupportEmail_, ttmStampCards_, ttmCardMap_, ttmRows_, ttmToday_, ttmFmtDate_, ttmCanUse_, ttmIsCoordinator_, apcIso_, acItem_, apcKeyOut_, apcVal_, rosterSheet_, acOverridesRaw_, scNorm_, scCodeOf_, scDate_, scTime_, scSafeUrl_, scParseOptions_, apsBigStore_, apcIsC_, apcDecodeObj_, srmFmt_, amDefaults_, amDayStart_, amDayEnd_, amOvRows_, rosterLoadTable_, rosterGet_, canViewAllDashboardFilters_, examQpStudentTeacherAccessEnabled_, rosterEnabled_, classRolesPrimary_, acOverrides_, acSwitchable_, acCell_, acProtected_, isNilai4To8Grade_, parseConfiguredClockTime_, cctStatus_, tccDateLabel_, tccZoned_, tccTzAbbrev_, tccTimeText_, tccApsIdNumber_, tccAnnouncementTitle_, getDashboardEnvironment_, examQpGenKey_, examQpComputeWindow_, examQpHmText_, examQpDayOf_, examQpHm_, scSheet_, scParseRow_, isPermissionDeniedError_, apsBigGetStored_, apcDecodeRaw_, getGoogleReviewEmailFooter, saSafeErr_, ttmRemovalReached_, zhProp_, mhgDefaults_, mhgEmails_, lvIsDate_, taMinutes_, taExpectedFor_, taBand_, taHighlights_, examLessonNames_, taMdY_, getOrCreateGradeTimeChangeSheet_, gtrRowToObject_, lvRoleLabel_, teacherDisplayName_, adsSchedule_, lvFmt_, ttmFmtTs_, amAccessFlag_, amSanitize_, amWindow_, amOverrides_, rosterDataset_, gradesForCourses_, amCounts_, amClassify_, amTypeOf_, amDueLabel_, amStatus_, amTsMs_, amAdd_, adsApsId_, amRates_, amPct_, amEscalate_, resolveViewerBadgeName_, canViewMonitoringFilters_, canViewMonitoringTotals_, examinationAccessForRole_, rosterAccessForRole_, apsRoleFor_, acEffectiveForRole_, getAllowedTimingsForGrade_, scheduleMatchesTimingOption_, timingOptionLabel_, cctAvailability_, cctPublicRecord_, parseAPSClassroomName, tccMinutes_, tkClassChain_, tccDateParts_, tccSession_, tccPublicRecord_, apsMailMode_, tccEmailHtml_, tccIsLive_, tccMeetFor_, tccDestContext_, tccDecorateDest_, tccDestRank_, tccMarkRecommended_, tccRecipients_, tccClassMax_, tccAnnouncementText_, tccSubject_, examQpConfig_, examQpSpreadsheet_, examQpTs_, examQpRecordCacheKey_, examQpAutoState_, examQpWindowOf_, examQpScheduleModeOf_, examQpExamStatus_, examQpLongLabel_, examQpTimeLabel_, examQpMissingFields_, examQpTeacherCopyTeachers_, getOrCreateReferenceLetterSheet_, rlRowToObject_, srmPublic_, adsRows_, adsPublic_, slDays_, scRecords_, openSpreadsheetByIdWithRetry_, scSpreadsheetId_, scEnrSheet_, scText_, scState_, scLabelOf_, scRangeLabel_, scTimeMinutes_, getGoogleReviewUrl, apsBigGet_, grMonth_, taEmailHistory_, htmlEscape_, taMonthLabelEn_, apsEmailShell_, taSafeErr_, taFirstName_, taMonthLabelTa_, taSign_, taPick_, classesPrimaryOnlyPrefix_, ttmTcsList_, attNameFromEmail_, ttmDisplayStatus_, tkParticipantsFor_, tkSheet_, tkCleanEmails_, classPrimaryNameFromEmail_, zhSheetId_, zhJobRunning_, zhJsonProp_, tkCourseById_, zhNorm_, zhGradeLabel_, zhEmail_, mhgSanitize_, mhgToday_, ccwExcludeRe_, mhgSafeLink_, mhgCode_, mhgDays_, mhgMdY_, taInt_, taToday_, taDow_, taTeacherLeaveIndex_, isAPSSchoolHoliday, taScoreOccurrence_, taDateMs_, gradesCategory_, taScoreTeacher_, taTs_, getTargetSpreadsheetId_, taViewer_, taReadTable_, taRowToTeacher_, taWeekBounds_, taWeekLabel_, acRequireAdmin_, readAllGtrRequests_, appendEstLabel_, getOrCreateAssignmentAuditSheet_, lvViewer_, lvRows_, lvAddDays_, lvMaxPastDays_, lvMaxSpanDays_, lvClasses_, lvClassLine_, lvPublic_, canSendTeacherAppreciation_, appreciationTeacherCourses_, amViewer_, amConfig_, amBuild_, amSummary_, amTeachers_, rosterAcademicYear_, rosterLabel_, gradesLastSync_, amHistoryFor_, buildAuthenticatedUserPayload_, requireSuperAdminViewer_, parseClassroomTitle_, isTimingChangeWindowOpen_, deriveApsId_, findTimingChangeCandidates_, getAllKnownGrades_, normalizeGradeName_, hasActiveGtrRequest_, isInEmailList_, cctViewer_, cctWeeks_, cctReadRecords_, cctAuditCounts_, cctRowFor_, getOrCreateMeetLinkMapSheet_, tccViewer_, tccCanUseOriginal_, tccSchedule_, tccPrimary_, tccUpcomingDates_, tccHistory_, attMailConfigured_, tccPublicPlan_, tccPlan_, getOrCreateUserRoleSheet_, examQpViewer_, examQpSheet_, examQpObjectFromRow_, examQpReadRecords_, examQpNormDownloadKey_, examQpReadEvents_, examQpLastSentMap_, examQpAutoStatusMap_, examQpClientRecord_, examQpStaffPaperBlock_, examQpTeacherCopyAccess_, examQpTeacherCopyBlock_, examQpTeacherCopyOpenMinutes_, examQpTeacherCopyEmailEnabled_, examQpSendOpenMinutes_, examQpMinutesLabel_, examQpBool_, examQpLabel_, examQpParseTs_, examQpSuspicious_, examQpRequireManage_, examQpFindRecord_, examRequireAccess_, getOrCreateExaminationAuditSheet_, findGradeChangeCandidates_, readAllReferenceLetterRequests_, srmViewer_, srmAudit_, adsAudit_, courseNameMatches_, srmRows_, srmClassTeacher_, slAdmin_, slPublic_, slLists_, slProfile_, scRequireAdmin_, scLoad_, scEnrollments_, scToday_, scSettings_, scAudienceAllows_, scPublic_, scSort_, scMyPrograms_, scFmtDate_, scTo24_, scClassroomName_, scSheetName_, grPromptState_, taStoredWeek_, taAdminReport_, taEmailsOn_, taMonthly_, taMonthOf_, taConfig_, taMonthlyEmail_, taWeeklyEmail_, taRound_, ttmViewer_, ttmTeachers_, ttmPublic_, ttmRemovalHour_, ttmHourLabel_, ttmClassInfo_, tkViewer_, tkLoad_, tkRead_, tkReadOnly_, tkConfig_, tkIsAdmin_, tkIsStaffRole_, tkDeptName_, tkMailMode_, tkMailFrom_, apsRequireCountryAdmin_, zhRequireAdmin_, zhSheet_, zhBook_, zhJobPublic_, zhJobGet_, tkAccess_, tkPublicRow_, zhApsStudents_, mhgConfig_, mhgCollect_, mhgEmail_, mhgCsv_, taClone_, taValidateConfig_, taCompletedWeek_, taEvaluate_, personDisplayNameServer_, tkStudentScope_, tkNameFor_, exportTeacherAppreciation, exportUserCountry, getAccessControlHistory, getAdminAssignmentAuditLog, getAdminClassroomAssignments, getApplyLeaveData, getAppreciationLetterAudit, getAssignmentHealthCard, getAssignmentMonitoring, getAssignmentMonitoringClass, getAssignmentMonitoringHistory, getAuthenticatedAPSUser, getAuthorizedEmailsForGroupSync, getCacheSheetUrl, getClassChangeContext, getClassChangeRequestsForApprover, getClassCoverageHistory, getClassCoverageTracking, getCourseMeetLinkMappings, getCourseNameSuffix, getCoverageBootstrap, getCoveragePlan, getDashboardRolePermissions, getDashboardUserRoles, getExamQuestionPaperAuditLog, getExamQuestionPaperMonitoring, getExamQuestionPaperPublishPreview, getExaminationHistory, getGradeChangeApproverInfo, getGradeChangeTimingOptions, getKnowledgeBaseVideos, getLastSyncError, getLastSyncInfo, getMyClassChangeRequests, getMyReferenceLetterRequests, getReferenceLetterAccessInfo, getReferenceLetterRequestsForApprover, getRemovalContext, getSchoolLeaveAdminData, getSchoolLeaveHistory, getShowContactPhone, getSpecialClassEnrollments, getSpecialClasses, getSpecialClassesAdmin, getStudentLoginNoticeStatus, getTeacherAppreciationAdminReport, getTeacherAppreciationEmailPreview, getTeacherAppreciationHistory, getTempTeacherData, getTicket, getTicketBootstrap, getTicketReports, getTicketSettings, getUserCountryAdmin, getZohoSyncHistory, getZohoSyncJob, listTickets, loadZohoSyncStudents, previewMissingGrading, previewTeacherAppreciation, searchTamilThadamStudents, searchTicketStudents, getAttendanceCourseAwkMap, defaultDashboardRolePermissions_, getEffectiveClassMinutes, attAttendedPct_, attScoreForPct_, attStatusForScore_, readDashboardRolePermissionsRaw_, attApplyClassDurationRule_, getConfigString_, readDashboardRolePermissions_, attColumnLetter_, attRowToRecord_, attReadSheetRecords_, attWeekIdForDateStr_, attShiftDateStr_, getDashboardRolePermission_, attSummaryKey_, attStudentOverallKey_, attSummaryOverall_, attWeekSheetNameForDate_, attReadRecordsForSheets_, attEffectiveScore_, ensureSheetHeader_, getAttendanceWeek1Start_, attListWeekSheets_, attWeekIdForNumber_, classSupportElevated_, courseHasStudentEmail_, requireDashboardMutationPermission_, readAttendanceSummaryMap_, getAPSIdFromEmail, attReadRecordsForFilters_, attOverallFor_, attCompareRecords_, attCountedMinutes_, attWeekNumberForWeekId_, formatAwkSheetName_, getOrCreateAttendanceAuditLogSheet_, attCellToText_, getAttendanceRecordsForViewer, getOnCallTeacherAttendance, getAttendanceWeekOptions, getAttendanceAuditLog, getAttendanceSyncDiagnostics, getAttendanceLastSyncInfo, getDirectoryIndex, classSupportGrantsAccess_, userHasCourseAccess_, directoryTierForRole_, applyNilaiAndClassTimeFilters_, getClassTeacherAvailabilityView, attOnCallPrefixes_, parseClockTime_, inferMissingMeridiem_, attIsOnCallEmail_, getConfigList_, isSyntacticallyValidEmail_, slAudit_, parseCourseSchedule_, attIsExcludedEmail_, normalizeClassTimeText_, ctaProp_, attMailAdminCc_, attMailCc_, apsMailProfile_, extractAPSID_, apsLeaveSkip_, apsClassDateInWeek_, examQpParseClassName_, readConfiguredUserRoles_, ctaExcludeRule_, ctaExcluded_, isHiddenTeacherName_, extractNilaiFromCourseName_, extractClassTimeFromCourseName_, ctaRoleFlags_, ctaConfig_, getWeekLabel_, ctaNilaiOptions_, ctaTimeOptions_, isReadOnlyRole_, apsMailFrom_, ctaReadSelections_, findDisplayName_, localPartOfEmail_, ctaApsId_, ctaAyMatch_, courseHasTeacherEmail_, ctaFmtTs_, ctaBuildReport_, getRealtimeStatusSnapshot, applyRosterHiddenStaffFilter_, applyLivePresence_, applyLastLogin_, applyStudentOnboardedFlag_, applyClassStatus_, getOnCallTeachers_, getRosterHiddenStaffVisible_, classesAlwaysShowEmail_, getPresenceMap_, getLastLoginMap_, normalizeLastLoginEntry_, summarizeLastLogin_, apsBigJson_, apsBigSetSafe_, getClassStatusOverrideMap_, computeAutomaticClassStatus_, formatLastLoginTimestamp_, classesAlwaysShowEmails_, apsBigSet_, apcEncodeRaw_, apcValIn_, apcT_, apsClassLiveBoxesForViewer_, apsViewerScope_, apsRecentActivity_, apsScopeById_, getLiveMap_, getTeacherNotInClassMap_, getNeedsTechSupportMap_, apsScopeByEmail_, apsClassLiveBox_, apsAllViewRole_, apsCoursesMemoGen_, getViewerContext_, getRealtimeAvailabilityMap_, getExternalActivityRealtimeMap_, classAccessFor_, classRolesLabel_, chatDisplayName_, findClassNamesForViewer_, classMeetOccurrence_, classMeetJoinClicks_, classMeetJsonGet_, saveSpecialClass, setSpecialClassActive, scValidate_, scAudit_, scSafeCell_, scInvalidate_, admcBuild_, admcEmail_, adsSpecialIds_, adsClassInfo_, adsClassify_, applyUserCountry_, getUserCountryMap_, ucLegacyMap_, ucMap_, ucRows_, ucSheet_, ucPref_, apsCountryOn_, hmvpScopeForViewer_, hmvpScoped_, hmvpCourseAllowed_, hmvpFilterCourses_, hmvpCourseIdSet_, isAdminOrHmForCourse_, hmvpRoleLabel_, hmvpActiveFor_, hmvpReadAll_, hmvpReadAllRaw_, hmvpActiveEmailSet_, hmvpParseScope_, hmvpScopeOptions_, hmvpScopeText_, hmvpBool_, hmvpCellText_, getHmVpAssignments, hmvpRequireAdmin_, hmvpPublic_, getWeeklyPanelData, getMyExamQuestionPapers, getTamilThadam, resolveTicketStudent, getAppreciationCertificateStudents, getTeacherAppreciationTeachers, exportExamQuestionPaperAudit, WEB_APP_DEPLOYMENT_NAME, WEB_APP_DEPLOYMENT_DATETIME, examQpRandom_, TD_BOOK_MEMO_, TEACHER_STAR_POINTS_SHEET_NAME, examQpClean_, examQpNewId_, tdBook_, APPRECIATION_LETTER_TYPE, EXAM_QP_SUMMARY_HEADER, TD_ACTIVITY_HEADER_, TD_BADGES_DEFAULT_, TD_BADGE_HEADER_, TD_METRICS_, TD_METRIC_OF_TYPE_, TD_SBADGE_HEADER_, TD_STREAK_MILESTONES_, TD_STUDENT_HEADER_, TD_STUDENT_SHEET_, cctCell_, examQpAppendAtomic_, examQpAuditRow_, examQpRowFromObject_, getOrCreateTeacherStarPointsSheet_, tdAyOf_, tdDate_, tdSheet_, EXAM_QP_EVENTS, TD_CACHE_SECONDS_, TD_FUTURE_METRICS_, TD_LEVELS_, TD_MONTHS_, TD_TYPES_, computeTeacherSummaryFromRows_, examIsAllowedCourseName_, examQpAudit_, examQpNoteWindowOpened_, examQpSummariesFor_, readParentFeedbackRows_, slMarkAvailability_, summarizeTeacherStars_, tdAyEnded_, tdAyLabel_, tdBadges_, tdCurrentAy_, tdDerive_, tdLevel_, tdPersist_, tdPositive_, tdScore_, tdStored_, tdViewAudit_, tdViewer_, teacherAppreciationRoster_, tkResolveStudent_, updateTeacherAvailabilityRealtimeCache_, saveDashboardUserRole, deleteDashboardUserRole, recordViewerCountry, setMyDefaultCountry, getMyCountryPreference, setUserCountryByAdmin, ucSetCountry_, ucAudit_, ucRecordBrowser_, ucNameOf_, ucInvalidate_, ucCell_, setTeacherAvailabilityStatus, apsAvailRealtimePrune_, saveCourseMeetLinkMapping, classMeetMapEnsureHeader_, classMeetLinksInvalidate_, isApsEmailAllowed_, classAccessDenied_, classAccessAuditRows_, classAccessSheet_, saveHmVpAssignment, setHmVpAssignmentStatus, addDefaultHmVpAssignments, saveAccessControl, getAccessControl, submitClassTeacherAvailability, hmvpValidate_, hmvpLocked_, hmvpChanged_, hmvpNow_, hmvpWriteRow_, hmvpAudit_, hmvpSeedDefaults_, hmvpCell_, acEditableBy_, acOpenCell_, acSheet_, acCellValue_, acTableData_, acCellView_, CLASS_MEET_ENDED_GRACE_MIN, ATTENDANCE_CALL_WINDOW_EARLY_MIN, CLASS_MEET_HARD_STOP_AFTER_END_MIN, CLASS_MEET_JOIN_CACHE_PREFIX_, CLASS_ROLE_LABEL_, COURSES_MEMO_KEY_, TEACHER_AVAILABILITY_REALTIME_PROP_KEY, EXTERNAL_ACTIVITY_REALTIME_PROP_KEY, CLS_LIVE_BOX_CACHE_KEY_, COURSES_MEMO_SECONDS_, APS_RT_RECENT_KEY_, LIVE_PROP_KEY, TEACHER_NOT_IN_CLASS_PROP_KEY, NEEDS_TECH_SUPPORT_PROP_KEY, APS_IDLE_POLL_MS_, APC_ISO_RE_, CLASSES_ALWAYS_SHOW_CACHE_, APS_BIG_MOVED_, PRESENCE_PROP_KEY, LAST_LOGIN_PROP_KEY, LAST_LOGIN_SOURCE_ORDER, LAST_LOGIN_SOURCE_LABELS, CLASS_STATUS_PROP_KEY, CLASS_STATUS_COMPLETION_MINUTES, PRESENCE_ONLINE_WINDOW_MINUTES, ONBOARDED_STUDENTS_PROP_KEY, CLASS_STARTED_MARK_PROP_KEY, CLASS_MEET_ENDED_PROP_KEY, CLASS_STATUS_LABELS, CLASS_STATUS_COLOR_CATEGORY, ON_CALL_TEACHERS_PROP_KEY, ROSTER_HIDDEN_STAFF_VISIBLE_PROP_KEY, LAST_LOGIN_TIMEZONE, APS_TZ, AVAILABILITY_STATUS, TEACHER_AVAILABILITY_SHEET_NAME, WHATSAPP_LINKS_SHEET_NAME, CLASS_MEET_CACHE_KEY_, ATTENDANCE_MEET_LINK_MAP_SHEET_NAME, CLASS_MEET_DETECTED_SHEET_, EXAM_QP_BATCH_, SC_AUDIT_SHEET_, SC_AUDIT_HEADER_, SL_MEMO_, SL_CACHE_KEY_, SL_SHEET_, SL_HEADER_, SL_STATUS_, TCC_CACHE_KEY_, TCC_SHEET_, TCC_HEADER_, TTM_CARD_CACHE_, TTM_SHEET_, TTM_HEADER_, UC_SHEET_, UC_HEADER_, UC_CACHE_KEY_, UC_MEMO_, SUPERADMIN_ROLE, VCFO_AMCHSTS_BOD_ROLE, APC_DOMAIN_, APC_LL_SLOTS_, AC_CACHE_KEY_, AC_SHEET_, AC_HEADER_, AM_OV_SHEET_, AM_OV_HEADER_, AC_PROTECTED_, NILAI_4_TO_8_GRADE_NAMES, TCC_MONTHS_, APS_ENV_PROPERTY, SC_FIELDS_, GRADE_TIME_CHANGE_SHEET_NAME, GTR_FIELD_KEYS, AM_STAGES_, AM_NUM_LIMITS_, ROSTER_MEMO_, ROSTER_CONFIG, ROSTER_CLASSROOM_HEADER, ROSTER_TEACHER_HEADER, ROSTER_STUDENT_HEADER, GRADES_MEMO_, GRADES_CONFIG, GRADES_WORK_HEADER, GRADES_SUB_HEADER, CLASS_ROLE_RANK_, AC_CATALOG_, AVAILABILITY_ALTERNATIVE_LABELS, TCC_DAY_NAMES_, TCC_MAX_DAYS_AHEAD_, TCC_DAY_FULL_, CTA_AVAIL_ALT_LABELS_, EXAM_QP_AUTO_HEADER_, EXAM_QP_EXAM_STATUS, REFERENCE_LETTER_SHEET_NAME, REFERENCE_LETTER_DATE_TIME_COLUMNS_, REFERENCE_LETTER_FIELD_KEYS, ADS_SHEET_, ADS_HEADER_, SC_CACHE_KEY_, SC_SPREADSHEET_ID_DEFAULT_, SC_ENR_SHEET_, SC_STATES_, GR_URL_DEFAULT_, APC_KEYS_, TA_EMAIL_SHEET_, TA_EMAIL_HEADER_, DS_EN_MONTHS_, APS_SCHOOL_LOGO_URL, DS_TA_MONTHS_, CLASSES_PRIMARY_ONLY_PREFIXES_CACHE_, TTM_TCS_SHEET_, ZOHO_SYNC_SPREADSHEET_ID_DEFAULT_, MHG_TZ_, CCW_EXCLUDE_DEFAULT_, GRADES_CATEGORY_PREFIXES_, APPRECIATION_MIN_WORDS, APPRECIATION_MAX_WORDS, GTR_STATUS, EXAMINATION_HELP_LINKS_, TA_TZ_, GTR_COLUMNS, APS_TIMEZONE_LABEL, ASSIGN_CLASSROOM_AUDIT_SHEET_NAME, LV_SHEET_, LV_HEADER_, LV_STATUS_, APPRECIATION_MSG_, AM_OFF_MSG_, AM_MEMO_, AM_CONFIG_PROP_, ROSTER_STATUS, AM_LOG_SHEET_, AM_LOG_HEADER_, ON_CALL_COORDINATOR_LABEL_, GTR_ACTIVE_STATUSES, CCT_WEEKS_BACK_, CCT_SHEET_, CCT_HEADER_, TCC_DAY_INDEX_, EXAM_QP_MEMO_, EXAM_QP_PAPER_HEADER, EXAM_QP_DOWNLOAD_HEADER, EXAM_QP_SEND_SHEET_, EXAM_QP_SEND_HEADER_, EXAM_QP_AUTO_REASON_, EXAM_QP_AUTO_, EXAM_QP_MESSAGES_, EXAM_QP_TCOPY_MSG_, EXAM_QP_TCOPY_, REFERENCE_LETTER_COLUMNS, SRM_SHEET_, SRM_HEADER_, SL_LISTS_DEFAULT_, SC_ENR_CACHE_KEY_, SC_ENR_HEADER_, SC_CACHE_SECONDS_, SC_SETTINGS_PROPS_, SC_STATE_RANK_, SC_MONTHS_, SC_SHEET_DEFAULT_, GR_MESSAGE_, GR_PROMPT_PROP_PREFIX_, TA_BAND_, TA_RUNS_HEADER_, TA_METRICS_, TA_METRIC_LABELS_, TA_EMAILS_PROP_, TA_DEFAULTS_, TA_CONFIG_SHEET_, TA_CONFIG_HEADER_, TA_HIGHLIGHT_TA_, TA_OPENINGS_TA_, TA_CLOSINGS_TA_, TTM_MSG_, TTM_OPEN_, TK_SHEETS_, TK_DEFAULT_RULES_, TK_EMAIL_RE_, ZH_JOB_PROP_, ZH_DAY_NAMES_, ZH_SOURCES_, MHG_PROP_, MHG_CATS_, MHG_KIND_LABEL_, TA_ITEM_PREFIX_, TA_CLASS_STATUS_, EXAMINATION_TOPICS, EXAMINATION_ASSIGNMENT_NAMES, EXAMINATION_CLASSWORK_TYPES, EXAMINATION_PRESETS, TA_SCORES_SHEET_, TA_SCORES_HEADER_, TA_BAND_LABEL_, TA_HIGHLIGHT_EN_, AC_AUDIT_SHEET_, AC_AUDIT_HEADER_, AC_ROLE_LABELS_, APS_CLASS_TIMINGS, APPRECIATION_CERTIFICATE_AUDIT_SHEET_NAME, AM_MAX_ITEMS_, AM_GRADE_STEPS_, AM_STATUS_LABEL_, TARGET_SPREADSHEET_ID, CACHE_SHEET_ID_KEY, GTR_MESSAGES, GRADE_CHANGE_APPROVER_EMAILS, CCT_AUDIT_SHEET_, CCT_AUDIT_HEADER_, CCT_STATUSES_, CCT_ACTION_MAX_, EXAM_QP_CONFIG, EXAM_QP_AUDIT_HEADER, EXAM_QP_DOWNLOAD_STATUS, EXAM_QP_STATUS, EXAM_QP_STUDENT_STATUS, EXAM_QP_APS_DOMAIN_, EXAMINATION_CONFIG, EXAMINATION_AUDIT_HEADER, EXAM_AUDIT_COL, FINAL_APPROVER_EMAIL, KNOWLEDGE_BASE_VIDEOS, LAST_SYNC_ERROR_KEY, LAST_SYNC_KEY, REFERENCE_LETTER_SOURCE, REFERENCE_LETTER_APPROVER_EMAILS, REFERENCE_LETTER_FINAL_APPROVER_EMAIL, SRM_MIN_WORDS_, ADS_MULTI_ACK_, SL_TYPES_, SL_EMAIL_SHEET_, SL_EMAIL_HEADER_, SHOW_CONTACT_PHONE, SC_UNAVAILABLE_MSG_, SC_ENR_STATUSES_, SC_PAY_STATUSES_, AC_ROLES_, AC_OFF_MSG_, SC_AUDIENCES_, SC_MODES_, STUDENT_NOTICE_EXPIRY, STUDENT_NOTICE_PROP_PREFIX, APS_ALLOWED_DOMAINS, TTM_MIN_WORDS_, TK_TYPE_ICON_, TK_STATUSES_, TK_TYPES_, TK_PRIORITIES_, TK_ACTIVE_STATUSES_, TK_CHAIN_TYPES_, TK_EVENTS_, ZH_LOG_SHEET_, ZH_LOG_HEADER_, ATTENDANCE_EFFECTIVE_CAP_FROM_MIN, ATTENDANCE_EFFECTIVE_CAP_MIN, ATTENDANCE_SCORE_TIERS_, ATTENDANCE_STATUS, ROLE_PERMISSION_CACHE_KEY, ROLE_PERMISSION_PROP_KEY, ROLE_PERMISSION_CACHE_SECONDS, ATTENDANCE_COL_, ATTENDANCE_HEADER_ROW, ATTENDANCE_SPREADSHEET_ID, ATTENDANCE_OVERRIDE_SCORES_, ATTENDANCE_WEEK1_START_DEFAULT_, ATTENDANCE_WEEK_SHEET_PATTERN_, ATTENDANCE_SUMMARY_SHEET_NAME, ATTENDANCE_SUMMARY_HEADER_ROW, ATTENDANCE_SHEET_PREFIX, ATTENDANCE_AUDIT_LOG_SHEET_NAME, ATTENDANCE_ROLE, ATTENDANCE_SOURCE, ATTENDANCE_AUDIT_LOG_HEADER_ROW, ATTENDANCE_SYNC_DIAGNOSTIC_KEY, ATTENDANCE_LAST_SYNC_SUMMARY_KEY, AUTHORIZED_ROLE, EXAM_QP_DAY_TOKENS_, ATTENDANCE_ON_CALL_PREFIXES_MEMO_, ATTENDANCE_ON_CALL_PREFIXES_DEFAULT_, SL_AUDIT_SHEET_, SL_AUDIT_HEADER_, CLASS_SCHEDULE_DAY_TOKENS, ATTENDANCE_EXCLUDED_MEMO_, ADMIN_EMAILS, HEADMASTER_EMAILS, ATTENDANCE_ALWAYS_EXCLUDED_EMAILS_, VCFO_AMCHATS_BOD_EMAILS, ATTENDANCE_MAIL_ADMIN_CC_DEFAULT_, APS_MAIL_PROFILES_, USER_ROLE_CACHE_KEY, USER_ROLE_SHEET_NAME, USER_ROLE_CACHE_SECONDS, DASHBOARD_ROLES, SUPERADMIN_EMAILS, CTA_EXCLUDE_ROLES_, APS_GRADING_TEAM_EMAILS_, HIDDEN_TEACHER_NAMES, HIDDEN_TEACHER_NAME_PREFIXES, HIDDEN_TEACHER_EMAIL_PREFIXES, CTA_DEFAULT_TO_, NILAI_FILTER_OPTIONS, CLASS_TIME_FILTER_OPTIONS, CTA_SELECTION_SHEET_, CTA_SELECTION_HEADER_, CTA_LABEL_, CTA_CODE_TO_LABEL_, CTA_DAY_NAMES_, COURSE_NAME_SUFFIX, ADS_TYPES_, ADS_SPECIAL_NAME_RE_, HMVP_SHEET_, HMVP_HEADER_, HMVP_AUDIT_SHEET_, HMVP_AUDIT_HEADER_, HMVP_CACHE_KEY_, HMVP_CACHE_SECONDS_, HMVP_ROLE_LABELS_, HMVP_ALL_, HMVP_MSG_, HMVP_DEFAULTS_, HMVP_MEMO_, HMVP_EMAILS_MEMO_, AC_OPEN_ROLES_, USER_COUNTRY_PROP_KEY, UC_AUDIT_SHEET_, UC_AUDIT_HEADER_, CLASS_ACCESS_AUDIT_SHEET_, CLASS_ACCESS_AUDIT_HEADER_ };
 }
 export const SCOPE_SOURCE_MD5 = '741ebbc28738f7b65bf24013e0326a68';
-export const SCOPE_FEATURES = {"shared":["extractMeetCode_","ctaSheet_","rosterTs_","normalizeEmail_","naturalCompareJs_","isAdminOrHm_","isAdminRole_","apsReqMemo_","rosterProp_","countryCodeToFlagServer_","resolveCountryFlag_"],"availability":["getCurrentWeekId_","easternDayOfWeek_","easternWallTimeToDate_","readTeacherAvailabilityMap_","getOrCreateTeacherAvailabilitySheet_","buildAvailabilityBoard_","primaryTeacherOf_"],"whatsapp":["getWhatsAppLinksMap_","getWhatsAppLinksMapFromSheet_","getOrCreateWhatsAppLinksSheet_","applyWhatsAppLinks_","normalizeClassKey_"],"meet":["applyMeetLinks_","classMeetLinkMaps_","classMeetUrl_","classMeetJoinUrl_","attNormalizeMeetCode_"],"schoolLeave":["getAPSSchoolLeaveStatus","slCovering_","slEnabled_","slDateStr_","apsSchoolLeaves_","slReadAll_","slSheet_","dsShift_","dsDateParts_"],"coverage":["tccStampToday_","tccCoverageMap_","tccRows_","tccGraceMinutes_","tccCanUse_","courseHasSupportEmail_"],"tempTeacher":["ttmStampCards_","ttmCardMap_","ttmRows_","ttmToday_","ttmFmtDate_","ttmCanUse_","ttmIsCoordinator_"],"reads2":["apcIso_","acItem_","apcKeyOut_","apcVal_","rosterSheet_","acOverridesRaw_","scNorm_","scCodeOf_","scDate_","scTime_","scSafeUrl_","scParseOptions_","apsBigStore_","apcIsC_","apcDecodeObj_","srmFmt_","amDefaults_","amDayStart_","amDayEnd_","amOvRows_","rosterLoadTable_","rosterGet_","canViewAllDashboardFilters_","examQpStudentTeacherAccessEnabled_","rosterEnabled_","classRolesPrimary_","acOverrides_","acSwitchable_","acCell_","acProtected_","isNilai4To8Grade_","parseConfiguredClockTime_","cctStatus_","tccDateLabel_","tccZoned_","tccTzAbbrev_","tccTimeText_","tccApsIdNumber_","tccAnnouncementTitle_","getDashboardEnvironment_","examQpGenKey_","examQpComputeWindow_","examQpHmText_","examQpDayOf_","examQpHm_","scSheet_","scParseRow_","isPermissionDeniedError_","apsBigGetStored_","apcDecodeRaw_","getGoogleReviewEmailFooter","saSafeErr_","ttmRemovalReached_","zhProp_","mhgDefaults_","mhgEmails_","lvIsDate_","taMinutes_","taExpectedFor_","taBand_","taHighlights_","examLessonNames_","taMdY_","getOrCreateGradeTimeChangeSheet_","gtrRowToObject_","lvRoleLabel_","teacherDisplayName_","adsSchedule_","lvFmt_","ttmFmtTs_","amAccessFlag_","amSanitize_","amWindow_","amOverrides_","rosterDataset_","gradesForCourses_","amCounts_","amClassify_","amTypeOf_","amDueLabel_","amStatus_","amTsMs_","amAdd_","adsApsId_","amRates_","amPct_","amEscalate_","resolveViewerBadgeName_","canViewMonitoringFilters_","canViewMonitoringTotals_","examinationAccessForRole_","rosterAccessForRole_","apsRoleFor_","acEffectiveForRole_","getAllowedTimingsForGrade_","scheduleMatchesTimingOption_","timingOptionLabel_","cctAvailability_","cctPublicRecord_","parseAPSClassroomName","tccMinutes_","tkClassChain_","tccDateParts_","tccSession_","tccPublicRecord_","apsMailMode_","tccEmailHtml_","tccIsLive_","tccMeetFor_","tccDestContext_","tccDecorateDest_","tccDestRank_","tccMarkRecommended_","tccRecipients_","tccClassMax_","tccAnnouncementText_","tccSubject_","examQpConfig_","examQpSpreadsheet_","examQpTs_","examQpRecordCacheKey_","examQpAutoState_","examQpWindowOf_","examQpScheduleModeOf_","examQpExamStatus_","examQpLongLabel_","examQpTimeLabel_","examQpMissingFields_","examQpTeacherCopyTeachers_","getOrCreateReferenceLetterSheet_","rlRowToObject_","srmPublic_","adsRows_","adsPublic_","slDays_","scRecords_","openSpreadsheetByIdWithRetry_","scSpreadsheetId_","scEnrSheet_","scText_","scState_","scLabelOf_","scRangeLabel_","scTimeMinutes_","getGoogleReviewUrl","apsBigGet_","grMonth_","taEmailHistory_","htmlEscape_","taMonthLabelEn_","apsEmailShell_","taSafeErr_","taFirstName_","taMonthLabelTa_","taSign_","taPick_","classesPrimaryOnlyPrefix_","ttmTcsList_","attNameFromEmail_","ttmDisplayStatus_","tkParticipantsFor_","tkSheet_","tkCleanEmails_","classPrimaryNameFromEmail_","zhSheetId_","zhJobRunning_","zhJsonProp_","tkCourseById_","zhNorm_","zhGradeLabel_","zhEmail_","mhgSanitize_","mhgToday_","ccwExcludeRe_","mhgSafeLink_","mhgCode_","mhgDays_","mhgMdY_","taInt_","taToday_","taDow_","taTeacherLeaveIndex_","isAPSSchoolHoliday","taScoreOccurrence_","taDateMs_","gradesCategory_","taScoreTeacher_","taTs_","getTargetSpreadsheetId_","taViewer_","taReadTable_","taRowToTeacher_","taWeekBounds_","taWeekLabel_","acRequireAdmin_","readAllGtrRequests_","appendEstLabel_","getOrCreateAssignmentAuditSheet_","lvViewer_","lvRows_","lvAddDays_","lvMaxPastDays_","lvMaxSpanDays_","lvClasses_","lvClassLine_","lvPublic_","canSendTeacherAppreciation_","appreciationTeacherCourses_","amViewer_","amConfig_","amBuild_","amSummary_","amTeachers_","rosterAcademicYear_","rosterLabel_","gradesLastSync_","amHistoryFor_","buildAuthenticatedUserPayload_","requireSuperAdminViewer_","parseClassroomTitle_","isTimingChangeWindowOpen_","deriveApsId_","findTimingChangeCandidates_","getAllKnownGrades_","normalizeGradeName_","hasActiveGtrRequest_","isInEmailList_","cctViewer_","cctWeeks_","cctReadRecords_","cctAuditCounts_","cctRowFor_","getOrCreateMeetLinkMapSheet_","tccViewer_","tccCanUseOriginal_","tccSchedule_","tccPrimary_","tccUpcomingDates_","tccHistory_","attMailConfigured_","tccPublicPlan_","tccPlan_","getOrCreateUserRoleSheet_","examQpViewer_","examQpSheet_","examQpObjectFromRow_","examQpReadRecords_","examQpNormDownloadKey_","examQpReadEvents_","examQpLastSentMap_","examQpAutoStatusMap_","examQpClientRecord_","examQpStaffPaperBlock_","examQpTeacherCopyAccess_","examQpTeacherCopyBlock_","examQpTeacherCopyOpenMinutes_","examQpTeacherCopyEmailEnabled_","examQpSendOpenMinutes_","examQpMinutesLabel_","examQpBool_","examQpLabel_","examQpParseTs_","examQpSuspicious_","examQpRequireManage_","examQpFindRecord_","examRequireAccess_","getOrCreateExaminationAuditSheet_","findGradeChangeCandidates_","readAllReferenceLetterRequests_","srmViewer_","srmAudit_","adsAudit_","courseNameMatches_","srmRows_","srmClassTeacher_","slAdmin_","slPublic_","slLists_","slProfile_","scRequireAdmin_","scLoad_","scEnrollments_","scToday_","scSettings_","scAudienceAllows_","scPublic_","scSort_","scMyPrograms_","scFmtDate_","scTo24_","scClassroomName_","scSheetName_","grPromptState_","taStoredWeek_","taAdminReport_","taEmailsOn_","taMonthly_","taMonthOf_","taConfig_","taMonthlyEmail_","taWeeklyEmail_","taRound_","ttmViewer_","ttmTeachers_","ttmPublic_","ttmRemovalHour_","ttmHourLabel_","ttmClassInfo_","tkViewer_","tkLoad_","tkRead_","tkReadOnly_","tkConfig_","tkIsAdmin_","tkIsStaffRole_","tkDeptName_","tkMailMode_","tkMailFrom_","apsRequireCountryAdmin_","zhRequireAdmin_","zhSheet_","zhBook_","zhJobPublic_","zhJobGet_","tkAccess_","tkPublicRow_","zhApsStudents_","mhgConfig_","mhgCollect_","mhgEmail_","mhgCsv_","taClone_","taValidateConfig_","taCompletedWeek_","taEvaluate_","personDisplayNameServer_","tkStudentScope_","tkNameFor_","exportTeacherAppreciation","exportUserCountry","getAccessControlHistory","getAdminAssignmentAuditLog","getAdminClassroomAssignments","getApplyLeaveData","getAppreciationLetterAudit","getAssignmentHealthCard","getAssignmentMonitoring","getAssignmentMonitoringClass","getAssignmentMonitoringHistory","getAuthenticatedAPSUser","getAuthorizedEmailsForGroupSync","getCacheSheetUrl","getClassChangeContext","getClassChangeRequestsForApprover","getClassCoverageHistory","getClassCoverageTracking","getCourseMeetLinkMappings","getCourseNameSuffix","getCoverageBootstrap","getCoveragePlan","getDashboardRolePermissions","getDashboardUserRoles","getExamQuestionPaperAuditLog","getExamQuestionPaperMonitoring","getExamQuestionPaperPublishPreview","getExaminationHistory","getGradeChangeApproverInfo","getGradeChangeTimingOptions","getKnowledgeBaseVideos","getLastSyncError","getLastSyncInfo","getMyClassChangeRequests","getMyReferenceLetterRequests","getReferenceLetterAccessInfo","getReferenceLetterRequestsForApprover","getRemovalContext","getSchoolLeaveAdminData","getSchoolLeaveHistory","getShowContactPhone","getSpecialClassEnrollments","getSpecialClasses","getSpecialClassesAdmin","getStudentLoginNoticeStatus","getTeacherAppreciationAdminReport","getTeacherAppreciationEmailPreview","getTeacherAppreciationHistory","getTempTeacherData","getTicket","getTicketBootstrap","getTicketReports","getTicketSettings","getUserCountryAdmin","getZohoSyncHistory","getZohoSyncJob","listTickets","loadZohoSyncStudents","previewMissingGrading","previewTeacherAppreciation","searchTamilThadamStudents","searchTicketStudents"],"attendance":["getAttendanceCourseAwkMap","defaultDashboardRolePermissions_","getEffectiveClassMinutes","attAttendedPct_","attScoreForPct_","attStatusForScore_","readDashboardRolePermissionsRaw_","attApplyClassDurationRule_","getConfigString_","readDashboardRolePermissions_","attColumnLetter_","attRowToRecord_","attReadSheetRecords_","attWeekIdForDateStr_","attShiftDateStr_","getDashboardRolePermission_","attSummaryKey_","attStudentOverallKey_","attSummaryOverall_","attWeekSheetNameForDate_","attReadRecordsForSheets_","attEffectiveScore_","ensureSheetHeader_","getAttendanceWeek1Start_","attListWeekSheets_","attWeekIdForNumber_","classSupportElevated_","courseHasStudentEmail_","requireDashboardMutationPermission_","readAttendanceSummaryMap_","getAPSIdFromEmail","attReadRecordsForFilters_","attOverallFor_","attCompareRecords_","attCountedMinutes_","attWeekNumberForWeekId_","formatAwkSheetName_","getOrCreateAttendanceAuditLogSheet_","attCellToText_","getAttendanceRecordsForViewer","getOnCallTeacherAttendance","getAttendanceWeekOptions","getAttendanceAuditLog","getAttendanceSyncDiagnostics","getAttendanceLastSyncInfo"],"directory":["getDirectoryIndex","classSupportGrantsAccess_","userHasCourseAccess_","directoryTierForRole_","applyNilaiAndClassTimeFilters_"],"teacherAvailability":["getClassTeacherAvailabilityView","attOnCallPrefixes_","parseClockTime_","inferMissingMeridiem_","attIsOnCallEmail_","getConfigList_","isSyntacticallyValidEmail_","slAudit_","parseCourseSchedule_","attIsExcludedEmail_","normalizeClassTimeText_","ctaProp_","attMailAdminCc_","attMailCc_","apsMailProfile_","extractAPSID_","apsLeaveSkip_","apsClassDateInWeek_","examQpParseClassName_","readConfiguredUserRoles_","ctaExcludeRule_","ctaExcluded_","isHiddenTeacherName_","extractNilaiFromCourseName_","extractClassTimeFromCourseName_","ctaRoleFlags_","ctaConfig_","getWeekLabel_","ctaNilaiOptions_","ctaTimeOptions_","isReadOnlyRole_","apsMailFrom_","ctaReadSelections_","findDisplayName_","localPartOfEmail_","ctaApsId_","ctaAyMatch_","courseHasTeacherEmail_","ctaFmtTs_","ctaBuildReport_"],"live":["getRealtimeStatusSnapshot","applyRosterHiddenStaffFilter_","applyLivePresence_","applyLastLogin_","applyStudentOnboardedFlag_","applyClassStatus_","getOnCallTeachers_","getRosterHiddenStaffVisible_","classesAlwaysShowEmail_","getPresenceMap_","getLastLoginMap_","normalizeLastLoginEntry_","summarizeLastLogin_","apsBigJson_","apsBigSetSafe_","getClassStatusOverrideMap_","computeAutomaticClassStatus_","formatLastLoginTimestamp_","classesAlwaysShowEmails_","apsBigSet_","apcEncodeRaw_","apcValIn_","apcT_","apsClassLiveBoxesForViewer_","apsViewerScope_","apsRecentActivity_","apsScopeById_","getLiveMap_","getTeacherNotInClassMap_","getNeedsTechSupportMap_","apsScopeByEmail_","apsClassLiveBox_","apsAllViewRole_","apsCoursesMemoGen_","getViewerContext_","getRealtimeAvailabilityMap_","getExternalActivityRealtimeMap_","classAccessFor_","classRolesLabel_"],"chat":["chatDisplayName_","findClassNamesForViewer_"],"classLive":["classMeetOccurrence_","classMeetJoinClicks_","classMeetJsonGet_"],"scOwner":["saveSpecialClass","setSpecialClassActive","scValidate_","scAudit_","scSafeCell_","scInvalidate_"],"mailJobs":["admcBuild_","admcEmail_","adsSpecialIds_","adsClassInfo_","adsClassify_"],"country":["applyUserCountry_","getUserCountryMap_","ucLegacyMap_","ucMap_","ucRows_","ucSheet_","ucPref_","apsCountryOn_"],"hmvp":["hmvpScopeForViewer_","hmvpScoped_","hmvpCourseAllowed_","hmvpFilterCourses_","hmvpCourseIdSet_","isAdminOrHmForCourse_","hmvpRoleLabel_","hmvpActiveFor_","hmvpReadAll_","hmvpReadAllRaw_","hmvpActiveEmailSet_","hmvpParseScope_","hmvpScopeOptions_","hmvpScopeText_","hmvpBool_","hmvpCellText_","getHmVpAssignments","hmvpRequireAdmin_","hmvpPublic_"],"tables":["saveDashboardUserRole","deleteDashboardUserRole","getDashboardUserRoles","getOrCreateUserRoleSheet_","requireSuperAdminViewer_","recordViewerCountry","setMyDefaultCountry","getMyCountryPreference","setUserCountryByAdmin","getUserCountryAdmin","apsRequireCountryAdmin_","ucSetCountry_","ucAudit_","ucRecordBrowser_","ucNameOf_","ucInvalidate_","ucCell_","setTeacherAvailabilityStatus","apsAvailRealtimePrune_","saveCourseMeetLinkMapping","getOrCreateMeetLinkMapSheet_","classMeetMapEnsureHeader_","classMeetLinksInvalidate_","isApsEmailAllowed_","classAccessDenied_","classAccessAuditRows_","classAccessSheet_","saveHmVpAssignment","setHmVpAssignmentStatus","addDefaultHmVpAssignments","saveAccessControl","getAccessControl","submitClassTeacherAvailability","hmvpValidate_","hmvpLocked_","hmvpChanged_","hmvpNow_","hmvpWriteRow_","hmvpAudit_","hmvpSeedDefaults_","hmvpCell_","acEditableBy_","acOpenCell_","acSheet_","acCellValue_","acTableData_","acCellView_"]};
+export const SCOPE_FEATURES = {"shared":["extractMeetCode_","ctaSheet_","rosterTs_","normalizeEmail_","naturalCompareJs_","isAdminOrHm_","isAdminRole_","apsReqMemo_","rosterProp_","countryCodeToFlagServer_","resolveCountryFlag_"],"availability":["getCurrentWeekId_","easternDayOfWeek_","easternWallTimeToDate_","readTeacherAvailabilityMap_","getOrCreateTeacherAvailabilitySheet_","buildAvailabilityBoard_","primaryTeacherOf_"],"whatsapp":["getWhatsAppLinksMap_","getWhatsAppLinksMapFromSheet_","getOrCreateWhatsAppLinksSheet_","applyWhatsAppLinks_","normalizeClassKey_"],"meet":["applyMeetLinks_","classMeetLinkMaps_","classMeetUrl_","classMeetJoinUrl_","attNormalizeMeetCode_"],"schoolLeave":["getAPSSchoolLeaveStatus","slCovering_","slEnabled_","slDateStr_","apsSchoolLeaves_","slReadAll_","slSheet_","dsShift_","dsDateParts_"],"coverage":["tccStampToday_","tccCoverageMap_","tccRows_","tccGraceMinutes_","tccCanUse_","courseHasSupportEmail_"],"tempTeacher":["ttmStampCards_","ttmCardMap_","ttmRows_","ttmToday_","ttmFmtDate_","ttmCanUse_","ttmIsCoordinator_"],"reads2":["apcIso_","acItem_","apcKeyOut_","apcVal_","rosterSheet_","acOverridesRaw_","scNorm_","scCodeOf_","scDate_","scTime_","scSafeUrl_","scParseOptions_","apsBigStore_","apcIsC_","apcDecodeObj_","srmFmt_","amDefaults_","amDayStart_","amDayEnd_","amOvRows_","rosterLoadTable_","rosterGet_","canViewAllDashboardFilters_","examQpStudentTeacherAccessEnabled_","rosterEnabled_","classRolesPrimary_","acOverrides_","acSwitchable_","acCell_","acProtected_","isNilai4To8Grade_","parseConfiguredClockTime_","cctStatus_","tccDateLabel_","tccZoned_","tccTzAbbrev_","tccTimeText_","tccApsIdNumber_","tccAnnouncementTitle_","getDashboardEnvironment_","examQpGenKey_","examQpComputeWindow_","examQpHmText_","examQpDayOf_","examQpHm_","scSheet_","scParseRow_","isPermissionDeniedError_","apsBigGetStored_","apcDecodeRaw_","getGoogleReviewEmailFooter","saSafeErr_","ttmRemovalReached_","zhProp_","mhgDefaults_","mhgEmails_","lvIsDate_","taMinutes_","taExpectedFor_","taBand_","taHighlights_","examLessonNames_","taMdY_","getOrCreateGradeTimeChangeSheet_","gtrRowToObject_","lvRoleLabel_","teacherDisplayName_","adsSchedule_","lvFmt_","ttmFmtTs_","amAccessFlag_","amSanitize_","amWindow_","amOverrides_","rosterDataset_","gradesForCourses_","amCounts_","amClassify_","amTypeOf_","amDueLabel_","amStatus_","amTsMs_","amAdd_","adsApsId_","amRates_","amPct_","amEscalate_","resolveViewerBadgeName_","canViewMonitoringFilters_","canViewMonitoringTotals_","examinationAccessForRole_","rosterAccessForRole_","apsRoleFor_","acEffectiveForRole_","getAllowedTimingsForGrade_","scheduleMatchesTimingOption_","timingOptionLabel_","cctAvailability_","cctPublicRecord_","parseAPSClassroomName","tccMinutes_","tkClassChain_","tccDateParts_","tccSession_","tccPublicRecord_","apsMailMode_","tccEmailHtml_","tccIsLive_","tccMeetFor_","tccDestContext_","tccDecorateDest_","tccDestRank_","tccMarkRecommended_","tccRecipients_","tccClassMax_","tccAnnouncementText_","tccSubject_","examQpConfig_","examQpSpreadsheet_","examQpTs_","examQpRecordCacheKey_","examQpAutoState_","examQpWindowOf_","examQpScheduleModeOf_","examQpExamStatus_","examQpLongLabel_","examQpTimeLabel_","examQpMissingFields_","examQpTeacherCopyTeachers_","getOrCreateReferenceLetterSheet_","rlRowToObject_","srmPublic_","adsRows_","adsPublic_","slDays_","scRecords_","openSpreadsheetByIdWithRetry_","scSpreadsheetId_","scEnrSheet_","scText_","scState_","scLabelOf_","scRangeLabel_","scTimeMinutes_","getGoogleReviewUrl","apsBigGet_","grMonth_","taEmailHistory_","htmlEscape_","taMonthLabelEn_","apsEmailShell_","taSafeErr_","taFirstName_","taMonthLabelTa_","taSign_","taPick_","classesPrimaryOnlyPrefix_","ttmTcsList_","attNameFromEmail_","ttmDisplayStatus_","tkParticipantsFor_","tkSheet_","tkCleanEmails_","classPrimaryNameFromEmail_","zhSheetId_","zhJobRunning_","zhJsonProp_","tkCourseById_","zhNorm_","zhGradeLabel_","zhEmail_","mhgSanitize_","mhgToday_","ccwExcludeRe_","mhgSafeLink_","mhgCode_","mhgDays_","mhgMdY_","taInt_","taToday_","taDow_","taTeacherLeaveIndex_","isAPSSchoolHoliday","taScoreOccurrence_","taDateMs_","gradesCategory_","taScoreTeacher_","taTs_","getTargetSpreadsheetId_","taViewer_","taReadTable_","taRowToTeacher_","taWeekBounds_","taWeekLabel_","acRequireAdmin_","readAllGtrRequests_","appendEstLabel_","getOrCreateAssignmentAuditSheet_","lvViewer_","lvRows_","lvAddDays_","lvMaxPastDays_","lvMaxSpanDays_","lvClasses_","lvClassLine_","lvPublic_","canSendTeacherAppreciation_","appreciationTeacherCourses_","amViewer_","amConfig_","amBuild_","amSummary_","amTeachers_","rosterAcademicYear_","rosterLabel_","gradesLastSync_","amHistoryFor_","buildAuthenticatedUserPayload_","requireSuperAdminViewer_","parseClassroomTitle_","isTimingChangeWindowOpen_","deriveApsId_","findTimingChangeCandidates_","getAllKnownGrades_","normalizeGradeName_","hasActiveGtrRequest_","isInEmailList_","cctViewer_","cctWeeks_","cctReadRecords_","cctAuditCounts_","cctRowFor_","getOrCreateMeetLinkMapSheet_","tccViewer_","tccCanUseOriginal_","tccSchedule_","tccPrimary_","tccUpcomingDates_","tccHistory_","attMailConfigured_","tccPublicPlan_","tccPlan_","getOrCreateUserRoleSheet_","examQpViewer_","examQpSheet_","examQpObjectFromRow_","examQpReadRecords_","examQpNormDownloadKey_","examQpReadEvents_","examQpLastSentMap_","examQpAutoStatusMap_","examQpClientRecord_","examQpStaffPaperBlock_","examQpTeacherCopyAccess_","examQpTeacherCopyBlock_","examQpTeacherCopyOpenMinutes_","examQpTeacherCopyEmailEnabled_","examQpSendOpenMinutes_","examQpMinutesLabel_","examQpBool_","examQpLabel_","examQpParseTs_","examQpSuspicious_","examQpRequireManage_","examQpFindRecord_","examRequireAccess_","getOrCreateExaminationAuditSheet_","findGradeChangeCandidates_","readAllReferenceLetterRequests_","srmViewer_","srmAudit_","adsAudit_","courseNameMatches_","srmRows_","srmClassTeacher_","slAdmin_","slPublic_","slLists_","slProfile_","scRequireAdmin_","scLoad_","scEnrollments_","scToday_","scSettings_","scAudienceAllows_","scPublic_","scSort_","scMyPrograms_","scFmtDate_","scTo24_","scClassroomName_","scSheetName_","grPromptState_","taStoredWeek_","taAdminReport_","taEmailsOn_","taMonthly_","taMonthOf_","taConfig_","taMonthlyEmail_","taWeeklyEmail_","taRound_","ttmViewer_","ttmTeachers_","ttmPublic_","ttmRemovalHour_","ttmHourLabel_","ttmClassInfo_","tkViewer_","tkLoad_","tkRead_","tkReadOnly_","tkConfig_","tkIsAdmin_","tkIsStaffRole_","tkDeptName_","tkMailMode_","tkMailFrom_","apsRequireCountryAdmin_","zhRequireAdmin_","zhSheet_","zhBook_","zhJobPublic_","zhJobGet_","tkAccess_","tkPublicRow_","zhApsStudents_","mhgConfig_","mhgCollect_","mhgEmail_","mhgCsv_","taClone_","taValidateConfig_","taCompletedWeek_","taEvaluate_","personDisplayNameServer_","tkStudentScope_","tkNameFor_","exportTeacherAppreciation","exportUserCountry","getAccessControlHistory","getAdminAssignmentAuditLog","getAdminClassroomAssignments","getApplyLeaveData","getAppreciationLetterAudit","getAssignmentHealthCard","getAssignmentMonitoring","getAssignmentMonitoringClass","getAssignmentMonitoringHistory","getAuthenticatedAPSUser","getAuthorizedEmailsForGroupSync","getCacheSheetUrl","getClassChangeContext","getClassChangeRequestsForApprover","getClassCoverageHistory","getClassCoverageTracking","getCourseMeetLinkMappings","getCourseNameSuffix","getCoverageBootstrap","getCoveragePlan","getDashboardRolePermissions","getDashboardUserRoles","getExamQuestionPaperAuditLog","getExamQuestionPaperMonitoring","getExamQuestionPaperPublishPreview","getExaminationHistory","getGradeChangeApproverInfo","getGradeChangeTimingOptions","getKnowledgeBaseVideos","getLastSyncError","getLastSyncInfo","getMyClassChangeRequests","getMyReferenceLetterRequests","getReferenceLetterAccessInfo","getReferenceLetterRequestsForApprover","getRemovalContext","getSchoolLeaveAdminData","getSchoolLeaveHistory","getShowContactPhone","getSpecialClassEnrollments","getSpecialClasses","getSpecialClassesAdmin","getStudentLoginNoticeStatus","getTeacherAppreciationAdminReport","getTeacherAppreciationEmailPreview","getTeacherAppreciationHistory","getTempTeacherData","getTicket","getTicketBootstrap","getTicketReports","getTicketSettings","getUserCountryAdmin","getZohoSyncHistory","getZohoSyncJob","listTickets","loadZohoSyncStudents","previewMissingGrading","previewTeacherAppreciation","searchTamilThadamStudents","searchTicketStudents"],"attendance":["getAttendanceCourseAwkMap","defaultDashboardRolePermissions_","getEffectiveClassMinutes","attAttendedPct_","attScoreForPct_","attStatusForScore_","readDashboardRolePermissionsRaw_","attApplyClassDurationRule_","getConfigString_","readDashboardRolePermissions_","attColumnLetter_","attRowToRecord_","attReadSheetRecords_","attWeekIdForDateStr_","attShiftDateStr_","getDashboardRolePermission_","attSummaryKey_","attStudentOverallKey_","attSummaryOverall_","attWeekSheetNameForDate_","attReadRecordsForSheets_","attEffectiveScore_","ensureSheetHeader_","getAttendanceWeek1Start_","attListWeekSheets_","attWeekIdForNumber_","classSupportElevated_","courseHasStudentEmail_","requireDashboardMutationPermission_","readAttendanceSummaryMap_","getAPSIdFromEmail","attReadRecordsForFilters_","attOverallFor_","attCompareRecords_","attCountedMinutes_","attWeekNumberForWeekId_","formatAwkSheetName_","getOrCreateAttendanceAuditLogSheet_","attCellToText_","getAttendanceRecordsForViewer","getOnCallTeacherAttendance","getAttendanceWeekOptions","getAttendanceAuditLog","getAttendanceSyncDiagnostics","getAttendanceLastSyncInfo"],"directory":["getDirectoryIndex","classSupportGrantsAccess_","userHasCourseAccess_","directoryTierForRole_","applyNilaiAndClassTimeFilters_"],"teacherAvailability":["getClassTeacherAvailabilityView","attOnCallPrefixes_","parseClockTime_","inferMissingMeridiem_","attIsOnCallEmail_","getConfigList_","isSyntacticallyValidEmail_","slAudit_","parseCourseSchedule_","attIsExcludedEmail_","normalizeClassTimeText_","ctaProp_","attMailAdminCc_","attMailCc_","apsMailProfile_","extractAPSID_","apsLeaveSkip_","apsClassDateInWeek_","examQpParseClassName_","readConfiguredUserRoles_","ctaExcludeRule_","ctaExcluded_","isHiddenTeacherName_","extractNilaiFromCourseName_","extractClassTimeFromCourseName_","ctaRoleFlags_","ctaConfig_","getWeekLabel_","ctaNilaiOptions_","ctaTimeOptions_","isReadOnlyRole_","apsMailFrom_","ctaReadSelections_","findDisplayName_","localPartOfEmail_","ctaApsId_","ctaAyMatch_","courseHasTeacherEmail_","ctaFmtTs_","ctaBuildReport_"],"live":["getRealtimeStatusSnapshot","applyRosterHiddenStaffFilter_","applyLivePresence_","applyLastLogin_","applyStudentOnboardedFlag_","applyClassStatus_","getOnCallTeachers_","getRosterHiddenStaffVisible_","classesAlwaysShowEmail_","getPresenceMap_","getLastLoginMap_","normalizeLastLoginEntry_","summarizeLastLogin_","apsBigJson_","apsBigSetSafe_","getClassStatusOverrideMap_","computeAutomaticClassStatus_","formatLastLoginTimestamp_","classesAlwaysShowEmails_","apsBigSet_","apcEncodeRaw_","apcValIn_","apcT_","apsClassLiveBoxesForViewer_","apsViewerScope_","apsRecentActivity_","apsScopeById_","getLiveMap_","getTeacherNotInClassMap_","getNeedsTechSupportMap_","apsScopeByEmail_","apsClassLiveBox_","apsAllViewRole_","apsCoursesMemoGen_","getViewerContext_","getRealtimeAvailabilityMap_","getExternalActivityRealtimeMap_","classAccessFor_","classRolesLabel_"],"chat":["chatDisplayName_","findClassNamesForViewer_"],"classLive":["classMeetOccurrence_","classMeetJoinClicks_","classMeetJsonGet_"],"scOwner":["saveSpecialClass","setSpecialClassActive","scValidate_","scAudit_","scSafeCell_","scInvalidate_"],"mailJobs":["admcBuild_","admcEmail_","adsSpecialIds_","adsClassInfo_","adsClassify_"],"country":["applyUserCountry_","getUserCountryMap_","ucLegacyMap_","ucMap_","ucRows_","ucSheet_","ucPref_","apsCountryOn_"],"hmvp":["hmvpScopeForViewer_","hmvpScoped_","hmvpCourseAllowed_","hmvpFilterCourses_","hmvpCourseIdSet_","isAdminOrHmForCourse_","hmvpRoleLabel_","hmvpActiveFor_","hmvpReadAll_","hmvpReadAllRaw_","hmvpActiveEmailSet_","hmvpParseScope_","hmvpScopeOptions_","hmvpScopeText_","hmvpBool_","hmvpCellText_","getHmVpAssignments","hmvpRequireAdmin_","hmvpPublic_"],"reads3":["getWeeklyPanelData","getMyExamQuestionPapers","getTamilThadam","resolveTicketStudent","getAppreciationCertificateStudents","getTeacherAppreciationTeachers","exportExamQuestionPaperAudit","getDashboardEnvironment_","WEB_APP_DEPLOYMENT_NAME","WEB_APP_DEPLOYMENT_DATETIME","examQpRandom_","TD_BOOK_MEMO_","TEACHER_STAR_POINTS_SHEET_NAME","examQpClean_","examQpNewId_","tdBook_","APPRECIATION_LETTER_TYPE","EXAM_QP_SUMMARY_HEADER","TD_ACTIVITY_HEADER_","TD_BADGES_DEFAULT_","TD_BADGE_HEADER_","TD_METRICS_","TD_METRIC_OF_TYPE_","TD_SBADGE_HEADER_","TD_STREAK_MILESTONES_","TD_STUDENT_HEADER_","TD_STUDENT_SHEET_","cctCell_","examQpAppendAtomic_","examQpAuditRow_","examQpRowFromObject_","getOrCreateTeacherStarPointsSheet_","tdAyOf_","tdDate_","tdSheet_","EXAM_QP_EVENTS","TD_CACHE_SECONDS_","TD_FUTURE_METRICS_","TD_LEVELS_","TD_MONTHS_","TD_TYPES_","computeTeacherSummaryFromRows_","examIsAllowedCourseName_","examQpAudit_","examQpNoteWindowOpened_","examQpSummariesFor_","readParentFeedbackRows_","slMarkAvailability_","summarizeTeacherStars_","tdAyEnded_","tdAyLabel_","tdBadges_","tdCurrentAy_","tdDerive_","tdLevel_","tdPersist_","tdPositive_","tdScore_","tdStored_","tdViewAudit_","tdViewer_","teacherAppreciationRoster_","tkResolveStudent_","updateTeacherAvailabilityRealtimeCache_"],"tables":["saveDashboardUserRole","deleteDashboardUserRole","getDashboardUserRoles","getOrCreateUserRoleSheet_","requireSuperAdminViewer_","recordViewerCountry","setMyDefaultCountry","getMyCountryPreference","setUserCountryByAdmin","getUserCountryAdmin","apsRequireCountryAdmin_","ucSetCountry_","ucAudit_","ucRecordBrowser_","ucNameOf_","ucInvalidate_","ucCell_","setTeacherAvailabilityStatus","apsAvailRealtimePrune_","saveCourseMeetLinkMapping","getOrCreateMeetLinkMapSheet_","classMeetMapEnsureHeader_","classMeetLinksInvalidate_","isApsEmailAllowed_","classAccessDenied_","classAccessAuditRows_","classAccessSheet_","saveHmVpAssignment","setHmVpAssignmentStatus","addDefaultHmVpAssignments","saveAccessControl","getAccessControl","submitClassTeacherAvailability","hmvpValidate_","hmvpLocked_","hmvpChanged_","hmvpNow_","hmvpWriteRow_","hmvpAudit_","hmvpSeedDefaults_","hmvpCell_","acEditableBy_","acOpenCell_","acSheet_","acCellValue_","acTableData_","acCellView_"]};

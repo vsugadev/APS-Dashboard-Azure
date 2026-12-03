@@ -1,6 +1,6 @@
 {
   "copiedAt": "2026-12-02T23:00:00.000Z",
-  "from": "APS-Classroom-Dashboard (release r148 = r147 + reverse-bridge text signed as pure ASCII)",
+  "from": "APS-Classroom-Dashboard (release r149 = r148 + eight read screens answered by Azure; TAMIL_THADAM_CERTIFICATE_YEARS exported)",
   "files": {
     "Code.gs": {
       "bytes": 2060966,
@@ -23,8 +23,8 @@
       "md5": "b6a5417adbb0a22730b0c4c8700266f2"
     },
     "AzureBridge.gs": {
-      "bytes": 69648,
-      "md5": "bddd74c27b84bb105c9951a4d6edbdbc"
+      "bytes": 69826,
+      "md5": "ab87ba2a03da42e25d5c41b27c054805"
     }
   }
 }

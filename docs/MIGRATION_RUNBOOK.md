@@ -1,4 +1,4 @@
-# APS Dashboard → Azure: migration runbook (v0.30.0 + Apps Script r148)
+# APS Dashboard → Azure: migration runbook (v0.31.0 + Apps Script r149)
 
 *2026-12-02. The remaining migration work, in order. Every step can be undone, and Code.gs (the Apps Script dashboard) stays
 the working backup the whole time. Scripts in `tools/` only read, unless a step says otherwise. None of them prints a secret.*
@@ -179,4 +179,8 @@ These steps happen only after §3–5:
   - Always On = On, HTTP 2.0 = On, ARR affinity = Off.
   - `DB_READS=main,attendance`: screens read the verified Azure copy instead of Google Sheets. This is the biggest speed-up for Attendance and the class list.
 - **Measured here** at production size (250 classes, 3,000 students): Azure's own work is about 40 ms for the class list, 20 ms for the realtime check and 20 ms for the directory. The rest of what people wait for is Google Sheets / Apps Script.
+- **v0.31.0:** 8 more screens answered by Azure itself (the weekly panel, my exam papers, Tamil Thadam, ticket student look-up,
+  appreciation lists, exam paper audit export, Admin deployment info). Still through Apps Script: screens that need Drive, Zoho, Gmail,
+  triggers or Classroom calls (grading export / data, maintenance, Meet preview, exam course options / previews, add-student context,
+  ticket attachments, Zoho screens).
 - **Next speed-ups:** send me the hourly `[Perf] last hour:` line from the log stream (names and times only). It lists the slowest screens, so the next release targets them.

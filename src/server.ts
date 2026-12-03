@@ -42,7 +42,7 @@ import { googleAuth, StateNonces } from './auth/google';
 import { Registry } from './api/registry';
 import { registerCore } from './api/endpoints/core';
 import { registerClasses } from './api/endpoints/classes';
-import { registerReads2 } from './api/endpoints/reads';
+import { registerReads2, registerDeploymentInfo } from './api/endpoints/reads';
 import { DashboardPage } from './web/render';
 import { signInWithClaims, type AppContext, type SignInResult } from './app/context';
 import { describeGoogleError } from './google/diagnose';
@@ -65,6 +65,7 @@ export function buildRegistry(fetchImpl?: FetchLike): Registry {
   registerCore(reg);
   registerClasses(reg);
   registerReads2(reg);
+  registerDeploymentInfo(reg); // v0.31.0
   registerWrites(reg, fetchImpl); // write phase step 1: Admin settings saves → Apps Script (signed bridge)
   registerParallelRun(reg); // v0.21.0: azureReportDifference (parallel run)
   return reg;
