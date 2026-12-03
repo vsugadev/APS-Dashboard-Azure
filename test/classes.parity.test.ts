@@ -511,7 +511,7 @@ test('Database stage 3 (v0.13.0): SC_OWNER=azure — saveSpecialClass / setSpeci
   assert.equal((await handleReverse(ctx, nonces, body)).body.code, 'REPLAY');
   assert.equal((await handleReverse(ctx, nonces, mk({ action: 'scGrid', v: 1 }, 'x'.repeat(64)))).body.code, 'BAD_SIGNATURE');
   assert.equal((await handleReverse(ctx, nonces, mk({ action: 'scGrid', v: 1 }, sec, String(Date.now() - 6 * 60_000)))).body.code, 'EXPIRED');
-  assert.equal((await handleReverse(ctx, nonces, mk({ action: 'call', v: 1, fn: 'saveTicketSettings', args: [], email: admin }))).body.code, 'BAD_REQUEST', 'only the two owned saves (v0.28.0: saveAccessControl is an owned-table save now, refused NOT_OWNER unless TABLES_OWNER has it)');
+  assert.equal((await handleReverse(ctx, nonces, mk({ action: 'call', v: 1, fn: 'saveZohoSyncSchedule', args: [], email: admin }))).body.code, 'BAD_REQUEST', 'only the two owned saves (v0.28.0: saveAccessControl is an owned-table save now, refused NOT_OWNER unless TABLES_OWNER has it)');
   assert.equal((await handleReverse(ctx, nonces, mk({ action: 'call', v: 1, fn: 'saveSpecialClass', args: [data], email: 'x@evil.example' }))).body.code, 'BAD_REQUEST', 'non-APS e-mail refused');
   // an Azure→Apps Script signature can never be replayed to Azure (different signed text)
   const ps = JSON.stringify({ action: 'scGrid', v: 1 }), ts = String(Date.now()), nonce = crypto.randomUUID();

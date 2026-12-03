@@ -19,13 +19,14 @@ import { bridgeCall, bridgeUsable, type FetchLike } from '../../live/liveSource'
 import { SC_OWNED_FNS, scOwnedByAzure, runOwnedSave } from '../../db/scOwner';
 import { ownedChatList, ownedChatPost } from '../../db/chatOwner';
 import { TABLES_NOT_READY } from '../../db/tablesOwner';
-import { runTableSave } from '../../db/tablesSave';
+import { runTableSave, TICKET_MAIL_OFF } from '../../db/tablesSave';
 
 /** v0.27.0: an owned-table save that Azure cannot run itself is passed to Apps Script (Code.gs = the backup) — never a
  *  technical message for the person. Code.gs's own messages (validation, permissions) are shown unchanged. */
 export function tableFallbackReason(e: unknown): string | null {
   const m = String((e as Error)?.message || e);
   if (m === TABLES_NOT_READY) return 'Azure SQL not ready';
+  if (m === TICKET_MAIL_OFF) return 'Azure email is off (AZURE_MAIL) — ticket saves send email';
   if (/^READ_ONLY|^Azure runtime:/.test(m)) return m.slice(0, 120);
   return null;
 }
@@ -135,6 +136,8 @@ function registerThrough(reg: Registry, name: string, isWrite: boolean, fetchImp
     }
     if (r && typeof r.error === 'string') throw new Error(r.error);
     if (isWrite) { ctx.live.invalidate?.(); if (LIGHT_FNS.indexOf(name) < 0) ctx.data.invalidate?.(s.email); responseCache.clear(); } // v0.24.0: reused answers cleared at once
+    // v0.32.0: a save of an owned table that went to Apps Script (fallback) is copied into Azure SQL now, not at the next check
+    if (isWrite && ctx.tables && ctx.tables.tableForFn(name)) setTimeout(() => { void ctx.tables!.check().catch(() => undefined); }, 1500).unref?.();
     return r ? r.value : null;
   });
 }

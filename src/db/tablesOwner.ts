@@ -47,6 +47,11 @@ export const TABLES: TableDef[] = [
     fns: ['saveHmVpAssignment', 'setHmVpAssignmentStatus', 'addDefaultHmVpAssignments'] },
   { key: 'accessControl', book: 'main', sheets: [{ name: 'Dashboard_Access_Control', keyCols: [0, 1], atCol: 4 }, { name: 'Access_Control_Audit', keyCols: null, atCol: 0 }], fns: ['saveAccessControl'] },
   { key: 'ctaSelection', book: 'main', sheets: [{ name: 'Teacher_Availability_Selection', keyCols: [0, 2], atCol: 9 }], fns: ['submitClassTeacherAvailability'] },
+  // v0.32.0 (Apps Script r150) — Phase 5 step 3: Tickets. Saves also send the notification emails (from Azure, after the store) and
+  // upload attachments to Drive (through Apps Script, action tkAttach). Switched on by name only (config OPT_IN_TABLES).
+  { key: 'tickets', book: 'main', sheets: [{ name: 'APS_TICKETS', keyCols: [0], atCol: 25 }, { name: 'APS_TICKET_MESSAGES', keyCols: [0], atCol: 8 },
+    { name: 'APS_TICKET_PARTICIPANTS', keyCols: [0, 2], atCol: 8 }, { name: 'APS_TICKET_AUDIT_LOG', keyCols: null, atCol: 0 }, { name: 'APS_TICKET_CONFIG', keyCols: [0], atCol: 3 }],
+    fns: ['createTicket', 'replyTicket', 'updateTicket', 'assignTicket', 'addTicketParticipant', 'removeTicketParticipant', 'saveTicketSettings'] },
 ];
 export const TABLE_FNS = TABLES.reduce((a, t) => a.concat(t.fns), [] as string[]);
 export const TABLES_NOT_READY = 'TABLES_NOT_READY';

@@ -264,9 +264,11 @@ export function configWarnings(cfg: AppConfig): string[] {
 }
 
 /** v0.27.0: the tables Azure SQL can own (src/db/tablesOwner.ts TABLES — same keys, tested). */
-export const TABLE_KEYS = ['userRoles', 'userCountry', 'availability', 'meetLinks', 'hmVp', 'accessControl', 'ctaSelection'];
+export const TABLE_KEYS = ['userRoles', 'userCountry', 'availability', 'meetLinks', 'hmVp', 'accessControl', 'ctaSelection', 'tickets'];
+/** v0.32.0: tables whose saves also send email — switched on only by name (TABLES_OWNER=all,tickets), never by 'all' alone. */
+export const OPT_IN_TABLES = ['tickets'];
 export function parseTablesOwner(raw: unknown): string[] {
   const parts = String(raw || '').split(',').map((x) => x.trim()).filter(Boolean);
-  if (parts.some((x) => x.toLowerCase() === 'all')) return TABLE_KEYS.slice();
+  if (parts.some((x) => x.toLowerCase() === 'all')) return TABLE_KEYS.filter((k) => OPT_IN_TABLES.indexOf(k) < 0 || parts.indexOf(k) > -1);
   return TABLE_KEYS.filter((k) => parts.indexOf(k) > -1);
 }

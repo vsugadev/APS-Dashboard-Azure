@@ -55,7 +55,9 @@ test('tables: the same table list as Code.gs constants, AzureBridge.gs APS_TABLE
 
 test('tables: TABLES_OWNER parsing (all / a list / unknown names warned; off by default)', () => {
   assert.deepEqual(parseTablesOwner(''), []);
-  assert.deepEqual(parseTablesOwner('all'), TABLE_KEYS);
+  assert.deepEqual(parseTablesOwner('all'), TABLE_KEYS.filter((k) => k !== 'tickets'), 'v0.32.0: tickets (they send email) only by name');
+  assert.deepEqual(parseTablesOwner('all,tickets'), TABLE_KEYS);
+  assert.deepEqual(parseTablesOwner('tickets'), ['tickets']);
   assert.deepEqual(parseTablesOwner(' meetLinks , userRoles'), ['userRoles', 'meetLinks']);
   const cfg = loadConfig({ TABLES_OWNER: 'userRoles,users', NODE_ENV: 'development', DATA_MODE: 'sheets' } as any);
   assert.deepEqual(cfg.tablesOwned, ['userRoles']); assert.deepEqual(cfg.tablesUnknown, ['users']);

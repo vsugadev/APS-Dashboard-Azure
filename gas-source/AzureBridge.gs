@@ -1,5 +1,5 @@
 /**
- * AzureBridge.gs — APS Classroom Dashboard r122 (r127: + the r123 Teacher Copy / Send to Student settings in the export list; r131: heartbeat action; r132: write-through of Admin settings saves; r133: read-through of the remaining read screens; r134: teacher class-card write-through + the REVERSE bridge for Special Classes owned by Azure SQL; r135: every remaining dashboard action + Promise results + large uploads; r136: chat owned by Azure SQL; r137: live Google Meet class status for Azure + jobs run on Azure's timetable; r138: + classMeetEndedMarkMap in the export list; r139: email jobs sent by Azure — action mailJob + SPECIAL_CLASS_COURSE_IDS / CLASSROOM_TYPE_OVERRIDES in the export list; r140: shadow comparison — the read screens Azure compares with this project during the parallel run; r141: the fixed-time daily / weekly jobs on Azure's timetable; r142: + the Tamil Thadam / quiz material / daily summary spreadsheet IDs in the export list; r143: + School Leave admin, Temp Teacher, Examination announcement / publish and letter actions in the call / read lists; r144: + Head Master & Vice Principal saves; r145: tables owned by Azure SQL with the Google Sheet kept as the live backup — actions mirror / mirrorStatus / mirrorRead + apsTablesForward_; r146: + Head Master & VP access, Access Control and the weekly Teacher Availability form as owned tables; r147: + the settings / state the daily syncs read, so Azure's native shadow runs see what Apps Script sees; r148: reverse-bridge text signed as pure ASCII; r149: + TAMIL_THADAM_CERTIFICATE_YEARS in the export list — screens moved to Azure). A separate file of the SAME Dashboard Apps Script project (globals are
+ * AzureBridge.gs — APS Classroom Dashboard r122 (r127: + the r123 Teacher Copy / Send to Student settings in the export list; r131: heartbeat action; r132: write-through of Admin settings saves; r133: read-through of the remaining read screens; r134: teacher class-card write-through + the REVERSE bridge for Special Classes owned by Azure SQL; r135: every remaining dashboard action + Promise results + large uploads; r136: chat owned by Azure SQL; r137: live Google Meet class status for Azure + jobs run on Azure's timetable; r138: + classMeetEndedMarkMap in the export list; r139: email jobs sent by Azure — action mailJob + SPECIAL_CLASS_COURSE_IDS / CLASSROOM_TYPE_OVERRIDES in the export list; r140: shadow comparison — the read screens Azure compares with this project during the parallel run; r141: the fixed-time daily / weekly jobs on Azure's timetable; r142: + the Tamil Thadam / quiz material / daily summary spreadsheet IDs in the export list; r143: + School Leave admin, Temp Teacher, Examination announcement / publish and letter actions in the call / read lists; r144: + Head Master & Vice Principal saves; r145: tables owned by Azure SQL with the Google Sheet kept as the live backup — actions mirror / mirrorStatus / mirrorRead + apsTablesForward_; r146: + Head Master & VP access, Access Control and the weekly Teacher Availability form as owned tables; r147: + the settings / state the daily syncs read, so Azure's native shadow runs see what Apps Script sees; r148: reverse-bridge text signed as pure ASCII; r149: + TAMIL_THADAM_CERTIFICATE_YEARS in the export list — screens moved to Azure; r150: Tickets as an owned table (by name only) + action tkAttach for their attachments). A separate file of the SAME Dashboard Apps Script project (globals are
  * shared across .gs files; it reuses the Parent Portal bridge helpers portalErr_ / portalHex_ and zhSafeErr_).
  * Kept out of Code.gs so adding / removing the Azure bridge never touches the main file.
  */
@@ -151,6 +151,7 @@ function azureBridgeDoPost_(body) {
     else if (req.action === 'result') out = { ok: true, result: azureBridgeJobResult_(req) }; // r135
     else if (req.action === 'job') out = { ok: true, result: azureBridgeRunJob_(req) }; // r137
     else if (req.action === 'classLive') out = { ok: true, result: azureBridgeClassLive_() }; // r137
+    else if (req.action === 'tkAttach') out = { ok: true, result: azureBridgeTicketAttach_(req) }; // r150
     else if (req.action === 'jobSchedule') out = { ok: true, result: azureBridgeJobSchedule_() }; // r141
     else if (req.action === 'mailJob') out = { ok: true, result: azureBridgeMailJob_(req) }; // r139: email jobs sent by Azure
     else if (req.action === 'chatChanged') { chatChanged_(); out = { ok: true, result: { changed: true } }; } // r136: a message was posted on Azure
@@ -512,6 +513,23 @@ function azureBridgeClassLive_() {
 }
 
 /* ==========================================================================
+ *  r150 — TICKET ATTACHMENTS FOR AZURE (action "tkAttach")
+ * --------------------------------------------------------------------------
+ *  With Tickets owned by Azure SQL (TABLES_OWNER=all,tickets), the ticket save runs on Azure; only its attachments are stored here,
+ *  in the same private Drive folder, by the same Code.gs function with the same checks (allowed types, 5 MB, at most N files).
+ *  Azure asks only after the save's own checks have passed, for a person it has signed in (the e-mail comes from Azure's session,
+ *  verified with the bridge signature). Answers { files: [{ id, name, size, mime }] } or { error } (Code.gs's message).
+ * ========================================================================== */
+function azureBridgeTicketAttach_(req) {
+  if (apsTablesOwned_().indexOf('tickets') === -1) throw portalErr_('BAD_REQUEST', 'Tickets are not owned by Azure here (TABLES_OWNER).');
+  var email = normalizeEmail_(req.email);
+  if (!email || !isApsEmailAllowed_(email)) throw portalErr_('BAD_REQUEST', 'Not an APS account.');
+  var files = Array.isArray(req.files) ? req.files : [];
+  try { return { files: tkSaveAttachments_(files, { email: email }) }; }
+  catch (e) { return { error: String(e && e.message || e).slice(0, 300) }; }
+}
+
+/* ==========================================================================
  *  r137 — JOBS ON AZURE'S TIMETABLE (Azure Phase 4 step 1)
  * --------------------------------------------------------------------------
  *  The five repeating jobs that decide for themselves what is due (every run is safe to repeat):
@@ -684,7 +702,10 @@ var APS_TABLES_ = {
   // r146 (Azure v0.28.0)
   hmVp: { book: 'main', sheets: ['Dashboard_HM_VP_Access', 'Dashboard_HM_VP_Audit'], fns: ['saveHmVpAssignment', 'setHmVpAssignmentStatus', 'addDefaultHmVpAssignments'] },
   accessControl: { book: 'main', sheets: ['Dashboard_Access_Control', 'Access_Control_Audit'], fns: ['saveAccessControl'] },
-  ctaSelection: { book: 'main', sheets: ['Teacher_Availability_Selection'], fns: ['submitClassTeacherAvailability'] }
+  ctaSelection: { book: 'main', sheets: ['Teacher_Availability_Selection'], fns: ['submitClassTeacherAvailability'] },
+  // r150 (Azure v0.32.0): Tickets — owned only when named (TABLES_OWNER=all,tickets); saves send email, attachments go to Drive here
+  tickets: { book: 'main', sheets: ['APS_TICKETS', 'APS_TICKET_MESSAGES', 'APS_TICKET_PARTICIPANTS', 'APS_TICKET_AUDIT_LOG', 'APS_TICKET_CONFIG'],
+    fns: ['createTicket', 'replyTicket', 'updateTicket', 'assignTicket', 'addTicketParticipant', 'removeTicketParticipant', 'saveTicketSettings'], optIn: true }
 };
 var APS_TBL_V_ = 'APS_TBL_V_', APS_TBL_H_ = 'APS_TBL_H_';
 
@@ -693,7 +714,7 @@ function apsTablesOwned_() {
   var raw = '';
   try { raw = String(PropertiesService.getScriptProperties().getProperty(APS_TABLES_OWNER_PROP_) || ''); } catch (e) { return []; }
   var parts = raw.split(',').map(function (x) { return x.trim(); }).filter(String);
-  if (parts.some(function (x) { return x.toLowerCase() === 'all'; })) return Object.keys(APS_TABLES_);
+  if (parts.some(function (x) { return x.toLowerCase() === 'all'; })) return Object.keys(APS_TABLES_).filter(function (k) { return !APS_TABLES_[k].optIn || parts.indexOf(k) > -1; }); // r150: optIn tables only by name
   return Object.keys(APS_TABLES_).filter(function (k) { return parts.indexOf(k) > -1; });
 }
 function apsTableOfFn_(fn) { var key = null; Object.keys(APS_TABLES_).forEach(function (k) { if (APS_TABLES_[k].fns.indexOf(fn) > -1) key = k; }); return key; }
@@ -834,6 +855,9 @@ function apsTablesForward_(fn, sessionToken, args) {
   var key = apsTableOfFn_(fn);
   if (!key || apsTablesOwned_().indexOf(key) === -1) return null;
   if (scSessionViaAzure_(sessionToken)) return null;
+  // r150: a ticket save with attachments stays here (the files go to this project's Drive folder); Azure copies the rows at its next check
+  var in1 = args && args[1];
+  if (in1 && typeof in1 === 'object' && Array.isArray(in1.attachments) && in1.attachments.length) return null;
   var s = requireValidSession_(sessionToken), r;
   try { r = azureReverseCall_({ action: 'call', v: 1, fn: fn, args: Array.prototype.slice.call(args || [], 1), email: s.email }); }
   catch (e) { console.warn('[Tables] ' + fn + ': Azure did not take it (not reachable, or TABLES_OWNER not set there) — saved in the Sheet here; Azure copies it at its next check.'); return null; }

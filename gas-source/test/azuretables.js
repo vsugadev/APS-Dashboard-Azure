@@ -171,4 +171,32 @@ t('r146: Head Master & VP access, Access Control and the weekly Teacher Availabi
   F.fwd({ action: 'mirror', sheet: 'Dashboard_Access_Control', book: 'main', version: 1, mode: 'full', grid: JSON.stringify(ac) });
   assert.strictEqual(cache.get(G.AC_CACHE_KEY_), null, 'Access Control cache cleared');
 });
-console.log(pass + '/8 passed');
+t('r150: Tickets are owned only by name (TABLES_OWNER=all,tickets); saves go to Azure, a save WITH attachments stays here; tkAttach stores files with the same checks', () => {
+  let F = prep('all'); let G = F.G;
+  assert.ok(G.apsTablesOwned_().indexOf('tickets') === -1, '"all" alone does not include tickets (their saves send email)');
+  F = prep('all,tickets'); G = F.G;
+  assert.ok(G.apsTablesOwned_().indexOf('tickets') > -1 && G.apsTablesOwned_().indexOf('userRoles') > -1, 'all + tickets');
+  const ctx = F.env.ctx; let seq = 0, made = [];
+  ctx.DriveApp = { createFolder: () => ({ getId: () => 'FOLD', createFile: (b) => { made.push(b.getName()); return { getId: () => 'FILE' + (++seq) }; } }), getFolderById: (id) => ({ getId: () => id, createFile: (b) => { made.push(b.getName()); return { getId: () => 'FILE' + (++seq) }; } }) };
+  ctx.Utilities.base64Decode = ctx.Utilities.base64Decode || ((x) => Array.from(Buffer.from(String(x), 'base64')));
+  ctx.Utilities.newBlob = (data, mime, name) => ({ getBytes: () => data, getName: () => name, getContentType: () => mime });
+  const tok = F.tok('admin@aps.org', 'admin');
+  // no attachment → sent to Azure (the save runs there)
+  F.az.answer = { value: { ok: true, ticketNumber: 'APS-X' } };
+  const v = J(G.createTicket(tok, { type: 'TECH SUPPORT', subject: 'Login issue', description: 'Cannot log in today' }));
+  assert.deepStrictEqual(v, { ok: true, ticketNumber: 'APS-X' }); assert.strictEqual(F.az.calls.pop().fn, 'createTicket');
+  // with an attachment → stays here (Drive folder of this project); not sent to Azure
+  const n0 = F.az.calls.length;
+  const w = J(G.createTicket(tok, { type: 'TECH SUPPORT', subject: 'Screen issue', description: 'See the screenshot', attachments: [{ name: 'a.png', mimeType: 'image/png', base64: Buffer.from('x').toString('base64') }] }));
+  assert.ok(w.ok && /^APS-/.test(w.ticketNumber), JSON.stringify(w)); assert.strictEqual(F.az.calls.length, n0, 'not forwarded'); assert.deepStrictEqual(made, ['a.png']);
+  // tkAttach (signed, from Azure): same Code.gs function and checks
+  const ok = F.fwd({ action: 'tkAttach', email: 'teacherb_aps102@avvaiyarpadasalai.org', files: [{ name: 'b.pdf', mimeType: 'application/pdf', base64: Buffer.from('pdf').toString('base64') }] });
+  assert.strictEqual(ok.ok, true); assert.deepStrictEqual(ok.result.files.map(f => [f.name, f.mime]), [['b.pdf', 'application/pdf']]);
+  const bad = F.fwd({ action: 'tkAttach', email: 'teacherb_aps102@avvaiyarpadasalai.org', files: [{ name: 'x.exe', mimeType: 'application/x-msdownload', base64: 'eA==' }] });
+  assert.match(bad.result.error, /not an allowed file type/);
+  assert.strictEqual(F.fwd({ action: 'tkAttach', email: 'x@evil.example', files: [] }).ok, false, 'non-APS e-mail refused');
+  assert.strictEqual(F.fwd({ action: 'tkAttach', email: 'teacherb_aps102@avvaiyarpadasalai.org', files: [] }, 'c3'.repeat(32)).ok, false, 'bad signature refused');
+  const F2 = prep('all');
+  assert.strictEqual(F2.fwd({ action: 'tkAttach', email: 'teacherb_aps102@avvaiyarpadasalai.org', files: [] }).ok, false, 'refused when tickets are not owned by Azure');
+});
+console.log(pass + '/9 passed');

@@ -602,3 +602,12 @@ header is longer, or Code.gs fails quietly in the mock.
   registerDeploymentInfo (Code.gs constants + getDashboardEnvironment_ + the bridge /exec URL only when it is a script.google.com exec URL).
   Removed from READ_THROUGH and AzureBridge.gs AZURE_BRIDGE_READS_ (lists stay identical). Live allow-list + TAMIL_THADAM_CERTIFICATE_YEARS
   (both sides). Deploy order: Azure first, then Apps Script (r149 refuses those 8 names from an older Azure).
+- v0.32.0 (Apps Script r150): PHASE 5 STEP 3 — TICKETS OWNED BY AZURE SQL (by name only: config OPT_IN_TABLES; AzureBridge optIn).
+  TABLES.tickets = APS_TICKETS (key 0, at 25), APS_TICKET_MESSAGES (0, 8), APS_TICKET_PARTICIPANTS (0+2, 8), APS_TICKET_AUDIT_LOG (log),
+  APS_TICKET_CONFIG (0, 3); fns createTicket, replyTicket, updateTicket, assignTicket, add/removeTicketParticipant, saveTicketSettings.
+  gen-gas-scope: those + closure; PROVIDED apsGmailSend_ (runtime outbox, reset per pass), tkSaveAttachments_ (NeedAttachments → Azure
+  uploads through Apps Script action tkAttach, then runs the save again), tkTicketUrl_ (bridge /exec URL). Utilities.getUuid (crypto).
+  tablesSave.runTicketSave: needs AZURE_MAIL (else TICKET_MAIL_OFF → fallback); mails sent AFTER the store (never for an attempt that
+  was re-run); failures → EMAIL_FAILED audit row (second owned save, tkAudit_) + patchMailResults (Code.gs's message). From =
+  TICKET_MAIL_FROM (APS domain only) else donotreply@. writes.ts: a fallback save of an owned table triggers an immediate check.
+  Apps Script r150: Code.gs hooks in the 7 ticket saves; apsTablesForward_ keeps a save WITH attachments local; azureBridgeTicketAttach_.

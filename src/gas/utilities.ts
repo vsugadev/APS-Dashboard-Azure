@@ -18,6 +18,8 @@ export const Utilities = {
     const b = typeof data === 'string' ? Buffer.from(data, 'utf8') : Buffer.from(data.map((x) => x & 255));
     return b.toString('base64').replace(/\+/g, '-').replace(/\//g, '_');
   },
+  /** v0.32.0: random IDs (ticket / message / audit IDs) — Apps Script's getUuid is a random (v4) UUID too. */
+  getUuid(): string { return require('crypto').randomUUID(); },
   /** Used by Code.gs retry loops between attempts; reads on Azure are not retried in a busy loop — no wait needed. */
   sleep(_ms: number): void { /* no-op */ },
   formatDate(date: Date, tz: string, pattern: string): string {

@@ -1,4 +1,4 @@
-# APS Dashboard → Azure: migration runbook (v0.31.0 + Apps Script r149)
+# APS Dashboard → Azure: migration runbook (v0.32.0 + Apps Script r150)
 
 *2026-12-02. The remaining migration work, in order. Every step can be undone, and Code.gs (the Apps Script dashboard) stays
 the working backup the whole time. Scripts in `tools/` only read, unless a step says otherwise. None of them prints a secret.*
@@ -107,6 +107,7 @@ time, when that job is moved:
 | `hmVp` (v0.28.0) | Dashboard_HM_VP_Access (+ _Audit) | Head Master & Vice Principal Access: add / edit / activate / defaults |
 | `accessControl` (v0.28.0) | Dashboard_Access_Control (+ Access_Control_Audit) | Admin Control → Access Control (Azure applies a change at once) |
 | `ctaSelection` (v0.28.0) | Teacher_Availability_Selection | the weekly Teacher Availability form |
+| `tickets` (v0.32.0, **by name only**) | APS_TICKETS, APS_TICKET_MESSAGES, APS_TICKET_PARTICIPANTS, APS_TICKET_AUDIT_LOG, APS_TICKET_CONFIG | Tickets: create, reply, status, assign, participants, Ticket Settings |
 
 **How it works:**
 
@@ -136,8 +137,22 @@ time, when that job is moved:
 
 Rows stay in `dbo.owned_sheet` (book `main` / `attendance`).
 
-**Next Phase 5 step (step 3):** tickets, leave, coverage, exams, letters, attendance. They move the same way, one at a time, after
-the Phase 4 scopes.
+**Tickets (Phase 5 step 3, v0.32.0 + Apps Script r150).** Their saves send email and can carry attachments, so they are switched on
+by name, not by `all`:
+
+1. Check `AZURE_MAIL=on` in Azure (the log shows `[Mail] Azure can send as donotreply@…`). Without it ticket saves stay in Apps Script.
+2. Deploy r150 (Code.gs + AzureBridge.gs) and Azure v0.32.0 (any order — nothing changes until step 3).
+3. Apps Script Script Property `TABLES_OWNER` = `all,tickets`, and the Azure app setting `TABLES_OWNER` = `all,tickets` → Apply.
+4. Log: `[Tables] tickets is OWNED by Azure SQL … imported from Google: APS_TICKETS N rows, …`.
+5. Try it: create a test ticket on the Azure dashboard. The `APS_TICKETS` sheet shows it within seconds; the requester / assignees get the
+   email from donotreply@ as before; the ticket's audit shows `EMAIL_SENT` by `Email (AZURE)`.
+
+How it works: the same Code.gs save runs on Azure; the emails are sent by Azure right after the save is stored (a failed one gets an
+`EMAIL_FAILED` audit row and the "could not be sent; the ticket is saved" message); attachments are stored by Apps Script in the same
+private Drive folder (signed action `tkAttach`). A ticket saved on the Apps Script dashboard with attachments is saved there and copied
+into Azure SQL at the next check; without attachments it goes to Azure. Switch back: remove `tickets` from both settings.
+
+**Next Phase 5 steps:** leave, coverage, exams, letters, attendance — one at a time, the same way.
 
 ## 5. Features still on Apps Script (next releases)
 

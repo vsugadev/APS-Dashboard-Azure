@@ -61,6 +61,12 @@ const FEATURES = {
     'saveCourseMeetLinkMapping', 'getOrCreateMeetLinkMapSheet_', 'classMeetMapEnsureHeader_', 'classMeetLinksInvalidate_', 'isApsEmailAllowed_', 'classAccessDenied_', 'classAccessAuditRows_', 'classAccessSheet_',
     // v0.28.0: Head Master & VP access, Access Control, the weekly Teacher Availability form
     'saveHmVpAssignment', 'setHmVpAssignmentStatus', 'addDefaultHmVpAssignments', 'saveAccessControl', 'getAccessControl', 'submitClassTeacherAvailability',
+    // v0.32.0 (Phase 5 step 3): Tickets
+    'createTicket', 'replyTicket', 'updateTicket', 'assignTicket', 'addTicketParticipant', 'removeTicketParticipant', 'saveTicketSettings',
+    'tkAssigneeNames_', 'tkEmailWhen_',
+    'TK_EMAIL_MSG_MAX_', 'TK_EVENT_TEXT_', 'TK_PRIORITY_COLOR_', 'TK_STATUS_COLOR_', 'tkEmailFacts_', 'tkEventText_', 'tkMessageLabel_', 'tkOneLine_', 'tkPill_', 'tkTitleCase_',
+    'tkBuildRecipients_', 'tkEmailHtml_', 'tkEmailText_', 'tkRowValues_', 'tkSendMail_', 'tkSubject_',
+    'tkActiveEmails_', 'tkAppend_', 'tkAssignmentFor_', 'tkAudit_', 'tkId_', 'tkLocked_', 'tkNotify_', 'tkNowIso_', 'tkSetAssignees_', 'tkUpdateRow_',
     'hmvpValidate_', 'hmvpLocked_', 'hmvpChanged_', 'hmvpNow_', 'hmvpWriteRow_', 'hmvpAudit_', 'hmvpSeedDefaults_', 'hmvpCell_', 'acEditableBy_', 'acOpenCell_', 'acSheet_', 'acCellValue_', 'acTableData_', 'acCellView_'],
 };
 // Module-level vars copied (constants, memo state). Initialisers run per request inside the factory.
@@ -83,6 +89,9 @@ const PROVIDED = ['LockService', 'apsDashboardUrl_', 'getGoogleProfileName_', 'S
   'isRosterHiddenStaffEmail_', 'apsTabAllowed_', 'isOnCallCoordinatorEmail_', 'apsRequireTabForToken_', 'requireValidSession_', 'readAllCoursesFromCache_',
   // live Google Meet status (Meet / Reports APIs + script lock) — not on Azure yet; Code.gs's catch uses the schedule
   'classMeetLiveSnapshot_', 'classMeetApplyLive_',
+  // v0.32.0 tickets owned by Azure SQL: the email goes to Azure's outbox (sent after the save is stored); attachments are uploaded to
+  // Drive through Apps Script (signed action tkAttach) at the point Code.gs uploads them
+  'apsGmailSend_', 'tkSaveAttachments_', 'tkTicketUrl_',
   // chat is not on Azure yet: a constant chat version, so the page never reloads a chat it cannot load here
   'chatVersion_',
   // r125: the Download Key of an emailed student is an HMAC with the Apps Script secret EXAM_QP_DOWNLOAD_KEY_SECRET, which

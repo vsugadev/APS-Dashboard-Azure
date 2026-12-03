@@ -17870,6 +17870,8 @@ function tkLoad_(v, ticketId) {
 
 /* ------------------------------- create ------------------------------- */
 function createTicket(sessionToken, input) {
+  var tblFw_ = typeof apsTablesForward_ === 'function' ? apsTablesForward_('createTicket', sessionToken, arguments) : null; // r150: Tickets owned by Azure SQL (AzureBridge.gs)
+  if (tblFw_) return tblFw_.value;
   apsRequireTabForToken_(sessionToken, 'tickets.self'); // r56: Admin Control → Access Control
   var v = tkViewer_(sessionToken);
   if (tkReadOnly_(v)) throw new Error('Your role is read-only and cannot create tickets.');
@@ -18067,6 +18069,8 @@ function getTicket(sessionToken, ticketId) {
 
 /* ------------------------------- reply ------------------------------- */
 function replyTicket(sessionToken, input) {
+  var tblFw_ = typeof apsTablesForward_ === 'function' ? apsTablesForward_('replyTicket', sessionToken, arguments) : null; // r150: Tickets owned by Azure SQL (AzureBridge.gs)
+  if (tblFw_) return tblFw_.value;
   apsRequireTabForToken_(sessionToken, 'tickets'); // r56: Admin Control → Access Control
   var v = tkViewer_(sessionToken);
   if (tkReadOnly_(v)) throw new Error('Your role is read-only and cannot reply.');
@@ -18102,6 +18106,8 @@ function tkActiveEmails_(parts, type) { return parts.filter(function (p) { retur
 
 /* ------------------------------- status / priority / type (role-checked) ------------------------------- */
 function updateTicket(sessionToken, input) {
+  var tblFw_ = typeof apsTablesForward_ === 'function' ? apsTablesForward_('updateTicket', sessionToken, arguments) : null; // r150: Tickets owned by Azure SQL (AzureBridge.gs)
+  if (tblFw_) return tblFw_.value;
   apsRequireTabForToken_(sessionToken, 'tickets'); // r56: Admin Control → Access Control
   var v = tkViewer_(sessionToken);
   input = input || {};
@@ -18185,6 +18191,8 @@ function tkSetAssignees_(t, parts, newList, actor, action, reason, now) {
 }
 /** Admin: assign / reassign / override. Rule-assigned tickets record ADMIN_OVERRIDE with previous/new assignees, admin, time, reason. */
 function assignTicket(sessionToken, input) {
+  var tblFw_ = typeof apsTablesForward_ === 'function' ? apsTablesForward_('assignTicket', sessionToken, arguments) : null; // r150: Tickets owned by Azure SQL (AzureBridge.gs)
+  if (tblFw_) return tblFw_.value;
   apsRequireTabForToken_(sessionToken, 'tickets'); // r56: Admin Control → Access Control
   var v = tkViewer_(sessionToken);
   if (!tkIsAdmin_(v)) { console.warn('[Tickets] assign denied ' + v.email); throw new Error('Only Admin can assign or reassign tickets.'); }
@@ -18208,6 +18216,8 @@ function assignTicket(sessionToken, input) {
   });
 }
 function addTicketParticipant(sessionToken, input) {
+  var tblFw_ = typeof apsTablesForward_ === 'function' ? apsTablesForward_('addTicketParticipant', sessionToken, arguments) : null; // r150: Tickets owned by Azure SQL (AzureBridge.gs)
+  if (tblFw_) return tblFw_.value;
   apsRequireTabForToken_(sessionToken, 'tickets'); // r56: Admin Control → Access Control
   var v = tkViewer_(sessionToken);
   if (!tkIsAdmin_(v)) throw new Error('Only Admin can manage participants.');
@@ -18226,6 +18236,8 @@ function addTicketParticipant(sessionToken, input) {
   });
 }
 function removeTicketParticipant(sessionToken, input) {
+  var tblFw_ = typeof apsTablesForward_ === 'function' ? apsTablesForward_('removeTicketParticipant', sessionToken, arguments) : null; // r150: Tickets owned by Azure SQL (AzureBridge.gs)
+  if (tblFw_) return tblFw_.value;
   apsRequireTabForToken_(sessionToken, 'tickets'); // r56: Admin Control → Access Control
   var v = tkViewer_(sessionToken);
   if (!tkIsAdmin_(v)) throw new Error('Only Admin can manage participants.');
@@ -18597,6 +18609,8 @@ function getTicketSettings(sessionToken) {
     email: { from: tkMailFrom_(), mode: mode, serviceAccount: saEmail, configured: mode !== 'NOT_CONFIGURED', note: mode === 'MAILAPP_FALLBACK' ? 'Fallback active: emails go from the dashboard account with Reply-To donotreply@. Configure a service account or refresh token to send as donotreply@.' : '' } };
 }
 function saveTicketSettings(sessionToken, input) {
+  var tblFw_ = typeof apsTablesForward_ === 'function' ? apsTablesForward_('saveTicketSettings', sessionToken, arguments) : null; // r150: Tickets owned by Azure SQL (AzureBridge.gs)
+  if (tblFw_) return tblFw_.value;
   apsRequireTabForToken_(sessionToken, 'tickets.settings'); // r56: Admin Control → Access Control
   var v = tkViewer_(sessionToken);
   if (!tkIsAdmin_(v)) { console.warn('[Tickets] settings save denied ' + v.email); throw new Error('Only Admin can change ticket settings.'); }

@@ -78,7 +78,8 @@ export function gasSettings(cfg: AppConfig): Record<string, string> {
  *  `session` = the session Azure already checked (for copied endpoints that call requireValidSession_ / apsRequireTabForToken_). */
 export async function gasRun<T>(ctx: AppContext, session: { email: string; role: string } | null, fn: (S: any) => T | Promise<T>,
   extra: { writable?: string[]; capture?: (books: Record<string, any>) => void; key?: string;
-    writableSheets?: { main?: string[]; attendance?: string[] }; captureMain?: (books: { main: any; attendance: any }, props: Record<string, string | null>) => void } = {}): Promise<T> {
+    writableSheets?: { main?: string[]; attendance?: string[] }; captureMain?: (books: { main: any; attendance: any }, props: Record<string, string | null>) => void;
+    ticketIo?: import('../../gas/runtime').TicketIo } = {}): Promise<T> {
   const [ov, courses, hmvp] = await Promise.all([ctx.data.readAccessOverrides(), ctx.data.readCourses(), hmvpRows(ctx.data)]);
   const hidden = hiddenStaffSet(ctx.cfg, hmvp);
   const json = JSON.stringify(courses);
@@ -93,6 +94,8 @@ export async function gasRun<T>(ctx: AppContext, session: { email: string; role:
       isOnCallCoordinatorEmail_: (e: unknown) => isOnCallCoordinator(ctx.cfg, e),
       chatVersion: ctx.chat && ctx.chat.ready ? ctx.chat.version() : '',
       classLive: ctx.classLive ? await ctx.classLive.peek() : null,
+      ticketIo: extra.ticketIo,
+      webAppUrl: /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(ctx.cfg.appsScriptBridgeUrl || '') ? ctx.cfg.appsScriptBridgeUrl : '',
     },
   }, fn);
 }

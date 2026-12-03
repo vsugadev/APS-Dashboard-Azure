@@ -167,13 +167,24 @@ export interface RuntimeDeps {
   chatVersion?: string;
   /** v0.17.0: live Google Meet status worked out by Apps Script (src/live/classLive.ts); null = schedule-based only. */
   classLive?: import('../live/classLive').ClassLive | null;
+  /** v0.32.0: an owned ticket save — emails go to this outbox (sent by Azure after the store); attachments uploaded through Apps Script */
+  ticketIo?: TicketIo;
+  /** v0.32.0: the Apps Script web app address (the bridge's /exec URL) — ticket links in emails point to it, as from Apps Script */
+  webAppUrl?: string;
 }
+
+export interface OutMail { profile: string; m: { to: string[]; cc: string[]; bcc: string[]; replyTo: string; subject: string; html: string; text: string } }
+export interface TicketIo { outbox: OutMail[]; uploaded: unknown[] | null }
+/** v0.32.0: Code.gs reached the point where it saves attachments; Azure uploads them through Apps Script and runs the save again. */
+export class NeedAttachments extends Error { constructor(public files: unknown[]) { super('NEED_ATTACHMENTS'); } }
+const addrs = (v: unknown): string[] => (Array.isArray(v) ? v : String(v || '').split(',')).map((x) => String(x || '').trim()).filter(Boolean);
 
 /** Every property key the copied code asked for in this process ('S:' Script, 'U:' User) — tests use it to prove each
  *  key is either a plain setting, in the live-data allow-list, or deliberately never exported (secrets). */
 export const PROPERTY_READS = new Set<string>();
 
 export function makeRuntime(d: RuntimeDeps): Record<string, unknown> {
+  if (d.ticketIo) d.ticketIo.outbox.length = 0; // v0.32.0: one runtime per pass — only the last, complete pass's emails are kept
   // Script Properties = Apps Script's live Script Properties (allow-listed snapshot, Phase 3) under the plain App Service
   // settings (a setting set on Azure wins). User Properties = the deploying account's User Properties (Apps Script's
   // second store: presence / last login / onboarded …), allow-listed. A write by the copied code (best-effort caches
@@ -272,6 +283,22 @@ export function makeRuntime(d: RuntimeDeps): Record<string, unknown> {
     // secret EXAM_QP_DOWNLOAD_KEY_SECRET, which never leaves Apps Script (NEVER list) — Azure shows no key for those students
     // (keys of Dashboard downloads come from the download log and still show). Never a guessed or wrong key.
     examQpDownloadKey_: () => '',
+    // v0.32.0 Tickets owned by Azure SQL (src/db/tablesSave.ts): the email Code.gs sends goes to the outbox — Azure sends it after the
+    // save is stored (and records EMAIL_FAILED if it cannot). Anywhere else Azure sends no email from a copied screen.
+    apsGmailSend_: (name: unknown, m: any) => {
+      if (!d.ticketIo) return { ok: false, mode: 'NOT_CONFIGURED', error: 'Email is not sent from this screen on Azure.' };
+      const mail = { to: addrs(m && m.to), cc: addrs(m && m.cc), bcc: addrs(m && m.bcc), replyTo: String((m && m.replyTo) || ''), subject: String((m && m.subject) || ''), html: String((m && m.html) || ''), text: String((m && m.text) || '') };
+      d.ticketIo.outbox.push({ profile: String(name), m: mail });
+      return { ok: true, mode: 'AZURE' };
+    },
+    tkSaveAttachments_: (list: unknown) => {
+      const files = Array.isArray(list) ? list : [];
+      if (!files.length) return [];
+      if (d.ticketIo && d.ticketIo.uploaded) return JSON.parse(JSON.stringify(d.ticketIo.uploaded));
+      if (d.ticketIo) throw new NeedAttachments(files);
+      throw new Error(READ_ONLY_MSG);
+    },
+    tkTicketUrl_: (t: any) => (d.webAppUrl || '') + '?ticket=' + encodeURIComponent(String((t && t.Ticket_Number) || '')),
   });
 }
 
