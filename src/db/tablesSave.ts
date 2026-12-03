@@ -6,8 +6,8 @@
 import type { AppContext } from '../app/context';
 import { gasRun } from '../api/endpoints/classes';
 import { bridgeCall, type FetchLike } from '../live/liveSource';
-import { decodeSheetGrid, TABLES, TABLES_NOT_READY, type MirrorPort, type MirrorAnswer, type MirrorRequest, type SheetStatus } from './tablesOwner';
-import { type OutMail, type TicketIo } from '../gas/runtime';
+import { decodeSheetGrid, TABLES, TABLES_NOT_READY, SETTINGS_SHEET, isSettingKey, settingsGridAfter, normGrid, type MirrorPort, type MirrorAnswer, type MirrorRequest, type SheetStatus } from './tablesOwner';
+import { type OutMail, type TicketIo, READ_ONLY_MSG } from '../gas/runtime';
 import { GmailSender, mailTokenProvider, testGuardSettings } from '../mail/gmailSender';
 
 /** Entries of an allow-listed Script Property map that this save added or changed (Apps Script merges them into its own). */
@@ -29,16 +29,28 @@ export async function runTableSave(ctx: AppContext, session: { email: string; ro
   const value = await owner.save(fn, session.email, async (writable) => {
     const dirty: Record<string, unknown[][]> = {}; let tz = '';
     const props: Record<string, Record<string, unknown>> = {};
+    let appends: Record<string, unknown[][]> = {};
     const live = await ctx.live.get();
     const value = await gasRun(ctx, session, (S) => S[fn](token, ...args), {
-      writableSheets: writable,
-      captureMain: (books, writes) => {
+      writableSheets: writable, appendSheets: (t && t.appends) || undefined,
+      captureMain: (books, writes, added) => {
         for (const wb of [books.main, books.attendance]) if (wb) { Object.assign(dirty, wb.dirtySheets()); tz = tz || wb.getSpreadsheetTimeZone(); }
         for (const p of (t && t.props) || []) { const e = changedEntries(live.script[p], writes[p]); if (Object.keys(e).length) props[p] = e; }
+        appends = added || {};
+        if (t && t.key === 'settings') { // v0.36.0: Script Property writes → the settings grid; a setting Azure does not own → Apps Script runs it
+          const other = Object.keys(writes).filter((k) => !isSettingKey(k));
+          if (other.length) throw new Error(READ_ONLY_MSG + ' (setting ' + other[0].slice(0, 60) + ' is not owned by Azure)');
+          const cur = owner.gridOf('main', SETTINGS_SHEET);
+          const next = settingsGridAfter(cur ? cur.values : null, writes, new Date().toISOString(), session.email);
+          if (!cur || JSON.stringify(normGrid(next)) !== JSON.stringify(normGrid(cur.values))) dirty[SETTINGS_SHEET] = next;
+          else delete dirty[SETTINGS_SHEET];
+        }
       },
     });
-    return { value, dirty, timeZone: tz, props };
+    return { value, dirty, timeZone: tz, props, appends };
   });
+  // v0.36.0: the next step after a new Announcement ID (posting it) still runs in Apps Script, which must know the ID — wait for the mirror
+  if (fn === 'generateAnnouncementId' && !(await owner.landed('main', SETTINGS_SHEET, 8000))) console.warn('[Tables] generateAnnouncementId: the new ID has not reached Apps Script yet (mirror retried every 30 s).');
   // v0.28.0: Code.gs answers saveAccessControl with getAccessControl(); on Azure the switches it shows come from the data
   // source (read before the save), so the answer is built again now that Azure SQL has the change.
   if (fn === 'saveAccessControl' && value && typeof value === 'object') {

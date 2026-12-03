@@ -14,6 +14,7 @@
  * Meet status, on-call teacher banner, Hide/Show toggle. Assignment Monitoring access and Examination / Grading
  * access come with those modules. Read-only: nothing is written (no heartbeat, no marks, no sheet created).
  */
+import { overlaySettings } from '../../db/tablesOwner';
 import type { Registry } from '../registry';
 import { requireSession, type AppContext } from '../../app/context';
 import type { Course, Person } from '../../data/types';
@@ -78,16 +79,17 @@ export function gasSettings(cfg: AppConfig): Record<string, string> {
  *  `session` = the session Azure already checked (for copied endpoints that call requireValidSession_ / apsRequireTabForToken_). */
 export async function gasRun<T>(ctx: AppContext, session: { email: string; role: string } | null, fn: (S: any) => T | Promise<T>,
   extra: { writable?: string[]; capture?: (books: Record<string, any>) => void; key?: string;
-    writableSheets?: { main?: string[]; attendance?: string[] }; captureMain?: (books: { main: any; attendance: any }, props: Record<string, string | null>) => void;
+    writableSheets?: { main?: string[]; attendance?: string[] }; captureMain?: (books: { main: any; attendance: any }, props: Record<string, string | null>, appends: Record<string, unknown[][]>) => void;
+    appendSheets?: string[];
     ticketIo?: import('../../gas/runtime').TicketIo } = {}): Promise<T> {
   const [ov, courses, hmvp] = await Promise.all([ctx.data.readAccessOverrides(), ctx.data.readCourses(), hmvpRows(ctx.data)]);
   const hidden = hiddenStaffSet(ctx.cfg, hmvp);
   const json = JSON.stringify(courses);
   return runGas(ctx, {
     preload: { main: MAIN_SHEETS, attendance: ATTENDANCE_SHEETS }, writable: extra.writable, capture: extra.capture, key: extra.key,
-    writableSheets: extra.writableSheets, captureMain: extra.captureMain,
+    writableSheets: extra.writableSheets, captureMain: extra.captureMain, appendSheets: extra.appendSheets,
     deps: {
-      settings: gasSettings(ctx.cfg), session, courses: () => JSON.parse(json), liveProps: await ctx.live.get(),
+      settings: gasSettings(ctx.cfg), session, courses: () => JSON.parse(json), liveProps: overlaySettings(await ctx.live.get(), ctx.tables ? ctx.tables.settings() : null), // v0.36.0: settings owned by Azure SQL
       tabAllowedForSession: (key: string) => !!session && apsTabAllowed(session.role, key, ov),
       isRosterHiddenStaffEmail_: (e: unknown) => { const n = G.normalizeEmail_(e); return !!n && !!hidden[n]; },
       apsTabAllowed_: (r: string, key: string) => apsTabAllowed(r, key, ov),

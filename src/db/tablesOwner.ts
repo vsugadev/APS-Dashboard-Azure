@@ -33,7 +33,47 @@ import { encodeGrid, decodeGrid, describeDbError } from './sheetStore';
 import type { SheetSnapshot, WorkbookKey } from '../data/types';
 
 export interface SheetDef { name: string; keyCols: number[] | null; atCol: number }  // keyCols null = append-only log
-export interface TableDef { key: string; book: 'main' | 'attendance'; sheets: SheetDef[]; fns: string[]; props?: string[] }
+/** `appends`: audit logs that are NOT owned (written by Apps Script jobs too, or in another spreadsheet): the rows a save adds to
+ *  them are sent with the mirror and appended by Apps Script once (v0.36.0). */
+export interface TableDef { key: string; book: 'main' | 'attendance'; sheets: SheetDef[]; fns: string[]; props?: string[]; appends?: string[] }
+
+/* v0.36.0 (Phase 6 step 1) — SETTINGS owned by Azure SQL. Apps Script keeps them as Script Properties; Azure keeps them as one
+ * virtual sheet (Key | Value | Updated At | Updated By, sorted by key) so the same store / version / mirror / adopt / merge rules
+ * apply. Only the keys below: settings that only a dashboard save writes (never a secret, never a job's state). AzureBridge.gs
+ * r154 keeps the SAME lists and turns the grid into Script Properties. */
+export const SETTINGS_SHEET = '__APS_SETTINGS__';
+export const SETTINGS_HEADER = ['Key', 'Value', 'Updated At', 'Updated By'];
+export const SETTINGS_KEYS = ['rosterHiddenStaffVisible_v1', 'TEACHER_APPRECIATION_EMAILS', 'MISSING_GRADING_CONFIG', 'SPECIAL_CLASSES_SHOW_COMPLETED',
+  'SPECIAL_CLASSES_INTRO_TEXT', 'SPECIAL_CLASSES_EMPTY_TEXT', 'examAnnouncementSeq_v1'];
+export const SETTINGS_PREFIXES = ['apsStudentNoticeAccepted_v1:'];
+export function isSettingKey(k: string): boolean { return SETTINGS_KEYS.indexOf(k) > -1 || SETTINGS_PREFIXES.some((p) => k.indexOf(p) === 0 && k.length > p.length && k.length <= 200); }
+/** Settings grid → { key: value } (rows with a known key only). */
+export function settingsOf(grid: unknown[][] | null | undefined): Record<string, string> {
+  const o: Record<string, string> = {};
+  for (const r of (grid || []).slice(1)) { const k = normCell((r || [])[0]); if (k && isSettingKey(k)) o[k] = normCell((r || [])[1]); }
+  return o;
+}
+/** Live properties as the copied Code.gs should see them: the settings Azure SQL owns replace Apps Script's copy (a key Azure
+ *  deleted stays deleted even before the mirror lands). `owned` null = settings not owned → unchanged. */
+export function overlaySettings<L extends { script: Record<string, string>; user: Record<string, string> }>(live: L, owned: Record<string, string> | null): L {
+  if (!owned) return live;
+  const script: Record<string, string> = {};
+  for (const [k, v] of Object.entries(live.script || {})) if (!isSettingKey(k)) script[k] = v;
+  return { ...live, script: Object.assign(script, owned) };
+}
+/** The settings grid after a save's Script Property writes (only changed values get a new time / name; sorted by key). */
+export function settingsGridAfter(grid: unknown[][] | null | undefined, writes: Record<string, string | null>, at: string, by: string): unknown[][] {
+  const rows = new Map<string, unknown[]>();
+  for (const r of (grid || []).slice(1)) { const k = normCell((r || [])[0]); if (k) rows.set(k, (r || []).slice(0, 4)); }
+  for (const [k, v] of Object.entries(writes)) {
+    if (!isSettingKey(k)) continue;
+    const cur = rows.get(k);
+    if (v === null) { rows.delete(k); continue; }
+    if (cur && normCell(cur[1]) === String(v)) continue;
+    rows.set(k, [k, String(v), at, by]);
+  }
+  return ([SETTINGS_HEADER.slice()] as unknown[][]).concat(Array.from(rows.keys()).sort().map((k) => rows.get(k)!));
+}
 
 /** Sheet names = the Code.gs constants (test/tables.test.ts checks them against Code.gs). */
 export const TABLES: TableDef[] = [
@@ -64,6 +104,11 @@ export const TABLES: TableDef[] = [
   { key: 'feedback', book: 'main', sheets: [{ name: 'Teacher_Star_Points', keyCols: [0, 1, 5], atCol: 10 }], fns: ['submitParentFeedback'] },
   { key: 'appreciationConfig', book: 'main', sheets: [{ name: 'TEACHER_APPRECIATION_CONFIG', keyCols: [0], atCol: 2 }, { name: 'TEACHER_APPRECIATION_CONFIG_AUDIT', keyCols: null, atCol: 0 }],
     fns: ['saveTeacherAppreciationConfig'] },
+  // v0.36.0 (Apps Script r154) — Phase 6 step 1: settings (Script Properties) written only by these dashboard saves. By name only
+  // (OPT_IN_TABLES). Their audit rows go to logs Apps Script also writes, so they are appended there (`appends`).
+  { key: 'settings', book: 'main', sheets: [{ name: SETTINGS_SHEET, keyCols: [0], atCol: 2 }],
+    fns: ['setRosterHiddenStaffVisible', 'acceptStudentLoginNotice', 'setTeacherAppreciationEmails', 'saveMissingGradingConfig', 'saveSpecialClassesSettings', 'generateAnnouncementId'],
+    appends: ['AM_Audit_Log', 'TEACHER_APPRECIATION_CONFIG_AUDIT', 'APS_SPECIAL_CLASSES_AUDIT'] },
 ];
 export const TABLE_FNS = TABLES.reduce((a, t) => a.concat(t.fns), [] as string[]);
 export const TABLES_NOT_READY = 'TABLES_NOT_READY';
@@ -133,6 +178,8 @@ export interface MirrorAnswer { version: number; hash?: string; skipped?: boolea
 export interface MirrorRequest {
   sheet: string; book: 'main' | 'attendance'; version: number; mode: 'full' | 'delta' | 'ack';
   base?: number; baseHash?: string; grid?: string; rows?: string; props?: Record<string, Record<string, unknown>>;
+  /** v0.36.0: rows to APPEND to a log Apps Script keeps (applied once, with this version). */
+  appends?: { sheet: string; rows: string }[];
 }
 export interface SheetStatus { version: number; changed: boolean; exists: boolean; hash: string }
 export interface MirrorPort {
@@ -142,7 +189,7 @@ export interface MirrorPort {
 }
 
 /** What one save run produced (src/db/tablesSave.ts runs the Code.gs function). */
-export interface RunOutput { value: unknown; dirty: Record<string, unknown[][]>; timeZone: string; props: Record<string, Record<string, unknown>> }
+export interface RunOutput { value: unknown; dirty: Record<string, unknown[][]>; timeZone: string; props: Record<string, Record<string, unknown>>; appends?: Record<string, unknown[][]> }
 
 export class TablesOwner {
   readonly tables: TableDef[];
@@ -151,6 +198,7 @@ export class TablesOwner {
   private mirrored = new Map<string, { version: number; grid: unknown[][] | null; hash: string }>();
   private due = new Set<string>();                                   // sheets whose mirror is behind
   private pendingProps = new Map<string, Record<string, Record<string, unknown>>>();
+  private pendingAppends = new Map<string, { sheet: string; rows: unknown[][] }[]>();
   private chains = new Map<string, Promise<unknown>>();
   private timers: NodeJS.Timeout[] = [];
   private mirroring = false;
@@ -172,6 +220,23 @@ export class TablesOwner {
   gridOf(book: string, sheet: string): OwnedSheet | null { return this.cache.get(this.k(book, sheet)) || null; }
   /** Every sheet of a book that Azure SQL answers (owned and imported). */
   ownedSheets(book: string): string[] { return this.tables.filter((t) => t.book === book && this.ready.has(t.key)).flatMap((t) => t.sheets.map((s) => s.name)); }
+  /** v0.36.0: the settings Azure SQL owns ({ key: value }), or null when the settings table is not owned / not ready. */
+  settings(): Record<string, string> | null {
+    const t = this.tables.find((x) => x.key === 'settings');
+    if (!t || !this.ready.has(t.key)) return null;
+    const g = this.cache.get(this.k('main', SETTINGS_SHEET));
+    return g ? settingsOf(g.values) : null;
+  }
+  /** v0.36.0: waits (up to `ms`) until the sheet's mirror has landed in Apps Script; true = landed. */
+  async landed(book: 'main' | 'attendance', sheet: string, ms: number): Promise<boolean> {
+    const key = this.k(book, sheet), end = this.now() + ms;
+    while (this.due.has(key)) {
+      if (this.now() >= end) return false;
+      await new Promise((r) => setTimeout(r, 150));
+      if (!this.mirroring) void this.flush();
+    }
+    return true;
+  }
   /** Sheets mirrored to Apps Script but not landed yet (shown in the log and the readiness block). */
   pending(): string[] { return Array.from(this.due); }
 
@@ -185,7 +250,13 @@ export class TablesOwner {
         const have = await this.store.getOwned(t.book, names);
         const missing = names.filter((n) => !have[n]);
         let imported = '';
-        if (missing.length) {
+        if (missing.length && t.key === 'settings') { // v0.36.0: the settings are Apps Script's Script Properties, read through the bridge
+          if (!this.mirror) throw new Error('the Apps Script bridge is not set');
+          const r = await this.mirror.read(SETTINGS_SHEET, 'main');
+          const g = r.grid.length ? r.grid : [SETTINGS_HEADER.slice()];
+          try { await this.store.putOwned('main', SETTINGS_SHEET, g, 'America/New_York', 0, 'import'); imported = SETTINGS_SHEET + ' ' + Math.max(0, g.length - 1) + ' settings'; }
+          catch (e) { if (String((e as Error).message) !== 'CONFLICT') throw e; }
+        } else if (missing.length) {
           const snap = await readGoogle(t.book, missing);
           for (const n of missing) {
             const g = snap.sheets[n];
@@ -241,6 +312,11 @@ export class TablesOwner {
       for (let attempt = 1; ; attempt++) {
         try { await this.refresh(t); } catch (e) { this.log('[Tables] ' + fn + ': Azure SQL not reachable (' + describeDbError(e) + ') — passed to Apps Script.'); throw new Error(TABLES_NOT_READY); }
         const out = await run(writable); // Code.gs messages (validation, permissions) are thrown from here unchanged
+        const appends = Object.entries(out.appends || {}).filter(([n, rows]) => (t.appends || []).includes(n) && rows.length);
+        if (appends.length && !t.sheets.some((s) => out.dirty[s.name])) { // v0.36.0: audit rows only — a new version carries them (applied once)
+          const first = this.cache.get(this.k(t.book, t.sheets[0].name));
+          out.dirty[t.sheets[0].name] = first ? first.values.map((r) => r.slice()) : (t.key === 'settings' ? [SETTINGS_HEADER.slice()] : []);
+        }
         const names = t.sheets.map((s) => s.name).filter((n) => out.dirty[n]);
         try {
           for (const n of names) {
@@ -254,6 +330,11 @@ export class TablesOwner {
           if (String((e as Error).message) === 'CONFLICT') throw new Error('Someone else saved at the same moment — please try again.');
           this.log('[Tables] ' + fn + ' not stored: ' + describeDbError(e) + ' — passed to Apps Script.');
           throw new Error(TABLES_NOT_READY);
+        }
+        if (appends.length) {
+          const sheetKey = this.k(t.book, t.sheets[0].name);
+          this.pendingAppends.set(sheetKey, (this.pendingAppends.get(sheetKey) || []).concat(appends.map(([sheet, rows]) => ({ sheet, rows }))));
+          this.due.add(sheetKey);
         }
         for (const [prop, entries] of Object.entries(out.props || {})) {
           if (!(t.props || []).includes(prop) || !Object.keys(entries).length) continue;
@@ -291,23 +372,26 @@ export class TablesOwner {
   /** true = landed (or nothing to do); false = wait for the next check (the Sheet changed outside Azure). */
   private async mirrorOne(book: 'main' | 'attendance', sheet: string, force = false): Promise<boolean> {
     const key = this.k(book, sheet), cur = this.cache.get(key);
-    const props = this.pendingProps.get(key);
-    if (!cur) { this.pendingProps.delete(key); return true; }
+    const props = this.pendingProps.get(key), apps = this.pendingAppends.get(key);
+    if (!cur) { this.pendingProps.delete(key); this.pendingAppends.delete(key); return true; }
     const m = this.mirrored.get(key);
-    if (!force && m && m.version >= cur.version && !props) return true;
+    if (!force && m && m.version >= cur.version && !props && !apps) return true;
     const delta = m && m.grid && m.version > 0 ? rowDelta(m.grid, cur.values) : null;
     const req: MirrorRequest = delta
       ? { sheet, book, version: cur.version, mode: 'delta', base: m!.version, baseHash: m!.hash || undefined, rows: encodeGrid(delta as unknown as unknown[][]) }
       : { sheet, book, version: cur.version, mode: 'full', baseHash: m && m.hash ? m.hash : undefined, grid: encodeGrid(cur.values) };
     if (props) req.props = props;
+    const appends = apps ? apps.map((x) => ({ sheet: x.sheet, rows: encodeGrid(x.rows) })) : undefined;
+    if (appends) req.appends = appends;
     let a = await this.mirror!.send(req);
-    if (a.needFull && req.mode === 'delta') a = await this.mirror!.send({ sheet, book, version: cur.version, mode: 'full', baseHash: m && m.hash ? m.hash : undefined, grid: encodeGrid(cur.values), props });
+    if (a.needFull && req.mode === 'delta') a = await this.mirror!.send({ sheet, book, version: cur.version, mode: 'full', baseHash: m && m.hash ? m.hash : undefined, grid: encodeGrid(cur.values), props, appends });
     if (a.outsideChange) { this.log('[Tables] ' + sheet + ' was changed in the Google Sheet since the last mirror — the next check adopts or merges it (nothing overwritten).'); setTimeout(() => { void this.check().catch(() => undefined); }, 2000).unref?.(); return false; }
     if (a.needFull) return false;
     this.pendingProps.delete(key);
+    if (apps) { const left = (this.pendingAppends.get(key) || []).slice(apps.length); if (left.length) this.pendingAppends.set(key, left); else this.pendingAppends.delete(key); }
     this.mirrored.set(key, { version: Math.max(a.version || 0, cur.version), grid: cur.values, hash: a.hash || '' });
     this.stats.mirrors++;
-    this.onMirrored?.(sheet, !!props);
+    this.onMirrored?.(sheet, !!props || sheet === SETTINGS_SHEET);
     return true;
   }
 

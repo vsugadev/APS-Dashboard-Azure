@@ -4,7 +4,7 @@
 #   Part A source : ..\APS-Classroom-Dashboard\CURRENT_PROD_CODE\aps_dashboard_generic_claude_prompt.txt
 #   Part A md5    : 422baae2530bb9008d76a546102ccd5c
 #   Part B source : docs\prompt\azure_prompt_addendum.txt
-#   Part B md5    : 1e958787e54c8696dc654ce19a2a11bc
+#   Part B md5    : 94445bca032196c3026774b5edddcf70
 ##############################################################################
 
 # PART A — Generic APS Dashboard prompt (copied word for word; applies in full)
@@ -1378,3 +1378,18 @@ header is longer, or Code.gs fails quietly in the mock.
   gen-gas-scope FEATURES.classroomReads: getExaminationCourseOptions, previewExaminationAnnouncement, previewExaminationClasswork,
   searchExaminationAnnouncement, getAddStudentContext → READS2; removed from READ_THROUGH. Apps Script r153: AZURE_BRIDGE_READS_
   trimmed to the same list (AzureBridge.gs only; Code.gs unchanged).
+- v0.36.0 (Apps Script r154): SETTINGS OWNED BY AZURE SQL (Phase 6 step 1). TABLES += settings (OPT_IN): virtual sheet __APS_SETTINGS__
+  [Key, Value, Updated At, Updated By] sorted by key, keyCols [0], atCol 2; SETTINGS_KEYS (rosterHiddenStaffVisible_v1, TEACHER_APPRECIATION_EMAILS,
+  MISSING_GRADING_CONFIG, SPECIAL_CLASSES_SHOW_COMPLETED / _INTRO_TEXT / _EMPTY_TEXT, examAnnouncementSeq_v1) + prefix apsStudentNoticeAccepted_v1:
+  — only keys whose single writer is a dashboard save. fns: setRosterHiddenStaffVisible, acceptStudentLoginNotice, setTeacherAppreciationEmails,
+  saveMissingGradingConfig, saveSpecialClassesSettings, generateAnnouncementId (waits ≤ 8 s for its mirror: Apps Script must know the ID).
+  Import = mirrorRead of the virtual sheet. overlaySettings(): every Code.gs run on Azure sees the owned values (owned key absent = deleted).
+  Save: Script Property writes → settingsGridAfter (new time / name only when the value changes); a write to a non-owned key → READ_ONLY →
+  Apps Script runs the save. TableDef.appends: audit logs NOT owned (AM_Audit_Log, TEACHER_APPRECIATION_CONFIG_AUDIT, APS_SPECIAL_CLASSES_AUDIT):
+  runtime SnapWorkbook appendOnly (rows added at the end only, any workbook; a changed old row → READ_ONLY) → RunOutput.appends → pendingAppends →
+  MirrorRequest.appends (encoded), applied by Apps Script once, with that version (a skipped retry applies nothing); appends without a grid
+  change still write a new version. Apps Script r154: APS_TABLES_.settings (optIn, appends); apsSetGrid_ (Script Properties → grid; APS_SETTINGS_META
+  {key: [at, by, fingerprint]}, a value changed here → 'LOCAL' / 'Apps Script', newer in a merge); apsSetMirror_ (baseHash check, delta → needFull,
+  apsSetApply_ sets / removes setting keys only — secrets refused by name, ≤ 2000, ≤ 9000 chars; examAnnouncementSeq_v1 → examAnnKnown_ cache for
+  the IDs Azure issued); apsTblApplyAppends_ (listed logs only, header row dropped, '@' format); mirrorStatus / mirrorRead / ONE_TIME_tablesStatus
+  branches. Code.gs r154: apsTablesForward_ hooks in the six saves. Export list += TEACHER_APPRECIATION_EMAILS, examAnnouncementSeq_v1.

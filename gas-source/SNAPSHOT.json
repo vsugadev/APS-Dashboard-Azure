@@ -1,10 +1,10 @@
 {
   "copiedAt": "2026-12-03T00:00:00.000Z",
-  "from": "APS-Classroom-Dashboard (release r153 = r152 + five Classroom-reading screens answered by Azure; AzureBridge.gs only)",
+  "from": "APS-Classroom-Dashboard (release r154 = r153 + settings owned by Azure SQL: six save hooks in Code.gs, the settings store in AzureBridge.gs)",
   "files": {
     "Code.gs": {
-      "bytes": 2064631,
-      "md5": "72e5b0607f1ee0162d0161fbc0d9fd4a"
+      "bytes": 2065982,
+      "md5": "5e0b20f5df308503af1d6b1879270509"
     },
     "Dashboard.html": {
       "bytes": 1471429,
@@ -23,8 +23,8 @@
       "md5": "b6a5417adbb0a22730b0c4c8700266f2"
     },
     "AzureBridge.gs": {
-      "bytes": 78586,
-      "md5": "ca4a7c0abad9bf17e8cfc1184c3727ed"
+      "bytes": 87181,
+      "md5": "694277ffd92d4b7f0cc2a5b69d6ee4ee"
     }
   }
 }

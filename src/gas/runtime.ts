@@ -105,11 +105,32 @@ export class SnapWorkbook {
   /** `titles` = every sheet that exists in Google. A sheet that exists but was not read into this snapshot throws, so a
    *  reader can never silently see an "empty" sheet; a sheet that does not exist is null (Code.gs "create it" path). */
   constructor(private id: string, grids: Record<string, SheetGrid | null>, private tz = 'America/New_York', private titles: string[] | null = null,
-    private book: WorkbookKey = 'main', private need: ((n: NeedRequest) => void) | null = null, private writable: boolean | string[] = false) {
-    for (const [name, g] of Object.entries(grids)) if (g) this.sheets[name] = new SnapSheet(name, g.values.map((r) => r.slice()), !this.canWrite(name), this.canWrite(name) ? this.mark : null);
+    private book: WorkbookKey = 'main', private need: ((n: NeedRequest) => void) | null = null, private writable: boolean | string[] = false,
+    private appendOnly: string[] = []) {
+    for (const [name, g] of Object.entries(grids)) if (g) {
+      if (this.appendOnly.indexOf(name) > -1) this.base[name] = g.values.map((r) => r.slice());
+      this.sheets[name] = new SnapSheet(name, g.values.map((r) => r.slice()), !this.canWrite(name), this.canWrite(name) ? this.mark : null);
+    }
   }
-  /** v0.27.0: a whole workbook (Special Classes) or only the listed sheets (tables owned by Azure SQL) may change. */
-  private canWrite(n: string): boolean { return this.writable === true || (Array.isArray(this.writable) && this.writable.indexOf(n) > -1); }
+  /** v0.27.0: a whole workbook (Special Classes) or only the listed sheets (tables owned by Azure SQL) may change.
+   *  v0.36.0: an append-only log (`appendOnly`) may get new rows at the end — see appended(). */
+  private canWrite(n: string): boolean { return this.writable === true || (Array.isArray(this.writable) && this.writable.indexOf(n) > -1) || this.appendOnly.indexOf(n) > -1; }
+  private base: Record<string, unknown[][]> = {};
+  /** v0.36.0: the rows the call added at the END of each append-only log (a sheet created in the call: all its rows, header
+   *  included). Any change to a row that was already there → READ_ONLY (the save is passed to Apps Script). */
+  appended(): Record<string, unknown[][]> {
+    const out: Record<string, unknown[][]> = {};
+    const norm = (r: unknown[] | undefined) => JSON.stringify((r || []).map((v) => (v instanceof Date ? v.toISOString() : v === null || v === undefined ? '' : String(v))).join('\u0001').replace(/(\u0001)+$/, ''));
+    for (const n of this.appendOnly) {
+      if (!this.dirty.has(n) || !this.sheets[n]) continue;
+      const g = this.sheets[n].grid(), b = this.base[n] || [];
+      const lastBase = (() => { let k = 0; b.forEach((r, i) => { if (r && r.some((v) => v !== '' && v !== null && v !== undefined)) k = i + 1; }); return k; })();
+      for (let i = 0; i < lastBase; i++) if (norm(g[i]) !== norm(b[i])) throw new Error(READ_ONLY_MSG + ' (' + n + ' row ' + (i + 1) + ')');
+      const rows = g.slice(lastBase).filter((r) => r && r.some((v) => v !== '' && v !== null && v !== undefined));
+      if (rows.length) out[n] = rows;
+    }
+    return out;
+  }
   /** v0.13.0 — writable workbooks only: the sheets changed (or created) during the call, with their new grids. */
   private dirty = new Set<string>();
   private mark = (n: string) => { this.dirty.add(n); };

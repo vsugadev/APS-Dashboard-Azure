@@ -1,4 +1,4 @@
-# APS Dashboard → Azure: migration runbook (v0.35.0 + Apps Script r153)
+# APS Dashboard → Azure: migration runbook (v0.36.0 + Apps Script r154)
 
 *2026-12-02. The remaining migration work, in order. Every step can be undone, and Code.gs (the Apps Script dashboard) stays
 the working backup the whole time. Scripts in `tools/` only read, unless a step says otherwise. None of them prints a secret.*
@@ -112,6 +112,7 @@ time, when that job is moved:
 | `appreciationConfig` (v0.34.0) | TEACHER_APPRECIATION_CONFIG (+ _AUDIT) | Teacher Appreciation settings |
 | `leave` (v0.33.0, **by name only**) | APS_LEAVE_REQUESTS, APS_LEAVE_AUDIT | Apply Leave: submit, Admin Resend email |
 | `tickets` (v0.32.0, **by name only**) | APS_TICKETS, APS_TICKET_MESSAGES, APS_TICKET_PARTICIPANTS, APS_TICKET_AUDIT_LOG, APS_TICKET_CONFIG | Tickets: create, reply, status, assign, participants, Ticket Settings |
+| `settings` (v0.36.0, **by name only**) | Script Properties: rosterHiddenStaffVisible_v1, TEACHER_APPRECIATION_EMAILS, MISSING_GRADING_CONFIG, SPECIAL_CLASSES_SHOW_COMPLETED / _INTRO_TEXT / _EMPTY_TEXT, examAnnouncementSeq_v1, apsStudentNoticeAccepted_v1:… (audit rows appended to AM_Audit_Log, TEACHER_APPRECIATION_CONFIG_AUDIT, APS_SPECIAL_CLASSES_AUDIT) | Hide / Show staff, student login notice, Teacher Appreciation emails on / off, Grading Help Team settings, Special Classes settings, new Announcement ID |
 
 **How it works:**
 
@@ -182,12 +183,20 @@ Do these in order. Each step can be undone, and Apps Script stays deployed and w
 **Backup / rollback:** `…/exec?stay=1` opens the Apps Script dashboard directly at any time. To stop sending people to Azure, delete
 `AZURE_PRIMARY`. To move saves back, remove the table names from `TABLES_OWNER` on both sides (the Sheets are already current).
 
-**Still in Apps Script after v0.35.0** (they need Google access or jobs Azure does not have yet): saves that change Google Classroom
+**Still in Apps Script after v0.36.0** (they need Google access or jobs Azure does not have yet): saves that change Google Classroom
 (add / move / remove students, examination publishing, coverage apply, temp teachers), Drive (exam paper PDFs, backups, letters,
-certificates), Zoho, the settings kept as Script Properties (live / class status, stages, configs), attendance corrections (the
+certificates), Zoho, the settings kept as Script Properties that other code also writes (live / class status, stages — next settings step), attendance corrections (the
 attendance sync writes those sheets), grade / timing change requests (their numbers come from a Script Property counter) and the
 background jobs. Those move with the Classroom write / Drive scopes, the settings move (Phase 6) and the native jobs (after their week
 of MATCH).
+
+**Settings owned by Azure SQL (Phase 6 step 1, v0.36.0 + Apps Script r154).** By name only:
+1. Deploy r154 (Code.gs + AzureBridge.gs → New version) and Azure v0.36.0.
+2. Add `settings` to `TABLES_OWNER` on **both** sides (e.g. `all,tickets,leave,schoolLeave,settings`) → Apply.
+3. Azure log: `[Tables] settings is OWNED by Azure SQL (TABLES_OWNER) — imported from Google: __APS_SETTINGS__ N settings`.
+4. Try one save (Admin Control → Special Classes settings, or Hide / Show staff). In Apps Script, run `ONE_TIME_tablesStatus`:
+   `settings: N settings, mirrored version …, unchanged since the last mirror`.
+To move them back: remove `settings` from `TABLES_OWNER` on both sides (the Script Properties are already current).
 
 **v0.35.0 / r153:** the five Classroom-only read screens (examination course options, announcement / classwork preview,
 announcement search, Add Student class list) are answered by Azure through the service account. Deploy Azure v0.35.0 first,

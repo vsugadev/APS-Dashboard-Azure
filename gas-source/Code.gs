@@ -808,6 +808,8 @@ function getRosterHiddenStaffVisible_() {
  * Classroom API quota.
  */
 function setRosterHiddenStaffVisible(sessionToken, visible) {
+  var tblFw_ = typeof apsTablesForward_ === 'function' ? apsTablesForward_('setRosterHiddenStaffVisible', sessionToken, arguments) : null; // r154: setting owned by Azure SQL (AzureBridge.gs)
+  if (tblFw_) return tblFw_.value;
   var session = requireValidSession_(sessionToken);
   var courses = readAllCoursesFromCache_();
   var viewer = { email: session.email, role: session.role };
@@ -6553,6 +6555,8 @@ function getStudentLoginNoticeStatus(sessionToken) {
 }
 
 function acceptStudentLoginNotice(sessionToken, noticeKey) {
+  var tblFw_ = typeof apsTablesForward_ === 'function' ? apsTablesForward_('acceptStudentLoginNotice', sessionToken, arguments) : null; // r154: setting owned by Azure SQL (AzureBridge.gs)
+  if (tblFw_) return tblFw_.value;
   var session = requireValidSession_(sessionToken);
   var viewer = { email: session.email, role: session.role };
   if (viewer.role !== 'student') throw new Error('Only Student accounts can accept these notices.');
@@ -11151,6 +11155,8 @@ function examMaxAuditSeqForDay_(yyyymmdd) {
 
 /** Public wrapper (spec name) — Admin/HM with publish permission only. Normally the id is generated inside postExaminationAnnouncement. */
 function generateAnnouncementId(sessionToken) {
+  var tblFw_ = typeof apsTablesForward_ === 'function' ? apsTablesForward_('generateAnnouncementId', sessionToken, arguments) : null; // r154: setting owned by Azure SQL (AzureBridge.gs)
+  if (tblFw_) return tblFw_.value;
   apsRequireTabForToken_(sessionToken, 'exam.announcements'); // r56: Admin Control → Access Control
   examRequireAccess_(sessionToken, true);
   return generateAnnouncementId_();
@@ -22557,6 +22563,8 @@ function scSettings_() {
     intro: String(rosterProp_(SC_SETTINGS_PROPS_.intro, '') || '').slice(0, 1000), emptyText: String(rosterProp_(SC_SETTINGS_PROPS_.emptyText, '') || '').slice(0, 300) };
 }
 function saveSpecialClassesSettings(sessionToken, settings) {
+  var tblFw_ = typeof apsTablesForward_ === 'function' ? apsTablesForward_('saveSpecialClassesSettings', sessionToken, arguments) : null; // r154: setting owned by Azure SQL (AzureBridge.gs)
+  if (tblFw_) return tblFw_.value;
   var s = scRequireAdmin_(sessionToken);
   requireDashboardMutationPermission_({ email: s.email, role: s.role }, 'manage Special Classes');
   settings = settings || {};
@@ -27524,6 +27532,8 @@ function taAdminReport_(ev, del, mode, monthly, month) {
 
 /* ---------- r115 dashboard endpoints ---------- */
 function setTeacherAppreciationEmails(sessionToken, on) {
+  var tblFw_ = typeof apsTablesForward_ === 'function' ? apsTablesForward_('setTeacherAppreciationEmails', sessionToken, arguments) : null; // r154: setting owned by Azure SQL (AzureBridge.gs)
+  if (tblFw_) return tblFw_.value;
   var v = taViewer_(sessionToken, true), val = on ? 'on' : 'off', props = PropertiesService.getScriptProperties();
   var old = String(props.getProperty(TA_EMAILS_PROP_) || 'off');
   props.setProperty(TA_EMAILS_PROP_, val);
@@ -27817,6 +27827,8 @@ function getMissingGradingAdmin(sessionToken) {
   return { config: mhgConfig_(), defaults: mhgDefaults_(), categories: Object.keys(MHG_CATS_).map(function (k) { return { code: k, label: MHG_CATS_[k].label }; }), runs: runs, schedule: 'Every Tuesday morning (~8–9 AM EST)', mailReady: apsMailMode_('TICKETS') !== 'NOT_CONFIGURED' };
 }
 function saveMissingGradingConfig(sessionToken, cfgIn) {
+  var tblFw_ = typeof apsTablesForward_ === 'function' ? apsTablesForward_('saveMissingGradingConfig', sessionToken, arguments) : null; // r154: setting owned by Azure SQL (AzureBridge.gs)
+  if (tblFw_) return tblFw_.value;
   var v = amViewer_(sessionToken, true);
   requireDashboardMutationPermission_({ email: v.email, role: v.role }, 'change the Grading Help Team report');
   var next = mhgSanitize_(cfgIn || {}, true), before = mhgConfig_();

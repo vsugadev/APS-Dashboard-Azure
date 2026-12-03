@@ -254,4 +254,47 @@ t('r152: School Leave by name, feedback + appreciation settings with "all"; a Sc
   assert.strictEqual(G.apsAzurePrimaryPage_({ parameter: {} }), null, 'no valid Azure address: never redirect');
   H.createHtmlOutput = keepCreate;
 });
-console.log(pass + '/11 passed');
+t('r154: settings by name only; the grid is the Script Properties (only the setting keys, never a secret); a mirror sets / removes them, appends the audit rows once, refuses an outside change; IDs issued by Azure are known here', () => {
+  let F = prep('all'); let G = F.G;
+  assert.strictEqual(G.apsTablesOwned_().indexOf('settings'), -1, '"all" does not include the settings');
+  F = prep('all,settings'); G = F.G; const props = F.env.props;
+  assert.ok(G.apsTablesOwned_().indexOf('settings') > -1);
+  props.rosterHiddenStaffVisible_v1 = 'false'; props.SPECIAL_CLASSES_INTRO_TEXT = 'Hello'; props.TICKET_MAIL_REFRESH_TOKEN = 'never-sent'; props['apsStudentNoticeAccepted_v1:s@x.org_about'] = 'accepted';
+  // the save hook: owned → Azure runs it
+  F.az.answer = { value: { visible: true } };
+  assert.deepStrictEqual(J(G.setRosterHiddenStaffVisible(F.tok('admin@aps.org', 'admin'), true)), { visible: true });
+  assert.strictEqual(F.az.calls.pop().fn, 'setRosterHiddenStaffVisible'); assert.strictEqual(props.rosterHiddenStaffVisible_v1, 'false', 'not written here (Azure mirrors it)');
+  const read = F.fwd({ action: 'mirrorRead', sheet: '__APS_SETTINGS__', book: 'main' });
+  const grid = JSON.parse(read.result.grid);
+  assert.deepStrictEqual(grid.map((r) => r[0]), ['Key', 'SPECIAL_CLASSES_INTRO_TEXT', 'apsStudentNoticeAccepted_v1:s@x.org_about', 'rosterHiddenStaffVisible_v1'], 'setting keys only, sorted; no secret');
+  assert.ok(!JSON.stringify(read).includes('never-sent'));
+  assert.strictEqual(grid[1][2], 'LOCAL', 'not set by Azure yet → LOCAL');
+  // Azure's grid: one changed, one removed, one added (+ a secret name that must be ignored), with the audit rows
+  const next = [grid[0], ['SPECIAL_CLASSES_INTRO_TEXT', 'Welcome', '2026-12-03T10:00:00.000Z', 'admin@aps.org'], grid[2],
+    ['TICKET_MAIL_REFRESH_TOKEN', 'stolen', 't', 'x'], ['examAnnouncementSeq_v1', JSON.stringify({ date: '20261203', seq: 2 }), '2026-12-03T10:00:00.000Z', 'admin@aps.org']];
+  const am = [['12/03/2026 10:00:00 AM', 'admin@aps.org', 'admin', 'MISSING_GRADING_SETTINGS', '', '', '', '', '', '', 'days: 14 → 21', 'SUCCESS']];
+  const m1 = F.fwd({ action: 'mirror', sheet: '__APS_SETTINGS__', book: 'main', version: 1, mode: 'full', baseHash: read.result.hash, grid: enc(next),
+    appends: [{ sheet: 'AM_Audit_Log', rows: enc(am) }, { sheet: 'Dashboard_User_Roles', rows: enc([['evil']]) }] });
+  assert.strictEqual(m1.ok, true, JSON.stringify(m1));
+  assert.strictEqual(props.SPECIAL_CLASSES_INTRO_TEXT, 'Welcome'); assert.strictEqual(props.rosterHiddenStaffVisible_v1, undefined, 'removed');
+  assert.strictEqual(props.TICKET_MAIL_REFRESH_TOKEN, 'never-sent', 'a secret is never written by a mirror');
+  assert.strictEqual(F.grid('AM_Audit_Log').filter((r) => r[3] === 'MISSING_GRADING_SETTINGS').length, 1, 'audit row appended');
+  assert.ok(!F.grid().some((r) => r[0] === 'evil'), 'only the listed logs');
+  const cache = F.env.ctx.CacheService.getScriptCache();
+  assert.strictEqual(cache.get('examAnnKnown_ANN' + '20261203_0002'), '1', 'Azure-issued ID known here');
+  // a retry of the same version: nothing applied twice
+  const again = F.fwd({ action: 'mirror', sheet: '__APS_SETTINGS__', book: 'main', version: 1, mode: 'full', grid: enc(next), appends: [{ sheet: 'AM_Audit_Log', rows: enc(am) }] });
+  assert.strictEqual(again.result.skipped, true); assert.strictEqual(F.grid('AM_Audit_Log').filter((r) => r[3] === 'MISSING_GRADING_SETTINGS').length, 1, 'not appended twice');
+  // status: unchanged since the mirror; then a change made here → changed, and the next mirror is refused (Azure adopts first)
+  let st = F.fwd({ action: 'mirrorStatus', sheets: [{ sheet: '__APS_SETTINGS__', book: 'main' }] }).result.sheets.__APS_SETTINGS__;
+  assert.deepStrictEqual([st.version, st.changed], [1, false]);
+  props.SPECIAL_CLASSES_INTRO_TEXT = 'Changed here';
+  st = F.fwd({ action: 'mirrorStatus', sheets: [{ sheet: '__APS_SETTINGS__', book: 'main' }] }).result.sheets.__APS_SETTINGS__;
+  assert.strictEqual(st.changed, true);
+  const row = JSON.parse(F.fwd({ action: 'mirrorRead', sheet: '__APS_SETTINGS__', book: 'main' }).result.grid).find((r) => r[0] === 'SPECIAL_CLASSES_INTRO_TEXT');
+  assert.deepStrictEqual(row.slice(1, 3), ['Changed here', 'LOCAL'], 'changed here → LOCAL (newer than Azure\'s in a merge)');
+  const m2 = F.fwd({ action: 'mirror', sheet: '__APS_SETTINGS__', book: 'main', version: 2, mode: 'full', grid: enc(next) });
+  assert.strictEqual(m2.result.outsideChange, true); assert.strictEqual(props.SPECIAL_CLASSES_INTRO_TEXT, 'Changed here', 'never overwritten');
+  assert.strictEqual(F.fwd({ action: 'mirror', sheet: '__APS_SETTINGS__', book: 'main', version: 3, mode: 'delta', base: 1, rows: '[]', baseHash: st.hash }).result.needFull, true, 'settings: always the whole grid');
+});
+console.log(pass + '/12 passed');

@@ -31,6 +31,7 @@ export const LIVE_KEYS: string[] = [
   'TAMIL_THADAM_SPREADSHEET_ID', 'EXAM_QUIZ_MATERIAL_SHEET_ID', 'DAILY_SUMMARY_SPREADSHEET_ID', // v0.23.4 (r142): spreadsheet IDs read by screens Azure answers itself
   'TAMIL_THADAM_CERTIFICATE_YEARS', // v0.31.0 (r149): getTamilThadam runs on Azure
   'AZURE_PRIMARY', // v0.34.0 (r152): readiness shows whether Apps Script sends people to Azure
+  'TEACHER_APPRECIATION_EMAILS', 'examAnnouncementSeq_v1', // v0.36.0 (r154): settings owned by Azure SQL (imported from here, then Azure's)
   'classStatusMap', 'lastLoginMap', 'lastSync', 'lastSyncError', 'onCallTeachers_v1', 'onboardedStudents',
   'presenceMap', 'rosterHiddenStaffVisible_v1', 'liveMap', 'teacherNotInClassMap', 'needsTechSupportMap',
   'teacherAvailabilityRealtimeMap', 'externalActivityRealtimeMap',

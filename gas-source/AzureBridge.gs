@@ -1,5 +1,5 @@
 /**
- * AzureBridge.gs — APS Classroom Dashboard r122 (r127: + the r123 Teacher Copy / Send to Student settings in the export list; r131: heartbeat action; r132: write-through of Admin settings saves; r133: read-through of the remaining read screens; r134: teacher class-card write-through + the REVERSE bridge for Special Classes owned by Azure SQL; r135: every remaining dashboard action + Promise results + large uploads; r136: chat owned by Azure SQL; r137: live Google Meet class status for Azure + jobs run on Azure's timetable; r138: + classMeetEndedMarkMap in the export list; r139: email jobs sent by Azure — action mailJob + SPECIAL_CLASS_COURSE_IDS / CLASSROOM_TYPE_OVERRIDES in the export list; r140: shadow comparison — the read screens Azure compares with this project during the parallel run; r141: the fixed-time daily / weekly jobs on Azure's timetable; r142: + the Tamil Thadam / quiz material / daily summary spreadsheet IDs in the export list; r143: + School Leave admin, Temp Teacher, Examination announcement / publish and letter actions in the call / read lists; r144: + Head Master & Vice Principal saves; r145: tables owned by Azure SQL with the Google Sheet kept as the live backup — actions mirror / mirrorStatus / mirrorRead + apsTablesForward_; r146: + Head Master & VP access, Access Control and the weekly Teacher Availability form as owned tables; r147: + the settings / state the daily syncs read, so Azure's native shadow runs see what Apps Script sees; r148: reverse-bridge text signed as pure ASCII; r149: + TAMIL_THADAM_CERTIFICATE_YEARS in the export list — screens moved to Azure; r150: Tickets as an owned table (by name only) + action tkAttach for their attachments; r151: Apply Leave as an owned table (by name only) + action lvAttendance for a student's attendance; r152: School Leave / parent feedback / Teacher Appreciation settings as owned tables + AZURE_PRIMARY=redirect; r153: five Classroom-reading screens answered by Azure). A separate file of the SAME Dashboard Apps Script project (globals are
+ * AzureBridge.gs — APS Classroom Dashboard r122 (r127: + the r123 Teacher Copy / Send to Student settings in the export list; r131: heartbeat action; r132: write-through of Admin settings saves; r133: read-through of the remaining read screens; r134: teacher class-card write-through + the REVERSE bridge for Special Classes owned by Azure SQL; r135: every remaining dashboard action + Promise results + large uploads; r136: chat owned by Azure SQL; r137: live Google Meet class status for Azure + jobs run on Azure's timetable; r138: + classMeetEndedMarkMap in the export list; r139: email jobs sent by Azure — action mailJob + SPECIAL_CLASS_COURSE_IDS / CLASSROOM_TYPE_OVERRIDES in the export list; r140: shadow comparison — the read screens Azure compares with this project during the parallel run; r141: the fixed-time daily / weekly jobs on Azure's timetable; r142: + the Tamil Thadam / quiz material / daily summary spreadsheet IDs in the export list; r143: + School Leave admin, Temp Teacher, Examination announcement / publish and letter actions in the call / read lists; r144: + Head Master & Vice Principal saves; r145: tables owned by Azure SQL with the Google Sheet kept as the live backup — actions mirror / mirrorStatus / mirrorRead + apsTablesForward_; r146: + Head Master & VP access, Access Control and the weekly Teacher Availability form as owned tables; r147: + the settings / state the daily syncs read, so Azure's native shadow runs see what Apps Script sees; r148: reverse-bridge text signed as pure ASCII; r149: + TAMIL_THADAM_CERTIFICATE_YEARS in the export list — screens moved to Azure; r150: Tickets as an owned table (by name only) + action tkAttach for their attachments; r151: Apply Leave as an owned table (by name only) + action lvAttendance for a student's attendance; r152: School Leave / parent feedback / Teacher Appreciation settings as owned tables + AZURE_PRIMARY=redirect; r153: five Classroom-reading screens answered by Azure; r154: settings (Script Properties) written only by six dashboard saves can be owned by Azure SQL — TABLES_OWNER=…,settings). A separate file of the SAME Dashboard Apps Script project (globals are
  * shared across .gs files; it reuses the Parent Portal bridge helpers portalErr_ / portalHex_ and zhSafeErr_).
  * Kept out of Code.gs so adding / removing the Azure bridge never touches the main file.
  */
@@ -56,6 +56,7 @@ var AZURE_BRIDGE_LIVE_KEYS_ = [
   'TAMIL_THADAM_SPREADSHEET_ID', 'EXAM_QUIZ_MATERIAL_SHEET_ID', 'DAILY_SUMMARY_SPREADSHEET_ID', // r142: spreadsheet IDs (not secrets) read by screens Azure answers itself; the question paper IDs are Azure app settings (AZURE_BRIDGE_AZURE_SETTING_KEYS_)
   'TAMIL_THADAM_CERTIFICATE_YEARS', // r149: the Tamil Thadam screen is answered by Azure itself (v0.31.0)
   'AZURE_PRIMARY', // r152: Azure's readiness line shows whether this project sends people to Azure
+  'TEACHER_APPRECIATION_EMAILS', 'examAnnouncementSeq_v1', // r154: settings Azure SQL can own (TABLES_OWNER=…,settings)
   'classStatusMap', 'lastLoginMap', 'lastSync', 'lastSyncError', 'onCallTeachers_v1', 'onboardedStudents',
   'presenceMap', 'rosterHiddenStaffVisible_v1', 'liveMap', 'teacherNotInClassMap', 'needsTechSupportMap',
   'teacherAvailabilityRealtimeMap', 'externalActivityRealtimeMap',
@@ -760,7 +761,11 @@ var APS_TABLES_ = {
   schoolLeave: { book: 'main', sheets: ['APS_SCHOOL_LEAVES', 'APS_SCHOOL_LEAVE_AUDIT_LOG', 'APS_SCHOOL_LEAVE_EMAIL_LOG'],
     fns: ['saveSchoolLeave', 'approveSchoolLeave', 'cancelSchoolLeave', 'sendSchoolLeaveNotification', 'deleteSchoolLeaveDraft'], optIn: true },
   feedback: { book: 'main', sheets: ['Teacher_Star_Points'], fns: ['submitParentFeedback'] },
-  appreciationConfig: { book: 'main', sheets: ['TEACHER_APPRECIATION_CONFIG', 'TEACHER_APPRECIATION_CONFIG_AUDIT'], fns: ['saveTeacherAppreciationConfig'] }
+  appreciationConfig: { book: 'main', sheets: ['TEACHER_APPRECIATION_CONFIG', 'TEACHER_APPRECIATION_CONFIG_AUDIT'], fns: ['saveTeacherAppreciationConfig'] },
+  // r154 (Azure v0.36.0): settings (Script Properties) written only by these saves — by name only; their audit rows are appended here
+  settings: { book: 'main', sheets: ['__APS_SETTINGS__'],
+    fns: ['setRosterHiddenStaffVisible', 'acceptStudentLoginNotice', 'setTeacherAppreciationEmails', 'saveMissingGradingConfig', 'saveSpecialClassesSettings', 'generateAnnouncementId'],
+    optIn: true, appends: ['AM_Audit_Log', 'TEACHER_APPRECIATION_CONFIG_AUDIT', 'APS_SPECIAL_CLASSES_AUDIT'] }
 };
 var APS_TBL_V_ = 'APS_TBL_V_', APS_TBL_H_ = 'APS_TBL_H_';
 
@@ -830,6 +835,106 @@ function apsTblApplyProps_(key, props) {
   if (n) PropertiesService.getScriptProperties().setProperty(TEACHER_AVAILABILITY_REALTIME_PROP_KEY, JSON.stringify(map));
 }
 
+/* r154 — SETTINGS owned by Azure SQL (TABLES_OWNER=…,settings). Azure keeps them as one virtual sheet (Key | Value | Updated At |
+ * Updated By, sorted by key); here they stay Script Properties, so Code.gs and every job read them as before. Only the keys below
+ * (the same lists as Azure src/db/tablesOwner.ts) — settings that only a dashboard save writes; never a secret. When / by whom
+ * each was last set by Azure is kept in APS_SETTINGS_META (with a fingerprint of the value): a value changed here since shows
+ * as "LOCAL", so Azure adopts it (or, changed on both sides, takes the newer). */
+var APS_SETTINGS_SHEET_ = '__APS_SETTINGS__', APS_SETTINGS_META_ = 'APS_SETTINGS_META';
+var APS_SETTINGS_KEYS_ = ['rosterHiddenStaffVisible_v1', 'TEACHER_APPRECIATION_EMAILS', 'MISSING_GRADING_CONFIG', 'SPECIAL_CLASSES_SHOW_COMPLETED',
+  'SPECIAL_CLASSES_INTRO_TEXT', 'SPECIAL_CLASSES_EMPTY_TEXT', 'examAnnouncementSeq_v1'];
+var APS_SETTINGS_PREFIXES_ = ['apsStudentNoticeAccepted_v1:'];
+function apsIsSettingKey_(k) {
+  k = String(k || '');
+  if (!k || /SECRET|TOKEN|PASSWORD|PRIVATE|CREDENTIAL|API_KEY|OAUTH|REFRESH/i.test(k)) return false;
+  return APS_SETTINGS_KEYS_.indexOf(k) > -1 || APS_SETTINGS_PREFIXES_.some(function (p) { return k.indexOf(p) === 0 && k.length > p.length && k.length <= 200; });
+}
+function apsSetFp_(v) { return portalHex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(v), Utilities.Charset.UTF_8)).slice(0, 16); }
+function apsSetMeta_(props) { try { return JSON.parse(props.getProperty(APS_SETTINGS_META_) || '{}') || {}; } catch (e) { return {}; } }
+/** The settings as Azure's grid. */
+function apsSetGrid_() {
+  var props = PropertiesService.getScriptProperties(), all = props.getProperties(), meta = apsSetMeta_(props);
+  var rows = Object.keys(all).filter(apsIsSettingKey_).sort().map(function (k) {
+    var m = meta[k], v = String(all[k]);
+    return m && m[2] === apsSetFp_(v) ? [k, v, String(m[0] || ''), String(m[1] || '')] : [k, v, 'LOCAL', 'Apps Script'];
+  });
+  return [['Key', 'Value', 'Updated At', 'Updated By']].concat(rows);
+}
+/** Azure's grid → Script Properties (only the setting keys; a setting not in the grid is removed). */
+function apsSetApply_(g) {
+  if ((g || []).length > 2001) throw portalErr_('BAD_REQUEST', 'Too many settings.');
+  var props = PropertiesService.getScriptProperties(), all = props.getProperties(), meta = {}, want = {}, set = {};
+  (g || []).slice(1).forEach(function (r) {
+    var k = String(r && r[0] || '');
+    if (!apsIsSettingKey_(k)) return;
+    var v = String(r[1] === null || r[1] === undefined ? '' : r[1]);
+    if (v.length > 9000) throw portalErr_('BAD_REQUEST', 'Setting too large.');
+    want[k] = v; meta[k] = [String(r[2] || ''), String(r[3] || '').slice(0, 120), apsSetFp_(v)];
+    if (all[k] !== v) set[k] = v;
+  });
+  var oldSeq = all.examAnnouncementSeq_v1;
+  if (Object.keys(set).length) props.setProperties(set);
+  Object.keys(all).forEach(function (k) { if (apsIsSettingKey_(k) && !Object.prototype.hasOwnProperty.call(want, k)) props.deleteProperty(k); });
+  props.setProperty(APS_SETTINGS_META_, JSON.stringify(meta));
+  if (set.examAnnouncementSeq_v1) apsSetAnnouncementIds_(oldSeq, set.examAnnouncementSeq_v1);
+}
+/** IDs Azure issued (generateAnnouncementId) are known here too, so posting / changing those announcements here accepts them. */
+function apsSetAnnouncementIds_(before, after) {
+  try {
+    var a = JSON.parse(after || '{}') || {}, b = {}; try { b = JSON.parse(before || '{}') || {}; } catch (e0) { b = {}; }
+    var to = Math.floor(Number(a.seq) || 0), from = b.date === a.date ? Math.floor(Number(b.seq) || 0) + 1 : 1;
+    if (!/^\d{8}$/.test(String(a.date || '')) || to < 1) return;
+    var cache = CacheService.getScriptCache(), put = {};
+    for (var i = Math.max(from, to - 49); i <= to; i++) put['examAnnKnown_' + EXAMINATION_CONFIG.ANNOUNCEMENT_ID_PREFIX + a.date + '_' + ('000' + i).slice(-4)] = '1';
+    cache.putAll(put, 21600);
+  } catch (e) { /* the audit rows still identify a posted announcement */ }
+}
+/** Audit rows a save on Azure added to a log kept here (applied once, with the mirror version that carries them). */
+function apsTblApplyAppends_(key, appends) {
+  var allowed = (APS_TABLES_[key] && APS_TABLES_[key].appends) || [];
+  (Array.isArray(appends) ? appends : []).slice(0, 20).forEach(function (a) {
+    var name = String(a && a.sheet || '');
+    if (allowed.indexOf(name) === -1) return;
+    var rows = scAzureDecode_(String(a.rows || '[]'));
+    if (!Array.isArray(rows) || !rows.length || rows.length > 200) return;
+    var sh = apsAppendSheet_(name); if (!sh) return;
+    var head = sh.getLastRow() ? sh.getRange(1, 1, 1, Math.max(1, sh.getLastColumn())).getValues()[0] : [];
+    var same = function (r) { return JSON.stringify(apsTblNorm_([r])) === JSON.stringify(apsTblNorm_([head])); };
+    rows = rows.filter(function (r) { return Array.isArray(r) && !same(r); });
+    if (!rows.length) return;
+    var width = rows.reduce(function (m, r) { return Math.max(m, r.length); }, 0);
+    rows = rows.map(function (r) { var x = r.slice(); while (x.length < width) x.push(''); return x; });
+    if (sh.getMaxColumns() < width) sh.insertColumnsAfter(sh.getMaxColumns(), width - sh.getMaxColumns());
+    sh.getRange(sh.getLastRow() + 1, 1, rows.length, width).setNumberFormat('@').setValues(rows);
+  });
+}
+function apsAppendSheet_(name) {
+  if (name === AM_AUDIT_SHEET_) return ctaSheet_(AM_AUDIT_SHEET_, AM_AUDIT_HEADER_);
+  if (name === TA_CONFIG_AUDIT_SHEET_) return taSheet_(TA_CONFIG_AUDIT_SHEET_, TA_CONFIG_AUDIT_HEADER_);
+  if (name === SC_AUDIT_SHEET_) {
+    var ss = scSheet_(false).ss, sh = ss.getSheetByName(SC_AUDIT_SHEET_);
+    if (!sh) { sh = ss.insertSheet(SC_AUDIT_SHEET_); sh.getRange(1, 1, 1, SC_AUDIT_HEADER_.length).setValues([SC_AUDIT_HEADER_]).setFontWeight('bold'); sh.setFrozenRows(1); }
+    return sh;
+  }
+  return null;
+}
+/** The settings part of "mirror" (inside the script lock). */
+function apsSetMirror_(req, st, version, mode) {
+  var props = PropertiesService.getScriptProperties(), curHash = apsTblHash_(apsSetGrid_());
+  var baseOk = req.baseHash ? curHash === String(req.baseHash) : (!st.h || curHash === st.h);
+  if (!baseOk) return { version: st.v, outsideChange: true, stale: true };
+  var vh = function (v, h) { var o = {}; o[APS_TBL_V_ + APS_SETTINGS_SHEET_] = String(v); o[APS_TBL_H_ + APS_SETTINGS_SHEET_] = h; props.setProperties(o); };
+  if (mode === 'ack') { if (version >= st.v) vh(version, curHash); return { version: Math.max(version, st.v), hash: curHash }; }
+  if (mode === 'delta') return { version: st.v, needFull: true };
+  var g = scAzureDecode_(String(req.grid || '[]'));
+  if (!Array.isArray(g)) throw portalErr_('BAD_REQUEST', 'Malformed grid.');
+  apsSetApply_(g);
+  apsTblApplyAppends_('settings', req.appends);
+  var newHash = apsTblHash_(apsSetGrid_());
+  vh(version, newHash);
+  return { version: version, hash: newHash };
+}
+
 /** Signed action "mirror": { sheet, book, version, mode: full | delta | ack, base?, baseHash?, grid? | rows?, props? }. */
 function azureBridgeMirror_(req) {
   var name = String(req.sheet || ''), key = apsTableOfSheet_(name);
@@ -844,6 +949,7 @@ function azureBridgeMirror_(req) {
       apsTblApplyProps_(key, req.props);
       return { version: st.v, hash: st.h, skipped: true };
     }
+    if (key === 'settings') return apsSetMirror_(req, st, version, mode); // r154
     var sh = apsTblSheet_(name, mode !== 'ack');
     var curHash = apsTblHash_(apsTblGrid_(sh));
     var baseOk = req.baseHash ? curHash === String(req.baseHash) : (!st.h || curHash === st.h);
@@ -876,6 +982,7 @@ function azureBridgeMirror_(req) {
       }
     }
     apsTblApplyProps_(key, req.props);
+    apsTblApplyAppends_(key, req.appends); // r154
     var newHash = apsTblHash_(apsTblGrid_(sh));
     props.setProperties((function () { var o = {}; o[APS_TBL_V_ + name] = String(version); o[APS_TBL_H_ + name] = newHash; return o; })());
     apsTblInvalidate_(name);
@@ -888,6 +995,7 @@ function azureBridgeMirrorStatus_(req) {
   (Array.isArray(req.sheets) ? req.sheets : []).slice(0, 20).forEach(function (x) {
     var name = String(x && x.sheet || '');
     if (!apsTableOfSheet_(name)) return;
+    if (name === APS_SETTINGS_SHEET_) { var s0 = apsTblState_(name), h0 = apsTblHash_(apsSetGrid_()); out[name] = { version: s0.v, hash: h0, exists: true, changed: !s0.h || h0 !== s0.h }; return; } // r154
     var sh = apsTblSheet_(name, false), st = apsTblState_(name), h = apsTblHash_(apsTblGrid_(sh));
     out[name] = { version: st.v, hash: h, exists: !!sh, changed: !st.h || h !== st.h };
   });
@@ -897,6 +1005,7 @@ function azureBridgeMirrorStatus_(req) {
 function azureBridgeMirrorRead_(req) {
   var name = String(req.sheet || '');
   if (!apsTableOfSheet_(name)) throw portalErr_('BAD_REQUEST', 'Not an owned table sheet.');
+  if (name === APS_SETTINGS_SHEET_) { var g = apsSetGrid_(), s0 = apsTblState_(name); return { grid: apsTblEncode_(g), version: s0.v, hash: apsTblHash_(g), exists: true }; } // r154
   var sh = apsTblSheet_(name, false), values = apsTblGrid_(sh), st = apsTblState_(name);
   return { grid: apsTblEncode_(values), version: st.v, hash: apsTblHash_(values), exists: !!sh };
 }
@@ -927,6 +1036,7 @@ function ONE_TIME_tablesStatus() {
   var owned = apsTablesOwned_(), lines = ['TABLES_OWNER here: ' + (owned.join(', ') || '(not set — Apps Script owns every table)')];
   Object.keys(APS_TABLES_).forEach(function (k) {
     APS_TABLES_[k].sheets.forEach(function (name) {
+      if (name === APS_SETTINGS_SHEET_) { var s0 = apsTblState_(name), g0 = apsSetGrid_(), h0 = apsTblHash_(g0); lines.push(k + ': ' + (g0.length - 1) + ' settings, mirrored version ' + s0.v + (s0.h ? (h0 === s0.h ? ', unchanged since the last mirror' : ', CHANGED here since the last mirror (Azure adopts it at its next check)') : ', never mirrored')); return; } // r154
       var sh = apsTblSheet_(name, false), st = apsTblState_(name), h = apsTblHash_(apsTblGrid_(sh));
       lines.push(k + ' / ' + name + ': ' + (sh ? (sh.getLastRow() + ' rows') : 'no sheet') + ', mirrored version ' + st.v + (st.h ? (h === st.h ? ', unchanged since the last mirror' : ', CHANGED here since the last mirror (Azure adopts it at its next check)') : ', never mirrored'));
     });

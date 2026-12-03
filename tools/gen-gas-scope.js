@@ -51,6 +51,8 @@ const FEATURES = {
     'examDriveFileId_', 'examFormatInstant_', 'examWallTime_',
     'ADS_INVALID_EMAIL_', 'ADS_NOT_FOUND_', 'ADS_NO_PERMISSION_', 'EXAM_ANNOUNCEMENT_ID_RE_', 'adsIsNotFound_', 'examCourseSummary_', 'examFormatIso_', 'examMaterialFromLink_', 'examStripAnnouncementId_', 'examStripSignature_', 'examText_', 'examValidateDue_', 'splitNameAndPhone_', 'validateExaminationSchedule_',
     'EXAMINATION_ACTIONS', 'EXAMINATION_STATUS', 'adsMemberships_', 'adsNormalizeApsEmail_', 'adsResolveStudent_', 'adsViewer_', 'callWithBackoff_', 'examAnnouncementBody_', 'examAnnouncementEditableBody_', 'examAnnouncementIdLine_', 'examAnnouncementRow_', 'examAuditRowsForAnnouncement_', 'examDescriptionFor_', 'examExtractAnnouncementId_', 'examFriendlyError_', 'examGradeGroups_', 'examListAnnouncementsWithId_', 'examNewBatchId_', 'examNormalizeClasswork_', 'examResolveCourses_', 'examValidAnnouncementId_', 'getExaminationCourses_'],
+  // v0.36.0 (Phase 6 step 1): saves whose only store is a Script Property (+ an audit row) — run on Azure when the settings are owned
+  settings: ['setRosterHiddenStaffVisible', 'acceptStudentLoginNotice', 'setTeacherAppreciationEmails', 'saveMissingGradingConfig', 'saveSpecialClassesSettings', 'generateAnnouncementId', 'AM_AUDIT_HEADER_', 'AM_AUDIT_SHEET_', 'examMaxAuditSeqForDay_', 'amAudit_', 'generateAnnouncementId_'],
   reads3: ['getWeeklyPanelData', 'getMyExamQuestionPapers', 'getTamilThadam', 'resolveTicketStudent', 'getAppreciationCertificateStudents',
     'getTeacherAppreciationTeachers', 'exportExamQuestionPaperAudit', 'getDashboardEnvironment_', 'WEB_APP_DEPLOYMENT_NAME', 'WEB_APP_DEPLOYMENT_DATETIME',
     'examQpRandom_',

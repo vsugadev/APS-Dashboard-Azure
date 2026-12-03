@@ -28,7 +28,9 @@ export interface GasRunOptions {
   /** v0.27.0: sheets of the APS workbooks opened WRITABLE (tables owned by Azure SQL) — every other sheet stays read-only, so
    *  a save that would change anything else is refused (READ_ONLY). Changes stay in memory and go to `captureMain`. */
   writableSheets?: { main?: string[]; attendance?: string[] };
-  captureMain?: (books: { main: SnapWorkbook; attendance: SnapWorkbook | null }, scriptPropWrites: Record<string, string | null>) => void;
+  captureMain?: (books: { main: SnapWorkbook; attendance: SnapWorkbook | null }, scriptPropWrites: Record<string, string | null>, appends: Record<string, unknown[][]>) => void;
+  /** v0.36.0: audit logs (in any workbook) a save may only ADD rows to; the added rows go to `captureMain` (appends). */
+  appendSheets?: string[];
   /** v0.24.0: the screen's name — what it needed last time is loaded up front (learned preload). */
   key?: string;
   deps: Omit<RuntimeDeps, 'main' | 'attendance' | 'values' | 'bookIds' | 'need' | 'extra' | 'extraIds'>;
@@ -114,7 +116,7 @@ export async function runGas<T>(ctx: AppContext, opts: GasRunOptions, fn: (S: an
     const extra: Record<string, SnapWorkbook> = {};
     const openExtra = async (id: string) => {
       const key = ('id:' + id) as WorkbookKey;
-      try { const x = await ctx.data.readSheets(key, Array.from(loaded[key] || [])); extra[id] = new SnapWorkbook(id, x.sheets, x.timeZone, x.titles, key, need, !!opts.writable && opts.writable.includes(id)); }
+      try { const x = await ctx.data.readSheets(key, Array.from(loaded[key] || [])); extra[id] = new SnapWorkbook(id, x.sheets, x.timeZone, x.titles, key, need, !!opts.writable && opts.writable.includes(id), opts.appendSheets || []); }
       catch (e) { // not shared with GOOGLE_IMPERSONATE_USER (or gone): Code.gs's own "cannot open" path answers
         console.warn('[Gas] extra spreadsheet not readable: ' + String((e as Error).message).slice(0, 120));
         opened.delete(id); if (extraIds.indexOf(id) > -1) extraIds.splice(extraIds.indexOf(id), 1); blocked.add(id);
@@ -123,11 +125,11 @@ export async function runGas<T>(ctx: AppContext, opts: GasRunOptions, fn: (S: an
     // v0.24.0: the workbooks are read in parallel (were one after another)
     const [m] = await timed(Promise.all([
       ctx.data.readSheets('main', Array.from(loaded.main)),
-      attOn ? ctx.data.readSheets('attendance', Array.from(loaded.attendance)).then((a) => { att = new SnapWorkbook(idOf('attendance'), a.sheets, a.timeZone, a.titles, 'attendance', need, (opts.writableSheets && opts.writableSheets.attendance) || false); },
+      attOn ? ctx.data.readSheets('attendance', Array.from(loaded.attendance)).then((a) => { att = new SnapWorkbook(idOf('attendance'), a.sheets, a.timeZone, a.titles, 'attendance', need, (opts.writableSheets && opts.writableSheets.attendance) || false, opts.appendSheets || []); },
         (e) => { console.warn('[Gas] attendance workbook not readable: ' + String((e as Error).message).slice(0, 120)); }) : Promise.resolve(),
       ...Array.from(opened).map(openExtra),
     ]));
-    const mainWb = new SnapWorkbook(idOf('main'), m.sheets, m.timeZone, m.titles, 'main', need, (opts.writableSheets && opts.writableSheets.main) || false);
+    const mainWb = new SnapWorkbook(idOf('main'), m.sheets, m.timeZone, m.titles, 'main', need, (opts.writableSheets && opts.writableSheets.main) || false, opts.appendSheets || []);
     const rt = makeRuntime({ ...opts.deps, main: mainWb, attendance: att, values, bookIds, need, extra, extraIds, googleServices: google });
     const S = makeGasScope(rt);
     if (!idsDone) {
@@ -150,7 +152,11 @@ export async function runGas<T>(ctx: AppContext, opts: GasRunOptions, fn: (S: an
     if (!pending.length) {
       if (opts.key) remember(opts.key, opts.preload, loaded, opened, usedValues, extraIds);
       if (error) throw error; if (opts.capture) opts.capture(extra);
-      if (opts.captureMain) opts.captureMain({ main: mainWb, attendance: att }, (rt as any).__scriptPropWrites());
+      if (opts.captureMain) {
+        const appends: Record<string, unknown[][]> = {};
+        for (const wb of [mainWb, att as SnapWorkbook | null, ...Object.values(extra)]) if (wb) for (const [n, rows] of Object.entries(wb.appended())) appends[n] = (appends[n] || []).concat(rows);
+        opts.captureMain({ main: mainWb, attendance: att }, (rt as any).__scriptPropWrites(), appends);
+      }
       return result as T;
     }
     // v0.24.0: every need found in this run is loaded before the next run (was: only the first one)
