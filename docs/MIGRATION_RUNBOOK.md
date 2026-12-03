@@ -1,4 +1,4 @@
-# APS Dashboard → Azure: migration runbook (v0.36.0 + Apps Script r154)
+# APS Dashboard → Azure: migration runbook (v0.38.0 + Apps Script r154)
 
 *2026-12-02. The remaining migration work, in order. Every step can be undone, and Code.gs (the Apps Script dashboard) stays
 the working backup the whole time. Scripts in `tools/` only read, unless a step says otherwise. None of them prints a secret.*
@@ -197,6 +197,13 @@ of MATCH).
 4. Try one save (Admin Control → Special Classes settings, or Hide / Show staff). In Apps Script, run `ONE_TIME_tablesStatus`:
    `settings: N settings, mirrored version …, unchanged since the last mirror`.
 To move them back: remove `settings` from `TABLES_OWNER` on both sides (the Script Properties are already current).
+
+**Agent Suga chat (v0.38.0).** Set `AGENT_SUGA_URL` (https://aps-agent-suga.azurewebsites.net) next to `AGENT_SUGA_SECRET`: staff then see
+**Ask Agent Suga**. Remove `AGENT_SUGA_URL` to hide it again. The Parent Portal (v0.24.0) has its own settings for parents.
+
+**Agent Suga read API (v0.37.0, no Apps Script change).** Off until the app setting `AGENT_SUGA_SECRET` is set (Key Vault
+`AGENT-SUGA-SECRET`, the same value as in the Agent Suga app). Set-up: `APS Agent Suga\docs\SETUP.md`. A refused call is logged as
+`[Agent] request refused: <code>` (no data).
 
 **v0.35.0 / r153:** the five Classroom-only read screens (examination course options, announcement / classwork preview,
 announcement search, Add Student class list) are answered by Azure through the service account. Deploy Azure v0.35.0 first,

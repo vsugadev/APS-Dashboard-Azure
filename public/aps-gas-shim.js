@@ -59,6 +59,12 @@
     if (!lastToken) { onErr(new Error('Please sign in first, then report the difference.')); return; }
     call('azureReportDifference', [lastToken, payload], onOk, onErr, undefined, false);
   };
+  /** v0.38.0 Agent Suga chat panel (public/aps-suga.js): the same session as the page's own calls; nothing before sign-in. */
+  window.apsSuga = {
+    ready: function () { return !!lastToken; },
+    status: function (onOk, onErr) { if (!lastToken) { onErr(new Error('not signed in')); return; } call('sugaChatStatus', [lastToken], onOk, onErr, undefined, false); },
+    ask: function (question, history, onOk, onErr) { if (!lastToken) { onErr(new Error('Please sign in first.')); return; } call('sugaChat', [lastToken, question, history || []], onOk, onErr, undefined, false); }
+  };
   window.google = window.google || {};
   window.google.script = {
     run: runner(null, null, undefined, false),

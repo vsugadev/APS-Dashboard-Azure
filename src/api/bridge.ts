@@ -132,7 +132,7 @@ async function tableCall(ctx: AppContext, p: any): Promise<Answer> {
 }
 
 /** The role for an e-mail — decided by AZURE (same rules as its sign-in), never taken from the request. null = data unavailable. */
-async function resolveRole(ctx: AppContext, email: string): Promise<string | null> {
+export async function resolveRole(ctx: AppContext, email: string): Promise<string | null> {
   const hmvp = await hmvpRows(ctx.data); // v0.26.0
   const listed = roleFromListsAndHmVp(ctx.cfg, email, hmvp);
   if (listed) return listed;

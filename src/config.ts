@@ -40,6 +40,10 @@ export interface AppConfig {
   scriptSettings: Record<string, string>; // other Code.gs settings the copied readers read (APS_*, TCC_*, TTM_*, CTA_*, ROSTER_*, ATTENDANCE_*, SPECIAL_CLASSES_*, ZOHO_SYNC_SPREADSHEET_ID) — never secrets           // APS_COUNTRY_FEATURE (default on, as Code.gs r120)
   appsScriptBridgeUrl: string;         // APPS_SCRIPT_BRIDGE_URL — the live Apps Script web app /exec address (Phase 3)
   appsScriptBridgeSecret: string;
+  /** v0.37.0: Agent Suga read API (POST /api/agent) — Key Vault AGENT-SUGA-SECRET; empty = the endpoint is off. */
+  agentSugaSecret: string;
+  /** v0.38.0: Agent Suga's address (https://aps-agent-suga.azurewebsites.net) — the chat panel shows only when this and the secret are set. */
+  agentSugaUrl: string;
   heartbeatEnabled: boolean;
   writeThroughEnabled: boolean;
   sqlServer: string;                  // SQL_SERVER — Azure SQL server host (e.g. aps-dashboard-sql.database.windows.net); empty = no database (pilot)
@@ -182,6 +186,8 @@ export function loadConfig(envIn: NodeJS.ProcessEnv = process.env): AppConfig {
     scriptSettings: scriptSettingsFrom(env),
     appsScriptBridgeUrl: String(env.APPS_SCRIPT_BRIDGE_URL || '').trim(),
     appsScriptBridgeSecret: String(env.APPS_SCRIPT_BRIDGE_SECRET || '').trim(),
+    agentSugaSecret: String(env.AGENT_SUGA_SECRET || '').trim(),
+    agentSugaUrl: String(env.AGENT_SUGA_URL || '').trim().replace(/\/+$/, ''),
     heartbeatEnabled: String(env.AZURE_HEARTBEAT || 'on').trim().toLowerCase() !== 'off',
     writeThroughEnabled: String(env.AZURE_WRITE_THROUGH || 'on').trim().toLowerCase() !== 'off',
     sqlServer: String(env.SQL_SERVER || '').trim().replace(/^tcp:/i, '').replace(/,1433$/, ''),

@@ -20,6 +20,8 @@ import { bridgeUsable, bridgeCall, secretFingerprint, AppsScriptLiveSource, Empt
 import { BridgeHeartbeat, NoopHeartbeat } from './live/heartbeat';
 import { registerWrites } from './api/endpoints/writes';
 import { mountReverseBridge } from './api/bridge';
+import { mountAgentApi } from './api/agentApi';
+import { registerSuga, sugaReady } from './api/endpoints/suga';
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const APP_VERSION: string = (() => { try { return String(require(path.join(__dirname, '..', '..', 'package.json')).version || ''); } catch { return ''; } })();
 import { DurableSessionStore, MssqlSessionDb } from './auth/sqlSessions';
@@ -69,6 +71,7 @@ export function buildRegistry(fetchImpl?: FetchLike): Registry {
   registerDeploymentInfo(reg); // v0.31.0
   registerWrites(reg, fetchImpl); // write phase step 1: Admin settings saves → Apps Script (signed bridge)
   registerParallelRun(reg); // v0.21.0: azureReportDifference (parallel run)
+  registerSuga(reg, fetchImpl); // v0.38.0: Agent Suga chat panel (sugaChat / sugaChatStatus)
   return reg;
 }
 
@@ -167,7 +170,7 @@ export function createApp(ctx: AppContext, page: DashboardPage | null, reg: Regi
     res.setHeader('Cache-Control', 'no-store');
     const parallel = ctx.cfg.parallelRunOn ? { officialUrl: ctx.cfg.parallelRunOfficialUrl || ctx.cfg.appsScriptBridgeUrl }
       : ctx.cfg.reportProblems ? { officialUrl: '', mode: 'live' as const } : null; // v0.25.2: live "Report a problem"
-    res.type('html').send(page.render({ authUrl, ...boot, ticket, parallel }));
+    res.type('html').send(page.render({ authUrl, ...boot, ticket, parallel, suga: sugaReady(ctx) })); // v0.38.0: chat panel script
   };
 
   app.get('/', async (req, res) => {
@@ -211,6 +214,7 @@ export function createApp(ctx: AppContext, page: DashboardPage | null, reg: Regi
   }
 
   mountReverseBridge(app, ctx); // v0.13.0: Apps Script → Azure (Special Classes owned by Azure SQL)
+  mountAgentApi(app, ctx, reg); // v0.37.0: Agent Suga reads (AGENT_SUGA_SECRET; off when not set)
 
   app.post('/api/run/:fn', express.json({ limit: '25mb' }) /* v0.14.0: uploads go through */, async (req, res) => {
     const out = await reg.call(ctx, req.params.fn, req.body && req.body.args);
