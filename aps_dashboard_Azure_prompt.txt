@@ -4,7 +4,7 @@
 #   Part A source : ..\APS-Classroom-Dashboard\CURRENT_PROD_CODE\aps_dashboard_generic_claude_prompt.txt
 #   Part A md5    : 422baae2530bb9008d76a546102ccd5c
 #   Part B source : docs\prompt\azure_prompt_addendum.txt
-#   Part B md5    : d73509a2f223ffdfb58fc726efd56234
+#   Part B md5    : b65f89cb89334e045c57eea45391dc81
 ##############################################################################
 
 # PART A — Generic APS Dashboard prompt (copied word for word; applies in full)
@@ -1413,3 +1413,6 @@ header is longer, or Code.gs fails quietly in the mock.
   from the session; opts can never change who asks. aps-suga.js: name from the answer (never hard-coded), English / தமிழ் chips at the
   start, language sent with every question. Agent Suga v0.3.0 answers from local RAG + local model (Ollama), never Anthropic.
 - v0.39.1: SUGA_TIMEOUT_MS 210 000 (cold local model; App Service limit 230 s). SUGA_UNAVAILABLE / not-available texts name no agent.
+- v0.39.2: ASK SUGA LOOK + STUDENTS. aps-suga.js pill (saffron gradient, avatar public/aps-suga-avatar.gif, still .png for reduced motion)
+  at right:84px bottom:23px beside #chatToggleBtn; body.aps-chat-open (MutationObserver on #chatPanel.open) moves pill + panel to right:340px;
+  phone (<=600px): pill above the bubble, hidden while the chat panel is open. SUGA_CHAT_ROLES = AGENT_ROLES + student; dashRole sent to Agent Suga.

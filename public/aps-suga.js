@@ -5,35 +5,52 @@
  * Answers are shown as plain text (never as HTML). The conversation lives only in this page (last 6 turns are sent as context).
  * v0.39.0 "Ask Suga": the name and greeting come from Agent Suga's settings (never hard-coded); each chat starts with
  * English / தமிழ், and the chosen language is sent with every question.
+ * v0.39.2: new look (saffron/gold pill + Sugadev's animated avatar, public/aps-suga-avatar.gif) placed beside the Dashboard chat bubble, never over it; students see it too.
  */
 (function () {
   'use strict';
   if (window.__apsSugaLoaded) return; window.__apsSugaLoaded = true;
   var history = [], busy = false, els = {}, name = 'Ask Suga', answerLang = null, greeted = false, answered = 0, reviewShown = false;
+  // v0.39.2 look: a saffron/gold "Ask Suga" pill with an animated avatar, beside the Dashboard chat bubble (never on top of it). When
+  // the Dashboard chat panel opens (#chatPanel.open), the pill and the Ask Suga panel move left of it; on a phone the pill sits above
+  // the chat bubble and hides while the (full-width) chat panel is open. Animations stop for people who ask for reduced motion.
   var CSS = [
-    '.aps-suga-btn{position:fixed;right:20px;bottom:84px;z-index:9000;display:flex;align-items:center;gap:8px;padding:10px 16px;border:0;border-radius:24px;background:var(--aps-primary,#1a73e8);color:#fff;font:600 14px/1.2 Arial,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.25);cursor:pointer}',
-    '.aps-suga-btn:hover{background:var(--aps-primary-hover,#1967d2)}',
-    '.aps-suga-btn:focus-visible,.aps-suga-panel button:focus-visible,.aps-suga-panel textarea:focus-visible{outline:3px solid #fbbc04;outline-offset:2px}',
-    '.aps-suga-panel{position:fixed;right:20px;bottom:140px;z-index:9001;width:380px;max-width:calc(100vw - 24px);height:min(560px,calc(100vh - 170px));display:none;flex-direction:column;background:#fff;border:1px solid #dadce0;border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.28);font:14px/1.5 Arial,sans-serif;color:#202124;overflow:hidden}',
+    '.aps-suga-btn{position:fixed;right:84px;bottom:23px;z-index:9000;display:flex;align-items:center;gap:9px;height:48px;padding:0 18px 0 5px;border:2px solid #fff;border-radius:26px;background:linear-gradient(135deg,#ff8f00 0%,#ffb300 55%,#ffd54f 100%);color:#4a0000;font:800 15px/1 "Segoe UI",Arial,sans-serif;letter-spacing:.2px;box-shadow:0 6px 18px rgba(122,0,25,.35),0 0 0 1px rgba(122,0,25,.25);cursor:pointer;transition:right .25s ease,transform .15s ease,box-shadow .15s ease}',
+    '.aps-suga-btn:hover{transform:translateY(-2px);box-shadow:0 10px 22px rgba(122,0,25,.42),0 0 0 1px rgba(122,0,25,.3)}',
+    '.aps-suga-btn::after{content:"";position:absolute;inset:-2px;border-radius:28px;box-shadow:0 0 0 0 rgba(255,143,0,.55);animation:apsSugaRing 3.2s ease-out infinite;pointer-events:none}',
+    '.aps-suga-btn.seen::after{animation:none}',
+    '.aps-suga-ava{display:block;width:40px;height:40px;flex:none;border-radius:50%;overflow:hidden;border:2px solid #7a0019;background:#fff;box-shadow:0 0 0 2px #fff;animation:apsSugaBob 2.6s ease-in-out infinite}',
+    '.aps-suga-ava img{display:block;width:100%;height:100%;object-fit:cover}',
+    '@keyframes apsSugaBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}',
+    '@keyframes apsSugaRing{0%{box-shadow:0 0 0 0 rgba(255,143,0,.55)}70%{box-shadow:0 0 0 14px rgba(255,143,0,0)}100%{box-shadow:0 0 0 0 rgba(255,143,0,0)}}',
+    'body.aps-chat-open .aps-suga-btn{right:340px}',
+    '.aps-suga-btn:focus-visible,.aps-suga-panel button:focus-visible,.aps-suga-panel textarea:focus-visible,.aps-suga-panel a:focus-visible{outline:3px solid #1a73e8;outline-offset:2px}',
+    '.aps-suga-panel{position:fixed;right:20px;bottom:84px;z-index:9001;width:380px;max-width:calc(100vw - 24px);height:min(580px,calc(100vh - 110px));display:none;flex-direction:column;background:#fff;border:1px solid #e5d6c8;border-radius:14px;box-shadow:0 12px 34px rgba(0,0,0,.28);font:14px/1.5 Arial,sans-serif;color:#202124;overflow:hidden;transition:right .25s ease}',
+    'body.aps-chat-open .aps-suga-panel{right:340px}',
     '.aps-suga-panel.open{display:flex}',
-    '.aps-suga-head{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;background:var(--aps-primary,#1a73e8);color:#fff}',
-    '.aps-suga-head b{font-size:15px}.aps-suga-head small{display:block;opacity:.85;font-size:12px}',
+    '.aps-suga-head{display:flex;align-items:center;gap:10px;padding:9px 12px;background:linear-gradient(135deg,#5c0011,#8b0d1f);color:#fff}',
+    '.aps-suga-head .aps-suga-ava{width:38px;height:38px;border-color:#ffd54f;box-shadow:none}',
+    '.aps-suga-title{flex:1;min-width:0}.aps-suga-head b{font-size:15px}.aps-suga-head small{display:block;opacity:.85;font-size:12px}',
     '.aps-suga-x{background:transparent;border:0;color:#fff;font-size:22px;line-height:1;cursor:pointer;padding:2px 6px}',
-    '.aps-suga-log{flex:1;overflow-y:auto;padding:12px;background:#f8f9fa}',
+    '.aps-suga-log{flex:1;overflow-y:auto;padding:12px;background:#fdf8f2}',
     '.aps-suga-msg{max-width:88%;margin:0 0 10px;padding:8px 11px;border-radius:10px;white-space:pre-wrap;word-wrap:break-word}',
-    '.aps-suga-me{margin-left:auto;background:var(--aps-primary,#1a73e8);color:#fff;border-bottom-right-radius:3px}',
-    '.aps-suga-bot{background:#fff;border:1px solid #e0e0e0;border-bottom-left-radius:3px}',
+    '.aps-suga-me{margin-left:auto;background:#7a0019;color:#fff;border-bottom-right-radius:3px}',
+    '.aps-suga-bot{background:#fff;border:1px solid #eadfd3;border-bottom-left-radius:3px}',
     '.aps-suga-wait{color:#5f6368;font-style:italic}',
     '.aps-suga-chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}',
-    '.aps-suga-chip{border:1px solid #c6dafc;background:#e8f0fe;color:#174ea6;border-radius:14px;padding:4px 10px;font-size:13px;cursor:pointer}',
-    '.aps-suga-form{display:flex;gap:8px;padding:10px;border-top:1px solid #e0e0e0;background:#fff}',
+    '.aps-suga-chip{border:1px solid #f0c27a;background:#fff3dc;color:#5c2e00;border-radius:14px;padding:5px 12px;font-size:13px;font-weight:600;cursor:pointer}',
+    '.aps-suga-form{display:flex;gap:8px;padding:10px;border-top:1px solid #eadfd3;background:#fff}',
     '.aps-suga-form textarea{flex:1;resize:none;height:42px;max-height:120px;padding:9px 10px;border:1px solid #dadce0;border-radius:8px;font:14px/1.4 Arial,sans-serif}',
-    '.aps-suga-send{border:0;border-radius:8px;padding:0 14px;background:var(--aps-primary,#1a73e8);color:#fff;font-weight:600;cursor:pointer}',
+    '.aps-suga-send{border:0;border-radius:8px;padding:0 14px;background:#7a0019;color:#fff;font-weight:600;cursor:pointer}',
     '.aps-suga-send[disabled]{opacity:.55;cursor:default}',
-    '.aps-suga-review{background:#e8f0fe;border-color:#c6dafc}.aps-suga-review a{display:inline-block;margin-top:8px;padding:6px 12px;border-radius:16px;background:var(--aps-primary,#1a73e8);color:#fff;font-weight:600;text-decoration:none}',
+    '.aps-suga-review{background:#fff3dc;border-color:#f0c27a}.aps-suga-review a{display:inline-block;margin-top:8px;padding:6px 12px;border-radius:16px;background:#7a0019;color:#fff;font-weight:600;text-decoration:none}',
     '.aps-suga-foot{padding:4px 12px 8px;background:#fff;color:#5f6368;font-size:11.5px}',
-    '@media (max-width:600px){.aps-suga-panel{right:0;left:0;bottom:0;width:100%;max-width:100%;height:85vh;border-radius:12px 12px 0 0}.aps-suga-btn{bottom:80px;right:12px}}'
+    '@media (max-width:600px){.aps-suga-btn{right:14px;bottom:84px;height:44px;font-size:14px;padding:0 15px 0 4px}.aps-suga-ava{width:36px;height:36px}body.aps-chat-open .aps-suga-btn{display:none}.aps-suga-panel,body.aps-chat-open .aps-suga-panel{right:0;left:0;bottom:0;width:100%;max-width:100%;height:86vh;border-radius:14px 14px 0 0}}',
+    '@media (prefers-reduced-motion:reduce){.aps-suga-btn::after,.aps-suga-ava{animation:none!important}.aps-suga-btn,.aps-suga-panel{transition:none}}'
   ].join('\n');
+  // the avatar: Sugadev's animated GIF (vanakkam, thumbs-up), cropped round; a still picture for people who ask for reduced motion
+  var AVATAR = '<span class="aps-suga-ava"><picture><source srcset="/aps-suga-avatar.png" media="(prefers-reduced-motion: reduce)">' +
+    '<img src="/aps-suga-avatar.gif" alt="" width="40" height="40" decoding="async"></picture></span>';
 
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
   function scroll() { els.log.scrollTop = els.log.scrollHeight; }
@@ -42,12 +59,14 @@
   function build() {
     var st = el('style'); st.textContent = CSS; document.head.appendChild(st);
     var btn = el('button', 'aps-suga-btn'); btn.type = 'button'; btn.setAttribute('aria-haspopup', 'dialog'); btn.setAttribute('aria-expanded', 'false');
+    btn.innerHTML = AVATAR; // a fixed drawing, no data
     var label = el('span', '', name); btn.appendChild(label);
     var panel = el('div', 'aps-suga-panel'); panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', name);
-    var head = el('div', 'aps-suga-head'), title = el('div'), tname = el('b', '', name);
+    var head = el('div', 'aps-suga-head'), ava = el('span'), title = el('div', 'aps-suga-title'), tname = el('b', '', name);
+    ava.innerHTML = AVATAR;
     title.appendChild(tname); title.appendChild(el('small', '', 'APS assistant · English / தமிழ்'));
     var x = el('button', 'aps-suga-x', '×'); x.type = 'button'; x.setAttribute('aria-label', 'Close');
-    head.appendChild(title); head.appendChild(x);
+    head.appendChild(ava); head.appendChild(title); head.appendChild(x);
     var log = el('div', 'aps-suga-log'); log.setAttribute('aria-live', 'polite');
     var form = el('form', 'aps-suga-form'), ta = el('textarea'); ta.setAttribute('aria-label', 'Your question'); ta.placeholder = 'Type your question…'; ta.maxLength = 1000;
     var send = el('button', 'aps-suga-send', 'Send'); send.type = 'submit';
@@ -85,7 +104,14 @@
       if (r && r.language) answerLang = r.language; else choices(r && r.choices);
     }, function (err) { wait.remove(); greeted = false; add('bot', (err && err.message) || 'The assistant could not answer right now.'); }, { hello: true });
   }
-  function toggle(open) { els.panel.classList.toggle('open', open); els.btn.setAttribute('aria-expanded', open ? 'true' : 'false'); if (open) { hello(); setTimeout(function () { els.ta.focus(); }, 30); } else els.btn.focus(); }
+  // keep clear of the Dashboard's own chat panel: body.aps-chat-open while #chatPanel has the class "open"
+  function followChatPanel() {
+    var cp = document.getElementById('chatPanel');
+    if (!cp || !window.MutationObserver) return;
+    var sync = function () { document.body.classList.toggle('aps-chat-open', cp.classList.contains('open')); };
+    new MutationObserver(sync).observe(cp, { attributes: true, attributeFilter: ['class'] }); sync();
+  }
+  function toggle(open) { if (open) els.btn.classList.add('seen'); els.panel.classList.toggle('open', open); els.btn.setAttribute('aria-expanded', open ? 'true' : 'false'); if (open) { hello(); setTimeout(function () { els.ta.focus(); }, 30); } else els.btn.focus(); }
   function ask(q) {
     if (busy) return; busy = true; els.send.disabled = true;
     add('me', q);
@@ -109,6 +135,6 @@
     if (++tries > 600) { clearInterval(t); return; }
     if (!window.apsSuga || !window.apsSuga.ready()) return;
     clearInterval(t);
-    window.apsSuga.status(function (s) { if (s && s.enabled) build(); }, function () { /* not available — no button */ });
+    window.apsSuga.status(function (s) { if (s && s.enabled) { build(); followChatPanel(); } }, function () { /* not available — no button */ });
   }, 1500);
 })();

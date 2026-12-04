@@ -18,6 +18,9 @@ import type { Registry } from '../registry';
 import { requireSession, type AppContext } from '../../app/context';
 import type { FetchLike } from '../../live/liveSource';
 import { AGENT_ROLES } from '../agentApi';
+/** v0.39.2: everyone signed in to the Dashboard may use Ask Suga — staff and students. Answers come from APS's public information
+ *  (students never get another student's data: student-specific questions are not answered here). The role goes to Agent Suga. */
+export const SUGA_CHAT_ROLES = AGENT_ROLES.concat(['student']);
 
 /** v0.39.1: 210 s — the first answer after a quiet spell waits for the local model to wake up (App Service allows 230 s). */
 export const SUGA_TIMEOUT_MS = 210_000;
@@ -30,18 +33,18 @@ export function sugaReady(ctx: AppContext): boolean { return /^https?:\/\//.test
 export function registerSuga(reg: Registry, fetchImpl?: FetchLike, now: () => number = Date.now): void {
   reg.register('sugaChatStatus', async (ctx, [token]) => {
     const s = await requireSession(ctx, token);
-    return { enabled: sugaReady(ctx) && AGENT_ROLES.indexOf(s.role) > -1 };
+    return { enabled: sugaReady(ctx) && SUGA_CHAT_ROLES.indexOf(s.role) > -1 };
   });
   reg.register('sugaChat', async (ctx, [token, question, history, opts]) => {
     const s = await requireSession(ctx, token);
-    if (!sugaReady(ctx) || AGENT_ROLES.indexOf(s.role) < 0) throw new Error('The assistant is not available for your account.');
+    if (!sugaReady(ctx) || SUGA_CHAT_ROLES.indexOf(s.role) < 0) throw new Error('The assistant is not available for your account.');
     const o: any = opts && typeof opts === 'object' ? opts : {};
     const hello = o.hello === true, language = o.language === 'en' || o.language === 'ta' ? o.language : undefined;
     const q = String(question || '').trim();
     if (!q && !hello) throw new Error('Please type a question.');
     if (q.length > 1000) throw new Error('Please keep your question under 1000 characters.');
     const h = (Array.isArray(history) ? history : []).slice(-6).map((x: any) => ({ role: x && x.role === 'assistant' ? 'assistant' : 'user', text: String(x && x.text || '').slice(0, 1500) }));
-    const p = JSON.stringify({ v: 1, source: 'dashboard', email: s.email, question: q, history: h, hello, language }), ts = String(now()), nonce = crypto.randomUUID();
+    const p = JSON.stringify({ v: 1, source: 'dashboard', email: s.email, dashRole: s.role, question: q, history: h, hello, language }), ts = String(now()), nonce = crypto.randomUUID();
     const f = fetchImpl || (fetch as unknown as FetchLike);
     let body: any = null;
     try {
