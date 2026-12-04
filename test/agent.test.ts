@@ -92,7 +92,7 @@ test('v0.38.0 chat panel: staff only, the e-mail comes from the session, the req
   assert.deepEqual((await reg.call(ctx, 'sugaChatStatus', [t]) as any).ok, { enabled: true });
   assert.deepEqual((await reg.call(ctx, 'sugaChatStatus', [s]) as any).ok, { enabled: false }, 'students: no panel');
   const r: any = await reg.call(ctx, 'sugaChat', [t, 'What classes today?', [{ role: 'user', text: 'hi' }, { role: 'assistant', text: 'hello' }]]);
-  assert.deepEqual(r.ok, { answer: 'You have 1 class today.', remaining: 9, status: 'ANSWERED' });
+  assert.deepEqual({ answer: r.ok.answer, remaining: r.ok.remaining, status: r.ok.status }, { answer: 'You have 1 class today.', remaining: 9, status: 'ANSWERED' });
   assert.equal(sent.url, 'https://suga.example/api/chat');
   const p = JSON.parse(sent.body.p);
   assert.equal(p.email, 'priya_aps8001' + D); assert.equal(p.source, 'dashboard'); assert.equal(p.history.length, 2);
@@ -111,4 +111,22 @@ test('v0.38.0 page: the chat script is added only when Agent Suga is set up', as
   const v = { authUrl: 'https://x', token: null, user: null, error: null };
   assert.ok(!page.render(v).includes('/aps-suga.js'));
   assert.ok(page.render({ ...v, suga: true }).includes('<script src="/aps-suga.js" defer></script>'));
+});
+
+test('v0.39.0 Ask Suga: greeting without a question, the chosen language passed on, only safe values returned', async () => {
+  let sent: any = null;
+  const fetchImpl = async (url: string, init: any) => { sent = JSON.parse(JSON.parse(init.body).p); return { status: 200, text: async () => JSON.stringify({ ok: true, result: { answer: 'Vanakkam! Welcome to Ask APS.', remaining: -1, status: 'HELLO', agentName: 'Ask APS', choices: [{ id: 'en', label: 'English' }, { id: 'ta', label: 'தமிழ்' }, { id: 'fr', label: 'x' }], sources: [{ title: 'A', url: 'javascript:x' }, { title: 'B', url: 'https://avvaiyarpadasalai.org/' }] } }) }; };
+  const reg = buildRegistry(fetchImpl as any);
+  const ctx = testContext({ cfg: testConfig({ agentSugaSecret: SECRET, agentSugaUrl: 'https://suga.example' }) });
+  const t = await ctx.sessions.create({ email: 'priya_aps8001' + D, role: 'teacher' });
+  const h: any = ((await reg.call(ctx, 'sugaChat', [t, '', [], { hello: true }])) as any).ok;
+  assert.equal(sent.hello, true); assert.equal(h.agentName, 'Ask APS'); assert.deepEqual(h.choices.map((c: any) => c.id), ['en', 'ta']);
+  assert.deepEqual(h.sources.map((x: any) => x.url), ['', 'https://avvaiyarpadasalai.org/'], 'only https links');
+  await reg.call(ctx, 'sugaChat', [t, 'When does enrollment start?', [], { language: 'ta' }]);
+  assert.equal(sent.language, 'ta'); assert.equal(sent.hello, false); assert.equal(sent.email, 'priya_aps8001' + D, 'e-mail from the session');
+  await reg.call(ctx, 'sugaChat', [t, 'x', [], { language: 'fr', email: 'admin' + D }]);
+  assert.equal(sent.language, undefined); assert.equal(sent.email, 'priya_aps8001' + D, 'nothing from the browser options can change who is asking');
+  assert.match(String((await reg.call(ctx, 'sugaChat', [t, '', []]) as any).err), /type a question/);
+  const rev = buildRegistry((async () => ({ status: 200, text: async () => JSON.stringify({ ok: true, result: { answer: 'ok', status: 'ANSWERED', remaining: 1, review: { url: 'javascript:x', text: 'x' } } }) })) as any);
+  assert.equal(((await rev.call(ctx, 'sugaChat', [t, 'q', []])) as any).ok.review, undefined, 'a non-https review link is dropped');
 });

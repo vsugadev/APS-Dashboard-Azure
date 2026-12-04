@@ -63,7 +63,7 @@
   window.apsSuga = {
     ready: function () { return !!lastToken; },
     status: function (onOk, onErr) { if (!lastToken) { onErr(new Error('not signed in')); return; } call('sugaChatStatus', [lastToken], onOk, onErr, undefined, false); },
-    ask: function (question, history, onOk, onErr) { if (!lastToken) { onErr(new Error('Please sign in first.')); return; } call('sugaChat', [lastToken, question, history || []], onOk, onErr, undefined, false); }
+    ask: function (question, history, onOk, onErr, opts) { if (!lastToken) { onErr(new Error('Please sign in first.')); return; } call('sugaChat', [lastToken, question, history || [], opts || {}], onOk, onErr, undefined, false); }
   };
   window.google = window.google || {};
   window.google.script = {

@@ -1,4 +1,4 @@
-# APS Dashboard → Azure: migration runbook (v0.38.0 + Apps Script r154)
+# APS Dashboard → Azure: migration runbook (v0.39.0 + Apps Script r154)
 
 *2026-12-02. The remaining migration work, in order. Every step can be undone, and Code.gs (the Apps Script dashboard) stays
 the working backup the whole time. Scripts in `tools/` only read, unless a step says otherwise. None of them prints a secret.*
@@ -198,7 +198,7 @@ of MATCH).
    `settings: N settings, mirrored version …, unchanged since the last mirror`.
 To move them back: remove `settings` from `TABLES_OWNER` on both sides (the Script Properties are already current).
 
-**Agent Suga chat (v0.38.0).** Set `AGENT_SUGA_URL` (https://aps-agent-suga.azurewebsites.net) next to `AGENT_SUGA_SECRET`: staff then see
+**Agent Suga chat (v0.38.0).** Set `AGENT_SUGA_URL` (https://aps-agent-suga-hdf7cxdtg7hyejay.eastus-01.azurewebsites.net) next to `AGENT_SUGA_SECRET`: staff then see
 **Ask Agent Suga**. Remove `AGENT_SUGA_URL` to hide it again. The Parent Portal (v0.24.0) has its own settings for parents.
 
 **Agent Suga read API (v0.37.0, no Apps Script change).** Off until the app setting `AGENT_SUGA_SECRET` is set (Key Vault

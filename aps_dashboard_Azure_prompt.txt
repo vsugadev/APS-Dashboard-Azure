@@ -4,7 +4,7 @@
 #   Part A source : ..\APS-Classroom-Dashboard\CURRENT_PROD_CODE\aps_dashboard_generic_claude_prompt.txt
 #   Part A md5    : 422baae2530bb9008d76a546102ccd5c
 #   Part B source : docs\prompt\azure_prompt_addendum.txt
-#   Part B md5    : 32fd3ca7d0dc6badf8a7d0cdb8ab9132
+#   Part B md5    : 59b58892afa479014793d63dd216fa6b
 ##############################################################################
 
 # PART A — Generic APS Dashboard prompt (copied word for word; applies in full)
@@ -1408,3 +1408,7 @@ header is longer, or Code.gs fails quietly in the mock.
   getAttendanceWeekOptions, getGradingData)} — resolveRole must be 'student'; a session as the student for the call only.
   public/aps-suga.js: button above the chat toggle (bottom 84px), panel, plain-text answers, Esc / Enter, phone full-width; shown only
   after sugaChatStatus says enabled.
+- v0.39.0: ASK SUGA. sugaChat(token, question, history, opts) — opts.hello (greeting, no question needed) and opts.language ('en'|'ta');
+  returns { answer, remaining, status, agentName, language?, choices? (en/ta only), sources? (https links only) }. The e-mail always comes
+  from the session; opts can never change who asks. aps-suga.js: name from the answer (never hard-coded), English / தமிழ் chips at the
+  start, language sent with every question. Agent Suga v0.3.0 answers from local RAG + local model (Ollama), never Anthropic.
