@@ -19,8 +19,9 @@ import { requireSession, type AppContext } from '../../app/context';
 import type { FetchLike } from '../../live/liveSource';
 import { AGENT_ROLES } from '../agentApi';
 
-export const SUGA_TIMEOUT_MS = 90_000;
-export const SUGA_UNAVAILABLE = 'Agent Suga could not answer right now. Please try again in a few minutes.';
+/** v0.39.1: 210 s — the first answer after a quiet spell waits for the local model to wake up (App Service allows 230 s). */
+export const SUGA_TIMEOUT_MS = 210_000;
+export const SUGA_UNAVAILABLE = 'The assistant could not answer right now. Please try again in a few minutes.'; // v0.39.1: no hard-coded name (the name is a setting)
 export function signChat(secret: string, ts: string, nonce: string, p: string): string {
   return crypto.createHmac('sha256', secret).update('suga-chat.' + ts + '.' + nonce + '.' + p).digest('hex');
 }
@@ -33,7 +34,7 @@ export function registerSuga(reg: Registry, fetchImpl?: FetchLike, now: () => nu
   });
   reg.register('sugaChat', async (ctx, [token, question, history, opts]) => {
     const s = await requireSession(ctx, token);
-    if (!sugaReady(ctx) || AGENT_ROLES.indexOf(s.role) < 0) throw new Error('Agent Suga is not available for your account.');
+    if (!sugaReady(ctx) || AGENT_ROLES.indexOf(s.role) < 0) throw new Error('The assistant is not available for your account.');
     const o: any = opts && typeof opts === 'object' ? opts : {};
     const hello = o.hello === true, language = o.language === 'en' || o.language === 'ta' ? o.language : undefined;
     const q = String(question || '').trim();

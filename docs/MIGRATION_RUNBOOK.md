@@ -1,4 +1,4 @@
-# APS Dashboard → Azure: migration runbook (v0.39.0 + Apps Script r154)
+# APS Dashboard → Azure: migration runbook (v0.39.1 + Apps Script r154)
 
 *2026-12-02. The remaining migration work, in order. Every step can be undone, and Code.gs (the Apps Script dashboard) stays
 the working backup the whole time. Scripts in `tools/` only read, unless a step says otherwise. None of them prints a secret.*
