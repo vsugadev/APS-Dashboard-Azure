@@ -1,10 +1,10 @@
 {
   "copiedAt": "2026-12-05T00:00:00.000Z",
-  "from": "APS-Classroom-Dashboard (release r156 = r155 + attendance owned by Azure SQL with TABLES_OWNER=\u2026,attendance: override hooks and apsAttendanceForward_ in Code.gs; the attendance table, sheet families and sync Script Properties in AzureBridge.gs)",
+  "from": "APS-Classroom-Dashboard (release r157 = r156 + Zoho CRM requests made by Azure when ZOHO_VIA_AZURE=on: zhViaAzure_ / zhFetch_ in Code.gs, azureZohoFetch_ in AzureBridge.gs)",
   "files": {
     "Code.gs": {
-      "bytes": 2069604,
-      "md5": "d3275bbb8a527243eb5e67ddd503f22b"
+      "bytes": 2070347,
+      "md5": "9455838391407a36779b99bff4b3f7ce"
     },
     "Dashboard.html": {
       "bytes": 1471429,
@@ -23,8 +23,8 @@
       "md5": "b6a5417adbb0a22730b0c4c8700266f2"
     },
     "AzureBridge.gs": {
-      "bytes": 90608,
-      "md5": "416941a548ca107f0cb3c243cfecffe7"
+      "bytes": 91574,
+      "md5": "5364766af2f952c8c1c4b782c2d58dc4"
     }
   }
 }

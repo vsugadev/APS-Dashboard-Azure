@@ -702,4 +702,12 @@ header is longer, or Code.gs fails quietly in the mock.
   Super Admin) and on reverse action attSync (Apps Script triggers; answered at once). Code.gs r156: override hooks (apsTablesForward_) and
   apsAttendanceForward_ at the top of syncAttendanceForAllCourses_ (null = run here as the backup). Panel: "Attendance owner" line.
   Leave "Excused" (lvAttendance) still writes the Sheet in Apps Script; the next check merges it.
+- v0.42.0 (Apps Script r157): ZOHO CRM CALLED BY AZURE. src/zoho/zohoProxy.ts = the Parent Portal's Zoho client (refresh-token grant, token in
+  memory, one refresh on a 401, scrub, data-centre allow-list) on ZOHO_CLIENT_ID / ZOHO_CLIENT_SECRET / ZOHO_REFRESH_TOKEN (+ ZOHO_ACCOUNTS_URL /
+  ZOHO_API_DOMAIN), Key Vault references on aps-dashboard-ap. Reverse action zohoFetch { method, path, payload } (signed, from Apps Script):
+  checkZohoRequest accepts only what Code.gs zhFetch_ sends — GET /settings/modules, /settings/fields?module=M, /M?…, /M/search?…; PUT /M with
+  { data: 1–100 records, each with a numeric id } (updates only; never POST / DELETE / settings / users / org / coql) — Azure calls
+  apiDomain + '/crm/v3' + path and answers { code, body, text } (text scrubbed; on a sign-in / network error code 0 + message). Code.gs r157:
+  zhViaAzure_() = Script Property ZOHO_VIA_AZURE=on and azureZohoFetch_ exists → zhConfigured_ true without secrets, zhFetch_ asks Azure.
+  REVERSE_MAX_P 240 000. Startup log [Zoho]. The Zoho CRM Sync screens themselves still run in Apps Script (write-through).
 

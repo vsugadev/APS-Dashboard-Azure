@@ -20755,7 +20755,10 @@ function zhRequireAdmin_(sessionToken) {
   requireDashboardMutationPermission_({ email: s.email, role: s.role }, 'use Zoho CRM Sync');
   return { email: normalizeEmail_(s.email), role: s.role };
 }
-function zhConfigured_() { return !!(zhProp_('ZOHO_CLIENT_ID') && zhProp_('ZOHO_CLIENT_SECRET') && zhProp_('ZOHO_REFRESH_TOKEN')); }
+/** r157: Script Property ZOHO_VIA_AZURE=on — every Zoho request is made by the Azure dashboard with its own Key Vault credentials
+ *  (AzureBridge.gs azureZohoFetch_); the Zoho secrets are then no longer needed in this project's Script Properties. */
+function zhViaAzure_() { return String(zhProp_('ZOHO_VIA_AZURE', '') || '').trim().toLowerCase() === 'on' && typeof azureZohoFetch_ === 'function'; }
+function zhConfigured_() { return zhViaAzure_() || !!(zhProp_('ZOHO_CLIENT_ID') && zhProp_('ZOHO_CLIENT_SECRET') && zhProp_('ZOHO_REFRESH_TOKEN')); }
 function zhJsonProp_(k, dflt) { try { var v = zhProp_(k); return v ? JSON.parse(v) : dflt; } catch (e) { return dflt; } }
 /** r71 matching settings (Field Mapping → Matching). */
 function zhSettings_() {
@@ -20779,6 +20782,11 @@ function zhAccessToken_(force) {
 }
 /** One Zoho CRM REST call: { code, body }. Retries once with a fresh token after 401. Never logs the token. */
 function zhFetch_(method, path, payload) {
+  if (zhViaAzure_()) { // r157: Azure makes the request (same path, same answer shape); the token never exists here
+    ZH_API_CALLS_.n++;
+    var a = azureZohoFetch_(method, path, payload || null);
+    return { code: Number(a && a.code) || 0, body: a ? a.body : null, text: String(a && a.text || '').slice(0, 300) };
+  }
   var go = function (tok) {
     var o = { method: method, muteHttpExceptions: true, headers: { Authorization: 'Zoho-oauthtoken ' + tok } };
     if (payload) { o.contentType = 'application/json'; o.payload = JSON.stringify(payload); }

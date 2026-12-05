@@ -25,6 +25,7 @@ import { registerSuga, sugaReady } from './api/endpoints/suga';
 import { registerAttendanceSql } from './api/endpoints/attendanceSql';
 import { AttendanceSql, MssqlAttStore } from './db/attendanceSql';
 import { AttendanceOwnerSync, ownerDeps, ATT_JOB } from './db/attendanceOwner';
+import { zohoProxyFor } from './zoho/zohoProxy';
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const APP_VERSION: string = (() => { try { return String(require(path.join(__dirname, '..', '..', 'package.json')).version || ''); } catch { return ''; } })();
 import { DurableSessionStore, MssqlSessionDb } from './auth/sqlSessions';
@@ -277,6 +278,7 @@ if (require.main === module) {
   const app = createApp(ctx, page, reg);
   app.listen(cfg.port, () => {
     console.log(`[Server] APS Dashboard (Azure) v${APP_VERSION} listening on ${cfg.port} — data: ${cfg.dataMode}`);
+    { const z = zohoProxyFor(cfg); console.log('[Zoho] Zoho CRM on Azure: ' + z.describe() + (z.configured() ? ' — the Zoho CRM Sync screens use it when Apps Script has ZOHO_VIA_AZURE=on (r157).' : ' — set ZOHO_CLIENT_ID / ZOHO_CLIENT_SECRET / ZOHO_REFRESH_TOKEN (Key Vault) to use it.')); } // v0.42.0
     const facts: ReadinessFacts = { googleOk: null, bridgeOk: false, sessionsSql: ctx.sessions instanceof DurableSessionStore, chatReady: null, classLiveError: null,
       jobs: [], timedJobs: [], mailOk: null, mailJobs: [], mailJobsPreview: !!cfg.mailJobsPreviewTo, dbCopy: cfg.dbCopyBooks, dbReads: cfg.dbReadBooks, feedbackReady: !!ctx.feedback };
     void checkGoogleAccess(ctx).then((ok) => { facts.googleOk = ok; });

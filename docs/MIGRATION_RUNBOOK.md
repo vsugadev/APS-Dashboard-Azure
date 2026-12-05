@@ -218,6 +218,7 @@ then r153 (AzureBridge.gs → New version); r153 stops Apps Script answering tho
 | Live Google Meet status | **v0.30.0: can be worked out on Azure** — see below | Scopes are granted (reports, meet, directory) |
 | Chat (native) | `CHAT_OWNER=azure` already stores it in Azure SQL. Switch it on if not done (`docs/FINAL_SETUP.md` §5.3) | — |
 | Exam question paper download / preview | Through Apps Script | Drive scope |
+| Zoho CRM Sync | **v0.42.0 + r157: Zoho requests made by Azure** with the Key Vault credentials once Apps Script has `ZOHO_VIA_AZURE=on`; the screens still run in Apps Script | Then remove `ZOHO_CLIENT_SECRET` / `ZOHO_REFRESH_TOKEN` from Script Properties (keep `ZOHO_CLIENT_ID` only if you want an Apps Script fallback) |
 
 **Live Google Meet status on Azure (v0.30.0).** Switch in two steps:
 

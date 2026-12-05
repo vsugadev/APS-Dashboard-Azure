@@ -29,9 +29,10 @@ import { ownedChatList, ownedChatPost } from '../db/chatOwner';
 import { TABLE_FNS, TABLES_NOT_READY } from '../db/tablesOwner';
 import { runTableSave } from '../db/tablesSave';
 import { tableFallbackReason } from './endpoints/writes';
+import { zohoProxyFor, checkZohoRequest, ZohoError } from '../zoho/zohoProxy';
 
 export const REVERSE_WINDOW_MS = 5 * 60_000;
-export const REVERSE_MAX_P = 100_000;
+export const REVERSE_MAX_P = 240_000; // v0.42.0: was 100 000 — a Zoho update of 100 records (Tamil names are sent as \uXXXX) fits; the body limit is 256 kB
 
 export function signReverse(secret: string, ts: string, nonce: string, p: string): string {
   return crypto.createHmac('sha256', secret).update('gas.' + ts + '.' + nonce + '.' + p).digest('hex');
@@ -70,6 +71,18 @@ export async function handleReverse(ctx: AppContext, nonces: NonceBook, body: an
   const chatOwned = ctx.cfg.chatOwner === 'azure' && !!ctx.chat;
   const isChat = p.action === 'chatList' || (p.action === 'call' && p.fn === 'postChatMessage');
   if (p.action === 'call' && TABLE_FNS.indexOf(String(p.fn || '')) > -1) return tableCall(ctx, p); // v0.27.0
+  // v0.42.0 (Apps Script r157, ZOHO_VIA_AZURE=on): a Zoho CRM request of the Zoho CRM Sync screens, made by Azure with its own credentials
+  if (p.action === 'zohoFetch') {
+    const z = zohoProxyFor(ctx.cfg);
+    if (!z.configured()) return fail('NOT_CONFIGURED', 503, undefined, 'zohoFetch: the ZOHO_* app settings are not set (or not resolved from Key Vault)');
+    const req = checkZohoRequest(p);
+    if (typeof req === 'string') return fail('BAD_REQUEST', 400, undefined, 'zohoFetch: ' + req);
+    try { return { status: 200, body: { ok: true, result: await z.request(req.method, req.path, req.payload) } }; }
+    catch (e) {
+      const msg = e instanceof ZohoError ? e.message : 'Zoho could not be reached from Azure: ' + String((e as Error).message || e).slice(0, 120);
+      return { status: 200, body: { ok: true, result: { code: 0, body: { code: 'AZURE_ZOHO', message: msg }, text: msg } } };
+    }
+  }
   // v0.41.0 (Apps Script r156): Apps Script's own attendance triggers ask Azure to run the sync — started here, answered at once
   if (p.action === 'attSync') {
     if (!ctx.attOwner || !ctx.attOwner.ready()) return fail('NOT_OWNER', 409);

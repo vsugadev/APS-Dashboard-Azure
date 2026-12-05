@@ -42,6 +42,8 @@ export interface AppConfig {
   appsScriptBridgeSecret: string;
   /** v0.37.0: Agent Suga read API (POST /api/agent) — Key Vault AGENT-SUGA-SECRET; empty = the endpoint is off. */
   agentSugaSecret: string;
+  /** v0.42.0: Zoho CRM called by Azure (Key Vault references on the App Service). Never logged or sent to a browser. */
+  zohoClientId: string; zohoClientSecret: string; zohoRefreshToken: string; zohoAccountsUrl: string; zohoApiDomain: string;
   /** v0.38.0: Agent Suga's address (https://aps-agent-suga.azurewebsites.net) — the chat panel shows only when this and the secret are set. */
   agentSugaUrl: string;
   heartbeatEnabled: boolean;
@@ -188,6 +190,8 @@ export function loadConfig(envIn: NodeJS.ProcessEnv = process.env): AppConfig {
     appsScriptBridgeUrl: String(env.APPS_SCRIPT_BRIDGE_URL || '').trim(),
     appsScriptBridgeSecret: String(env.APPS_SCRIPT_BRIDGE_SECRET || '').trim(),
     agentSugaSecret: String(env.AGENT_SUGA_SECRET || '').trim(),
+    zohoClientId: String(env.ZOHO_CLIENT_ID || '').trim(), zohoClientSecret: String(env.ZOHO_CLIENT_SECRET || '').trim(), zohoRefreshToken: String(env.ZOHO_REFRESH_TOKEN || '').trim(),
+    zohoAccountsUrl: String(env.ZOHO_ACCOUNTS_URL || 'https://accounts.zoho.com').trim().replace(/\/+$/, ''), zohoApiDomain: String(env.ZOHO_API_DOMAIN || 'https://www.zohoapis.com').trim().replace(/\/+$/, ''),
     agentSugaUrl: String(env.AGENT_SUGA_URL || '').trim().replace(/\/+$/, ''),
     heartbeatEnabled: String(env.AZURE_HEARTBEAT || 'on').trim().toLowerCase() !== 'off',
     writeThroughEnabled: String(env.AZURE_WRITE_THROUGH || 'on').trim().toLowerCase() !== 'off',
