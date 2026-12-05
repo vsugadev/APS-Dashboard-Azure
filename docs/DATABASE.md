@@ -210,3 +210,22 @@ saveAccessControl), `ctaSelection` (Teacher_Availability_Selection; key Week ID 
 - `saveAccessControl` builds its answer again after the save, because the copied `getAccessControl` reads the switches from the data source.
 - Tests: `test/classes.parity.test.ts` "v0.28.0 tables" (same answers and sheets as Code.gs; the readers update at once); Apps Script `test/azuretables.js` (8).
 
+## Attendance in Azure SQL (v0.40.0) — step 1 of "Attendance owned by Azure SQL"
+
+Every attendance week sheet (`AWKnnATT`, Week 1 from 2026-09-11) is imported into Azure SQL and checked, week by week.
+
+| Table | One row per | Columns |
+| --- | --- | --- |
+| `dbo.attendance_record` | class, date, person, role (the Code.gs key) | `rec_key`, `week_sheet`, `course_id`, `att_date`, `email`, `role`, `cells` (the sheet row as JSON), `row_hash`, `updated_at` |
+| `dbo.attendance_week_check` | week sheet | `checked_at`, `status` (MATCH / MISMATCH / NO_SHEET / ERROR), `detail` (counts and a sample, JSON) |
+
+- **When:** every `ATT_SQL_MINUTES` (default 15; 0 = off), first run 2 minutes after a start. Needs Azure SQL and `ATTENDANCE_SPREADSHEET_ID`.
+  An Admin can start a run with **Check now**.
+- **How:** the Google sheet is still the source of truth (Apps Script writes it). Each run reads every week sheet, writes only the
+  differences to SQL in one transaction per week, reads SQL back and records the result. A week sheet that disappeared is reported
+  (NO_SHEET) and kept in SQL. Nothing is written to Google.
+- **Where to look:** Dashboard → Attendance → under the sync status and diagnostics, **Attendance in Azure SQL** (Admin / Super Admin only):
+  "all N weeks match", rows in SQL, last check, and a week-by-week table. Log lines start with `[AttendanceSQL]`.
+- **Gate for step 2:** every week matches for 7 days.
+- **SQL check by hand:** `SELECT week_sheet, COUNT(*) FROM dbo.attendance_record GROUP BY week_sheet ORDER BY week_sheet;` and
+  `SELECT week_sheet, status, checked_at FROM dbo.attendance_week_check ORDER BY week_sheet;`

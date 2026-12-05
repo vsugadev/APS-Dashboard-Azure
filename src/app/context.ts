@@ -39,6 +39,8 @@ export interface AppContext {
   feedback?: import('../parallel/parallelRun').FeedbackStore;
   /** v0.27.0: tables owned by Azure SQL, mirrored to the Google Sheets (TABLES_OWNER) — absent otherwise. */
   tables?: import('../db/tablesOwner').TablesOwner;
+  /** v0.40.0: attendance week sheets imported into Azure SQL and checked (ATT_SQL_MINUTES) — absent without a database. */
+  attSql?: import('../db/attendanceSql').AttendanceSql;
 }
 
 export type SignInResult = { ok: true; token: string; user: UserPayload } | { ok: false; code: string; email?: string; message?: string };

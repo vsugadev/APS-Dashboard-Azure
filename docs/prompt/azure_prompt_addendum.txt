@@ -673,3 +673,12 @@ header is longer, or Code.gs fails quietly in the mock.
 - v0.39.2: ASK SUGA LOOK + STUDENTS. aps-suga.js pill (saffron gradient, avatar public/aps-suga-avatar.gif, still .png for reduced motion)
   at right:84px bottom:23px beside #chatToggleBtn; body.aps-chat-open (MutationObserver on #chatPanel.open) moves pill + panel to right:340px;
   phone (<=600px): pill above the bubble, hidden while the chat panel is open. SUGA_CHAT_ROLES = AGENT_ROLES + student; dashRole sent to Agent Suga.
+- v0.40.0: ATTENDANCE IN AZURE SQL (step 1 of "Attendance owned by Azure SQL"). src/db/attendanceSql.ts: every AWKnnATT week sheet
+  (attendance book; not OLD_ backups) is read from Google every ATT_SQL_MINUTES (default 15, 0 = off; needs Azure SQL + ATTENDANCE_SPREADSHEET_ID),
+  5 sheets per read, and imported into dbo.attendance_record (rec_key = Code.gs attRecordKey_ courseId|yyyy-MM-dd|email lower|role, week_sheet,
+  course_id, att_date, email, role, cells JSON, row_hash sha1, updated_at). Sheet = source of truth in this step: only differences written
+  (insert / update / delete in one transaction per week), then read back; dbo.attendance_week_check keeps one row per week (MATCH / MISMATCH /
+  NO_SHEET / ERROR, rows in sheet and SQL, added / changed / removed, missing / different / extra, a sample without e-mails). A week sheet that
+  disappeared is never deleted from SQL. One run at a time. Calls attendanceSqlStatus / attendanceSqlCheckNow — Admin / Super Admin only
+  (session role); public/aps-att-sql.js shows "Attendance in Azure SQL" under #attSyncDiagnostics with a week table and "Check now".
+  Screens still read attendance as before (step 4 switches them to SQL). Nothing is written to Google.

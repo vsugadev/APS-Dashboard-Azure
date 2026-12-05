@@ -22,6 +22,8 @@ import { registerWrites } from './api/endpoints/writes';
 import { mountReverseBridge } from './api/bridge';
 import { mountAgentApi } from './api/agentApi';
 import { registerSuga, sugaReady } from './api/endpoints/suga';
+import { registerAttendanceSql } from './api/endpoints/attendanceSql';
+import { AttendanceSql, MssqlAttStore } from './db/attendanceSql';
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const APP_VERSION: string = (() => { try { return String(require(path.join(__dirname, '..', '..', 'package.json')).version || ''); } catch { return ''; } })();
 import { DurableSessionStore, MssqlSessionDb } from './auth/sqlSessions';
@@ -72,6 +74,7 @@ export function buildRegistry(fetchImpl?: FetchLike): Registry {
   registerWrites(reg, fetchImpl); // write phase step 1: Admin settings saves → Apps Script (signed bridge)
   registerParallelRun(reg); // v0.21.0: azureReportDifference (parallel run)
   registerSuga(reg, fetchImpl); // v0.38.0: Agent Suga chat panel (sugaChat / sugaChatStatus)
+  registerAttendanceSql(reg); // v0.40.0: attendance week sheets in Azure SQL (attendanceSqlStatus / attendanceSqlCheckNow, Admin only)
   return reg;
 }
 
@@ -170,7 +173,7 @@ export function createApp(ctx: AppContext, page: DashboardPage | null, reg: Regi
     res.setHeader('Cache-Control', 'no-store');
     const parallel = ctx.cfg.parallelRunOn ? { officialUrl: ctx.cfg.parallelRunOfficialUrl || ctx.cfg.appsScriptBridgeUrl }
       : ctx.cfg.reportProblems ? { officialUrl: '', mode: 'live' as const } : null; // v0.25.2: live "Report a problem"
-    res.type('html').send(page.render({ authUrl, ...boot, ticket, parallel, suga: sugaReady(ctx) })); // v0.38.0: chat panel script
+    res.type('html').send(page.render({ authUrl, ...boot, ticket, parallel, suga: sugaReady(ctx), attSql: !!ctx.attSql })); // v0.38.0: chat panel script; v0.40.0: attendance SQL panel
   };
 
   app.get('/', async (req, res) => {
@@ -351,5 +354,13 @@ if (require.main === module) {
       void lp.load().then(() => { lp.start(); setTimeout(() => { void warmUp(ctx, { main: MAIN_SHEETS, attendance: ATTENDANCE_SHEETS }); }, 20_000).unref?.(); });
     }
     if (ctx.data instanceof DbBackedDataSource) { const db = ctx.data; void startDatabase(ctx, db.storeRef(), db, cfg.dbSyncMinutes * 60_000).catch(() => null).then(() => startCopies(ctx, db.storeRef(), db, cfg.dbSyncMinutes * 60_000)).then((x) => { copySyncs = x; }); }
+    // v0.40.0: every attendance week sheet imported into dbo.attendance_record and checked (ATT_SQL_MINUTES; 0 = off)
+    if (ctx.data instanceof DbBackedDataSource && cfg.attSqlMinutes > 0 && cfg.attendanceSpreadsheetId) {
+      const db = ctx.data;
+      const job = new AttendanceSql(backgroundSource(db.innerSource()), new MssqlAttStore(() => (db.storeRef() as unknown as MssqlSheetStore).connectPool()));
+      ctx.attSql = job;
+      job.start(cfg.attSqlMinutes * 60_000);
+      console.log('[AttendanceSQL] attendance week sheets imported into Azure SQL and checked every ' + cfg.attSqlMinutes + ' min (first run in 2 min).');
+    }
   });
 }

@@ -59,6 +59,11 @@
     if (!lastToken) { onErr(new Error('Please sign in first, then report the difference.')); return; }
     call('azureReportDifference', [lastToken, payload], onOk, onErr, undefined, false);
   };
+  /** v0.40.0 Attendance in Azure SQL panel (public/aps-att-sql.js): Admin / Super Admin only — the server checks the role. */
+  window.apsAttSql = {
+    status: function (onOk, onErr) { if (!lastToken) { onErr(new Error('not signed in')); return; } call('attendanceSqlStatus', [lastToken], onOk, onErr, undefined, false); },
+    checkNow: function (onOk, onErr) { if (!lastToken) { onErr(new Error('not signed in')); return; } call('attendanceSqlCheckNow', [lastToken], onOk, onErr, undefined, false); }
+  };
   /** v0.38.0 Agent Suga chat panel (public/aps-suga.js): the same session as the page's own calls; nothing before sign-in. */
   window.apsSuga = {
     ready: function () { return !!lastToken; },

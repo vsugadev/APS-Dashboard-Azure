@@ -1,0 +1,85 @@
+/*
+ * "Attendance in Azure SQL" panel for the APS Dashboard on Azure (v0.40.0). Added by the Azure page only (render.ts, when the
+ * import runs); the Apps Script dashboard is unchanged. Shown under Attendance → sync status → diagnostics, for Admin / Super
+ * Admin only: the server's attendanceSqlStatus decides (window.apsAttSql in aps-gas-shim.js, the page's own session).
+ * One line per week sheet (AWKnnATT): rows in the sheet, rows in Azure SQL, and whether every row matches. "Check now" starts an
+ * import + check at once. Everything is shown as text (never as HTML from the server).
+ */
+(function () {
+  'use strict';
+  if (window.__apsAttSqlLoaded) return; window.__apsAttSqlLoaded = true;
+  var allowed = null, busy = false, poll = null;
+
+  function el(tag, css, text) { var e = document.createElement(tag); if (css) e.style.cssText = css; if (text !== undefined) e.textContent = text; return e; }
+  function n(x) { return Number(x || 0).toLocaleString(); }
+  function when(iso) { if (!iso) return '-'; var d = new Date(iso); return isNaN(d) ? String(iso) : d.toLocaleString(); }
+  var COLORS = { MATCH: '#1e7d32', MISMATCH: '#c62828', ERROR: '#c62828', NO_SHEET: '#8a6d00' };
+
+  function render(box, s) {
+    box.textContent = '';
+    var t = s.totals || { weeks: 0, matched: 0, sheetRows: 0, sqlRows: 0 };
+    var head = el('div', 'font-size:13px;margin:10px 0 4px;');
+    head.appendChild(el('b', '', 'Attendance in Azure SQL: '));
+    if (!s.enabled) { head.appendChild(document.createTextNode('not switched on (app setting ATT_SQL_MINUTES, Azure SQL and ATTENDANCE_SPREADSHEET_ID are needed).')); box.appendChild(head); return; }
+    var all = t.weeks > 0 && t.matched === t.weeks;
+    var sum = el('span', 'color:' + (all ? COLORS.MATCH : t.weeks ? COLORS.MISMATCH : '#555') + ';font-weight:600;',
+      t.weeks ? (all ? 'all ' + t.weeks + ' weeks match' : t.matched + ' of ' + t.weeks + ' weeks match') : 'not checked yet');
+    head.appendChild(sum);
+    head.appendChild(document.createTextNode(' · ' + n(t.sqlRows) + ' rows in SQL · last check ' + when(s.lastRun && s.lastRun.at) + (s.running ? ' · checking now…' : '')));
+    var btn = el('button', 'margin-left:8px;font-size:12px;padding:2px 10px;cursor:pointer;', s.running ? 'Checking…' : 'Check now');
+    btn.type = 'button'; btn.disabled = !!s.running || busy;
+    btn.onclick = function () {
+      busy = true; btn.disabled = true; btn.textContent = 'Checking…';
+      window.apsAttSql.checkNow(function (r) { busy = false; if (r && r.started === false) btn.title = r.reason || ''; startPoll(box); },
+        function (e) { busy = false; btn.disabled = false; btn.textContent = 'Check now'; btn.title = (e && e.message) || ''; });
+    };
+    head.appendChild(btn);
+    box.appendChild(head);
+    if (s.lastRun && s.lastRun.error && !all) box.appendChild(el('div', 'font-size:12px;color:' + COLORS.MISMATCH + ';', 'Last run: ' + s.lastRun.error));
+    var weeks = s.weeks || [];
+    if (!weeks.length) return;
+    var det = el('details', 'font-size:12px;');
+    if (!all) det.open = true;
+    det.appendChild(el('summary', 'cursor:pointer;color:#555;', 'Week by week (' + weeks.length + ')'));
+    var tb = el('table', 'border-collapse:collapse;margin-top:6px;font-size:12px;');
+    var hr = el('tr');
+    ['Week', 'Sheet rows', 'SQL rows', 'Status', 'Last import', 'Checked'].forEach(function (h) { hr.appendChild(el('th', 'text-align:left;padding:2px 10px 2px 0;border-bottom:1px solid #ddd;', h)); });
+    tb.appendChild(hr);
+    weeks.forEach(function (w) {
+      var tr = el('tr');
+      var st = w.status === 'MATCH' ? 'Match' : w.status === 'NO_SHEET' ? 'Sheet not found (kept in SQL)' : w.status === 'ERROR' ? 'Error: ' + (w.error || '') : 'Mismatch: ' + w.missing + ' missing, ' + w.different + ' different, ' + w.extra + ' extra';
+      var imp = (w.added || w.changed || w.removed) ? (w.added + ' added, ' + w.changed + ' changed, ' + w.removed + ' removed') : 'no changes';
+      [w.week, n(w.sheetRows), n(w.sqlRows), st, imp, when(w.checkedAt)].forEach(function (v, i) {
+        tr.appendChild(el('td', 'padding:2px 10px 2px 0;' + (i === 3 ? 'color:' + (COLORS[w.status] || '#555') + ';' : ''), String(v)));
+      });
+      tb.appendChild(tr);
+    });
+    var wrap = el('div', 'overflow-x:auto;max-width:100%;'); wrap.appendChild(tb); det.appendChild(wrap); // phones: the table scrolls, the page does not
+    if (weeks.some(function (w) { return w.duplicates || w.skipped; })) det.appendChild(el('div', 'color:#555;margin-top:4px;', 'Duplicate rows in a sheet are counted once (as Apps Script does); rows without a class, date, e-mail or role are skipped.'));
+    box.appendChild(det);
+  }
+
+  function load(box) {
+    window.apsAttSql.status(function (s) {
+      allowed = !!(s && s.allowed);
+      if (!allowed) { box.remove(); return; }
+      render(box, s);
+      if (!s.running && poll) { clearInterval(poll); poll = null; }
+    }, function () { /* not signed in yet or offline: try again on the next visit */ });
+  }
+  function startPoll(box) { if (poll) clearInterval(poll); load(box); poll = setInterval(function () { if (!document.body.contains(box)) { clearInterval(poll); poll = null; return; } load(box); }, 5000); }
+
+  function attach() {
+    if (allowed === false || !window.apsAttSql) return;
+    var diag = document.getElementById('attSyncDiagnostics');
+    if (!diag || document.getElementById('apsAttSqlPanel')) return;
+    var box = el('div'); box.id = 'apsAttSqlPanel';
+    diag.parentNode.insertBefore(box, diag.nextSibling);
+    load(box);
+  }
+  function boot() {
+    attach();
+    try { new MutationObserver(function () { attach(); }).observe(document.body, { childList: true, subtree: true }); } catch (e) { setInterval(attach, 3000); }
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+})();
