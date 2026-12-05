@@ -1,10 +1,10 @@
 {
-  "copiedAt": "2026-12-03T00:00:00.000Z",
-  "from": "APS-Classroom-Dashboard (release r154 = r153 + settings owned by Azure SQL: six save hooks in Code.gs, the settings store in AzureBridge.gs)",
+  "copiedAt": "2026-12-05T00:00:00.000Z",
+  "from": "APS-Classroom-Dashboard (release r155 = r154 + attendance sync retries a week sheet after a lock timeout; \"Recovered\" / \"Resolved\" diagnostics)",
   "files": {
     "Code.gs": {
-      "bytes": 2065982,
-      "md5": "5e0b20f5df308503af1d6b1879270509"
+      "bytes": 2068712,
+      "md5": "631a5b370a9780c06ce527de5fac258b"
     },
     "Dashboard.html": {
       "bytes": 1471429,

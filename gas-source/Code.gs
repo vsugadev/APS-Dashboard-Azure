@@ -9046,6 +9046,38 @@ function bulkOverrideAttendance(sessionToken, params) {
  *  error that would abort the rest of that course's (or another course's)
  *  sync (requirement 19).
  * ------------------------------------------------------------------- */
+/** r155: tries per week sheet when the script lock is busy (see syncAttendanceForAllCourses_ step 4). */
+var ATTENDANCE_SYNC_LOCK_ATTEMPTS = 3;
+/** r155: week sheets whose last write failed: { AWK13ATT: { at, error } } — cleared (with a "Resolved" diagnostic) once written. */
+var ATTENDANCE_SYNC_PENDING_KEY = 'attendanceSyncPendingSheets_v1';
+
+/** r155: true for Apps Script's "Lock timeout: another process was holding the lock for too long." (and its variants). */
+function attIsLockTimeout_(e) {
+  var m = String((e && e.message) ? e.message : e || '');
+  return /lock timeout|holding the lock|could not obtain lock|too many lockservice/i.test(m);
+}
+function attReadPendingWeekSheets_() {
+  try { var raw = PropertiesService.getScriptProperties().getProperty(ATTENDANCE_SYNC_PENDING_KEY); var o = raw ? JSON.parse(raw) : {}; return (o && typeof o === 'object') ? o : {}; }
+  catch (e) { return {}; }
+}
+function attMarkPendingWeekSheet_(sheetName, error) {
+  try {
+    var o = attReadPendingWeekSheets_();
+    if (!o[sheetName]) o[sheetName] = { at: new Date().toISOString(), error: String(error || '').slice(0, 200) };
+    PropertiesService.getScriptProperties().setProperty(ATTENDANCE_SYNC_PENDING_KEY, JSON.stringify(o));
+  } catch (e) { /* best-effort */ }
+}
+function attResolvePendingWeekSheet_(sheetName) {
+  try {
+    var o = attReadPendingWeekSheets_();
+    if (!o[sheetName]) return;
+    var since = o[sheetName].at;
+    delete o[sheetName];
+    PropertiesService.getScriptProperties().setProperty(ATTENDANCE_SYNC_PENDING_KEY, JSON.stringify(o));
+    logAttendanceSyncDiagnostic_('Resolved — week sheet ' + sheetName + ' is now written; the error logged at ' + since + ' no longer applies.');
+  } catch (e) { /* best-effort */ }
+}
+
 function logAttendanceSyncDiagnostic_(message) {
   console.error('[Attendance Sync] ' + message);
   try {
@@ -9682,13 +9714,25 @@ function syncAttendanceForAllCourses_(opts) {
       anySheetSkipped = true;
       return;
     }
-    try {
-      summary.rowsWritten += upsertAttendanceRecordsForWeekSheet_(sheetName, bySheet[sheetName]);
-      sheetOk[sheetName] = true;
-      summary.weekSheetsWritten.push(sheetName);
-    } catch (e) {
-      anySheetSkipped = true;
-      logAttendanceSyncDiagnostic_('Attendance Sync Error — week sheet ' + sheetName + ' could not be written: ' + ((e && e.message) ? e.message : String(e)));
+    // r155: a lock timeout (another Apps Script run holding the script lock, e.g. a teacher's override or another job) is
+    // retried up to 3 times in this run, inside the time budget, instead of waiting for the next sync.
+    for (var attempt = 1; attempt <= ATTENDANCE_SYNC_LOCK_ATTEMPTS; attempt++) {
+      try {
+        summary.rowsWritten += upsertAttendanceRecordsForWeekSheet_(sheetName, bySheet[sheetName]);
+        sheetOk[sheetName] = true;
+        summary.weekSheetsWritten.push(sheetName);
+        if (attempt > 1) logAttendanceSyncDiagnostic_('Recovered — week sheet ' + sheetName + ' written on attempt ' + attempt + ' after a lock wait.');
+        attResolvePendingWeekSheet_(sheetName);
+        break;
+      } catch (e) {
+        var msg = (e && e.message) ? e.message : String(e);
+        var canRetry = attIsLockTimeout_(e) && attempt < ATTENDANCE_SYNC_LOCK_ATTEMPTS && (Date.now() - startedMs + attempt * 5000) < ATTENDANCE_SYNC_TIME_BUDGET_MS;
+        if (canRetry) { Utilities.sleep(attempt * 5000); continue; }
+        anySheetSkipped = true;
+        attMarkPendingWeekSheet_(sheetName, msg);
+        logAttendanceSyncDiagnostic_('Attendance Sync Error — week sheet ' + sheetName + ' could not be written' + (attempt > 1 ? ' (after ' + attempt + ' attempts)' : '') + ': ' + msg + ' — it is written again by the next sync.');
+        break;
+      }
     }
   });
 
