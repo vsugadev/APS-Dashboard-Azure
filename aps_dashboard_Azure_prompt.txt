@@ -4,7 +4,7 @@
 #   Part A source : ..\APS-Classroom-Dashboard\CURRENT_PROD_CODE\aps_dashboard_generic_claude_prompt.txt
 #   Part A md5    : 422baae2530bb9008d76a546102ccd5c
 #   Part B source : docs\prompt\azure_prompt_addendum.txt
-#   Part B md5    : 6e475797b05864ef39a62549a0612697
+#   Part B md5    : bded2d97be89c01be8e2ba81e93662e8
 ##############################################################################
 
 # PART A — Generic APS Dashboard prompt (copied word for word; applies in full)
@@ -1432,3 +1432,17 @@ header is longer, or Code.gs fails quietly in the mock.
   samples carry no e-mail. MssqlShadowRunStore.recent(job, n); ctx.nativeShadow; attendanceSqlStatus adds shadow { configured, runs (14), streak,
   lastSevenMatch } and aps-att-sql.js shows "Azure attendance sync (shadow): x of the last 7 run(s) match · n in a row (7 in a row = step 2 gate)".
   Needs apsDailyAttendanceSync in NATIVE_SHADOW and AZURE_TIMED_JOBS (the shadow runs a minute after Apps Script's daily run, in a quiet moment).
+- v0.41.0 (Apps Script r156): STEP 3 — ATTENDANCE OWNED BY AZURE SQL, by name only: TABLES_OWNER=…,attendance on Azure AND in Apps Script.
+  tablesOwner.ts: SheetDef.pattern = a SHEET FAMILY (every sheet whose name matches is owned; namesOf(t) = fixed names + members found in
+  Azure SQL / Google / saves); TableDef.scriptProps = Script Properties a native run may set (sent with the mirror as scriptProps; Apps Script
+  applies only the same list). Table attendance (book attendance): Attendance_Summary [0,3,4]@11, Attendance_Audit_Log (append-only),
+  Course_Meet_Link_Detected [0]@5, AWKnnATT /^AWK\d{2,}ATT$/ [Course ID, Date, Email, Role]@20 (Last Updated); fns editAttendanceRecordStatus,
+  bulkOverrideAttendance. dbData.readValues answers owned sheets from Azure SQL (attendance screens read the owned grids). mirrorStatus sent
+  20 sheets per call. src/db/attendanceOwner.ts AttendanceOwnerSync: runs Code.gs syncAttendanceForAllCourses_({full}) natively (runNativeJob
+  apsDailyAttendanceSync) with the dashboard's data source; the slow part runs outside the table lock, then saveTable stores the owned dirty
+  sheets (a version that moved meanwhile = an override → the run starts again); sync Script Properties queued; one run at a time. Runs at the
+  AZURE_TIMED_JOBS slot of apsDailyAttendanceSync (instead of the bridge job), on "Sync Attendance Now" (forceSyncAttendanceNow, Admin /
+  Super Admin) and on reverse action attSync (Apps Script triggers; answered at once). Code.gs r156: override hooks (apsTablesForward_) and
+  apsAttendanceForward_ at the top of syncAttendanceForAllCourses_ (null = run here as the backup). Panel: "Attendance owner" line.
+  Leave "Excused" (lvAttendance) still writes the Sheet in Apps Script; the next check merges it.
+

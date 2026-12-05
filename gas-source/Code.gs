@@ -8840,6 +8840,8 @@ function getAttendanceAuditLog(sessionToken, filters) {
  * script lock as the sync upsert.
  */
 function editAttendanceRecordStatus(sessionToken, courseId, dateStr, email, role, newStatus, reason) {
+  var tblFw_ = typeof apsTablesForward_ === 'function' ? apsTablesForward_('editAttendanceRecordStatus', sessionToken, arguments) : null; // r156: attendance owned by Azure SQL (AzureBridge.gs)
+  if (tblFw_) return tblFw_.value;
   apsRequireTabForToken_(sessionToken, 'attendance'); // r56: Admin Control → Access Control
   var session = requireValidSession_(sessionToken);
   var courses = readAllCoursesFromCache_();
@@ -8963,6 +8965,8 @@ function editAttendanceRecordStatus(sessionToken, courseId, dateStr, email, role
  * then the overall % summary is rebuilt. Runs under the script lock.
  */
 function bulkOverrideAttendance(sessionToken, params) {
+  var tblFw_ = typeof apsTablesForward_ === 'function' ? apsTablesForward_('bulkOverrideAttendance', sessionToken, arguments) : null; // r156: attendance owned by Azure SQL (AzureBridge.gs)
+  if (tblFw_) return tblFw_.value;
   apsRequireTabForToken_(sessionToken, 'attendance'); // r56: Admin Control → Access Control
   var session = requireValidSession_(sessionToken);
   var viewer = { email: session.email, role: session.role };
@@ -9523,6 +9527,10 @@ function syncAttendanceForAllCourses(opts) {
   return syncAttendanceForAllCourses_(opts);
 }
 function syncAttendanceForAllCourses_(opts) {
+  // r156: with attendance owned by Azure SQL (TABLES_OWNER=…,attendance) the sync runs on Azure and is stored there first; this project
+  // runs it only when Azure cannot be reached (Code.gs stays the backup — Azure merges the result at its next check).
+  var attFw_ = typeof apsAttendanceForward_ === 'function' ? apsAttendanceForward_(opts && opts.full ? 'full sync' : 'scheduled sync') : null;
+  if (attFw_) return attFw_.value;
   // Time-driven triggers pass an event object here; only an explicit { full: true } (Sync Attendance Now) is a full refresh.
   var full = !!(opts && opts.full === true);
   var startedMs = Date.now();

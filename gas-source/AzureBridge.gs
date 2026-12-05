@@ -1,5 +1,5 @@
 /**
- * AzureBridge.gs — APS Classroom Dashboard r122 (r127: + the r123 Teacher Copy / Send to Student settings in the export list; r131: heartbeat action; r132: write-through of Admin settings saves; r133: read-through of the remaining read screens; r134: teacher class-card write-through + the REVERSE bridge for Special Classes owned by Azure SQL; r135: every remaining dashboard action + Promise results + large uploads; r136: chat owned by Azure SQL; r137: live Google Meet class status for Azure + jobs run on Azure's timetable; r138: + classMeetEndedMarkMap in the export list; r139: email jobs sent by Azure — action mailJob + SPECIAL_CLASS_COURSE_IDS / CLASSROOM_TYPE_OVERRIDES in the export list; r140: shadow comparison — the read screens Azure compares with this project during the parallel run; r141: the fixed-time daily / weekly jobs on Azure's timetable; r142: + the Tamil Thadam / quiz material / daily summary spreadsheet IDs in the export list; r143: + School Leave admin, Temp Teacher, Examination announcement / publish and letter actions in the call / read lists; r144: + Head Master & Vice Principal saves; r145: tables owned by Azure SQL with the Google Sheet kept as the live backup — actions mirror / mirrorStatus / mirrorRead + apsTablesForward_; r146: + Head Master & VP access, Access Control and the weekly Teacher Availability form as owned tables; r147: + the settings / state the daily syncs read, so Azure's native shadow runs see what Apps Script sees; r148: reverse-bridge text signed as pure ASCII; r149: + TAMIL_THADAM_CERTIFICATE_YEARS in the export list — screens moved to Azure; r150: Tickets as an owned table (by name only) + action tkAttach for their attachments; r151: Apply Leave as an owned table (by name only) + action lvAttendance for a student's attendance; r152: School Leave / parent feedback / Teacher Appreciation settings as owned tables + AZURE_PRIMARY=redirect; r153: five Classroom-reading screens answered by Azure; r154: settings (Script Properties) written only by six dashboard saves can be owned by Azure SQL — TABLES_OWNER=…,settings). A separate file of the SAME Dashboard Apps Script project (globals are
+ * AzureBridge.gs — APS Classroom Dashboard r122 (r127: + the r123 Teacher Copy / Send to Student settings in the export list; r131: heartbeat action; r132: write-through of Admin settings saves; r133: read-through of the remaining read screens; r134: teacher class-card write-through + the REVERSE bridge for Special Classes owned by Azure SQL; r135: every remaining dashboard action + Promise results + large uploads; r136: chat owned by Azure SQL; r137: live Google Meet class status for Azure + jobs run on Azure's timetable; r138: + classMeetEndedMarkMap in the export list; r139: email jobs sent by Azure — action mailJob + SPECIAL_CLASS_COURSE_IDS / CLASSROOM_TYPE_OVERRIDES in the export list; r140: shadow comparison — the read screens Azure compares with this project during the parallel run; r141: the fixed-time daily / weekly jobs on Azure's timetable; r142: + the Tamil Thadam / quiz material / daily summary spreadsheet IDs in the export list; r143: + School Leave admin, Temp Teacher, Examination announcement / publish and letter actions in the call / read lists; r144: + Head Master & Vice Principal saves; r145: tables owned by Azure SQL with the Google Sheet kept as the live backup — actions mirror / mirrorStatus / mirrorRead + apsTablesForward_; r146: + Head Master & VP access, Access Control and the weekly Teacher Availability form as owned tables; r147: + the settings / state the daily syncs read, so Azure's native shadow runs see what Apps Script sees; r148: reverse-bridge text signed as pure ASCII; r149: + TAMIL_THADAM_CERTIFICATE_YEARS in the export list — screens moved to Azure; r150: Tickets as an owned table (by name only) + action tkAttach for their attachments; r151: Apply Leave as an owned table (by name only) + action lvAttendance for a student's attendance; r152: School Leave / parent feedback / Teacher Appreciation settings as owned tables + AZURE_PRIMARY=redirect; r153: five Classroom-reading screens answered by Azure; r154: settings (Script Properties) written only by six dashboard saves can be owned by Azure SQL — TABLES_OWNER=…,settings; r156: attendance owned by Azure SQL — TABLES_OWNER=…,attendance: week sheets as a sheet family, overrides saved on Azure, the sync run on Azure (apsAttendanceForward_ / reverse action attSync), its Script Properties mirrored here). A separate file of the SAME Dashboard Apps Script project (globals are
  * shared across .gs files; it reuses the Parent Portal bridge helpers portalErr_ / portalHex_ and zhSafeErr_).
  * Kept out of Code.gs so adding / removing the Azure bridge never touches the main file.
  */
@@ -765,7 +765,15 @@ var APS_TABLES_ = {
   // r154 (Azure v0.36.0): settings (Script Properties) written only by these saves — by name only; their audit rows are appended here
   settings: { book: 'main', sheets: ['__APS_SETTINGS__'],
     fns: ['setRosterHiddenStaffVisible', 'acceptStudentLoginNotice', 'setTeacherAppreciationEmails', 'saveMissingGradingConfig', 'saveSpecialClassesSettings', 'generateAnnouncementId'],
-    optIn: true, appends: ['AM_Audit_Log', 'TEACHER_APPRECIATION_CONFIG_AUDIT', 'APS_SPECIAL_CLASSES_AUDIT'] }
+    optIn: true, appends: ['AM_Audit_Log', 'TEACHER_APPRECIATION_CONFIG_AUDIT', 'APS_SPECIAL_CLASSES_AUDIT'] },
+  // r156 (Azure v0.41.0): attendance — every week sheet (AWKnnATT), the overall summary, the override audit log and the detected Meet codes.
+  // By name only (TABLES_OWNER=…,attendance). Overrides are saved on Azure; the sync runs on Azure (apsAttendanceForward_) and is mirrored here;
+  // the sync's Script Properties come with the mirror (scriptProps, this list only).
+  attendance: { book: 'attendance', sheets: ['Attendance_Summary', 'Attendance_Audit_Log', 'Course_Meet_Link_Detected'],
+    families: { AWKnnATT: '^AWK\\d{2,}ATT$' },
+    fns: ['editAttendanceRecordStatus', 'bulkOverrideAttendance'], optIn: true,
+    scriptProps: ['attendanceFinalizedThrough_v3', 'attendanceFullRefreshCursor_v1', 'attendanceSyncLastError', 'attendanceLastSyncSummary_v1',
+      'attendanceSyncDiagnostic_v1', 'attendanceSyncPendingSheets_v1'] }
 };
 var APS_TBL_V_ = 'APS_TBL_V_', APS_TBL_H_ = 'APS_TBL_H_';
 
@@ -778,7 +786,40 @@ function apsTablesOwned_() {
   return Object.keys(APS_TABLES_).filter(function (k) { return parts.indexOf(k) > -1; });
 }
 function apsTableOfFn_(fn) { var key = null; Object.keys(APS_TABLES_).forEach(function (k) { if (APS_TABLES_[k].fns.indexOf(fn) > -1) key = k; }); return key; }
-function apsTableOfSheet_(name) { var key = null; Object.keys(APS_TABLES_).forEach(function (k) { if (APS_TABLES_[k].sheets.indexOf(name) > -1) key = k; }); return key; }
+function apsTableOfSheet_(name) {
+  var key = null;
+  Object.keys(APS_TABLES_).forEach(function (k) {
+    var t = APS_TABLES_[k];
+    if (t.sheets.indexOf(name) > -1) key = k;
+    else if (t.families) Object.keys(t.families).forEach(function (f) { if (new RegExp(t.families[f]).test(String(name))) key = k; }); // r156: sheet families
+  });
+  return key;
+}
+/** r156: Script Properties a native run on Azure set (only the table's own scriptProps list); null = delete. */
+function apsTblApplyScriptProps_(key, sp) {
+  var allowed = (APS_TABLES_[key] && APS_TABLES_[key].scriptProps) || [];
+  if (!sp || typeof sp !== 'object' || !allowed.length) return;
+  var props = PropertiesService.getScriptProperties(), set = {}, n = 0;
+  Object.keys(sp).forEach(function (k) {
+    if (allowed.indexOf(k) === -1) return;
+    var v = sp[k];
+    if (v === null || v === undefined) props.deleteProperty(k); else { set[k] = String(v).slice(0, 9000); n++; }
+  });
+  if (n) props.setProperties(set);
+}
+/**
+ * r156: called first by Code.gs syncAttendanceForAllCourses_. With attendance owned by Azure SQL the sync runs on Azure (signed reverse
+ * action attSync — Azure starts it and answers at once). null = run it here as before: attendance is not owned, or Azure cannot be
+ * reached / is not the owner (Azure merges what this run writes into Azure SQL at its next check).
+ */
+function apsAttendanceForward_(reason) {
+  if (apsTablesOwned_().indexOf('attendance') === -1) return null;
+  try {
+    var r = azureReverseCall_({ action: 'attSync', v: 1, reason: String(reason || 'trigger').slice(0, 60) });
+    if (r && r.value) return { value: { mode: 'ON_AZURE', azure: r.value, note: 'The attendance sync runs on Azure (Azure SQL owns attendance). Open the Azure dashboard to see the result.' } };
+  } catch (e) { console.warn('[Attendance] Azure did not take the sync (' + String(e && e.message || e).slice(0, 80) + ') — it runs here; Azure merges the result at its next check.'); }
+  return null;
+}
 function apsTblSheet_(name, create) {
   var t = APS_TABLES_[apsTableOfSheet_(name)];
   var ss = t.book === 'attendance' ? getAttendanceWorkbook_() : getWorkbook_();
@@ -947,6 +988,7 @@ function azureBridgeMirror_(req) {
     var st = apsTblState_(name), props = PropertiesService.getScriptProperties();
     if (mode !== 'ack' && version <= st.v) { // already has this version (a retry) — only the realtime entries, if any
       apsTblApplyProps_(key, req.props);
+      apsTblApplyScriptProps_(key, req.scriptProps); // r156
       return { version: st.v, hash: st.h, skipped: true };
     }
     if (key === 'settings') return apsSetMirror_(req, st, version, mode); // r154
@@ -966,6 +1008,8 @@ function azureBridgeMirror_(req) {
         var r = Math.floor(Number(x && x[0]) || 0), vals = x && x[1];
         if (r >= 1 && Array.isArray(vals) && vals.length) {
           if (sh.getMaxColumns() < vals.length) sh.insertColumnsAfter(sh.getMaxColumns(), vals.length - sh.getMaxColumns());
+          if (sh.getMaxRows() < r) sh.insertRowsAfter(sh.getMaxRows(), r - sh.getMaxRows());
+          if (key === 'attendance') sh.getRange(r, 1, 1, vals.length).setNumberFormat('@'); // r156: text, as Code.gs attWriteTextRows_ writes (long class IDs)
           sh.getRange(r, 1, 1, vals.length).setValues([vals]);
         }
       });
@@ -978,11 +1022,13 @@ function azureBridgeMirror_(req) {
       if (g.length && width) {
         if (sh.getMaxColumns() < width) sh.insertColumnsAfter(sh.getMaxColumns(), width - sh.getMaxColumns());
         if (sh.getMaxRows() < g.length) sh.insertRowsAfter(sh.getMaxRows(), g.length - sh.getMaxRows());
+        if (key === 'attendance') sh.getRange(1, 1, g.length, width).setNumberFormat('@'); // r156: text, as Code.gs attWriteTextRows_ writes (long class IDs)
         sh.getRange(1, 1, g.length, width).setValues(g);
       }
     }
     apsTblApplyProps_(key, req.props);
     apsTblApplyAppends_(key, req.appends); // r154
+    apsTblApplyScriptProps_(key, req.scriptProps); // r156
     var newHash = apsTblHash_(apsTblGrid_(sh));
     props.setProperties((function () { var o = {}; o[APS_TBL_V_ + name] = String(version); o[APS_TBL_H_ + name] = newHash; return o; })());
     apsTblInvalidate_(name);

@@ -24,6 +24,7 @@ import { mountAgentApi } from './api/agentApi';
 import { registerSuga, sugaReady } from './api/endpoints/suga';
 import { registerAttendanceSql } from './api/endpoints/attendanceSql';
 import { AttendanceSql, MssqlAttStore } from './db/attendanceSql';
+import { AttendanceOwnerSync, ownerDeps, ATT_JOB } from './db/attendanceOwner';
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const APP_VERSION: string = (() => { try { return String(require(path.join(__dirname, '..', '..', 'package.json')).version || ''); } catch { return ''; } })();
 import { DurableSessionStore, MssqlSessionDb } from './auth/sqlSessions';
@@ -318,6 +319,11 @@ if (require.main === module) {
       const db = ctx.data, owner = ctx.tables;
       owner.onMirrored = (_sheet, withProps) => { if (withProps) ctx.live.invalidate?.(); responseCache.clear(); };
       void owner.start((book, names) => backgroundSource(db.innerSource()).readSheets(book, names), cfg.tablesCheckSeconds * 1000);
+      // v0.41.0: attendance owned by Azure SQL (TABLES_OWNER=…,attendance) — the attendance sync runs here and is stored here first
+      if (owner.tables.some((t) => t.key === 'attendance')) {
+        ctx.attOwner = new AttendanceOwnerSync(owner, ownerDeps(ctx, googleApiFetcher(serviceAccountTokenProvider(cfg))));
+        console.log('[Attendance] attendance is OWNED by Azure SQL (TABLES_OWNER=…,attendance): the sync runs on Azure and is mirrored to the Google Sheet; overrides are saved here.');
+      }
       setInterval(() => { const st = owner.stats; if (st.saves || st.mirrorFails || st.fallbacks || st.adopted || st.merged) console.log('[Tables] last hour: ' + st.saves + ' save(s) in Azure SQL, ' + st.mirrors + ' mirrored to the Sheets' + (st.mirrorFails ? ', ' + st.mirrorFails + ' mirror retries' : '') + (st.conflicts ? ', ' + st.conflicts + ' re-run(s) after another instance saved' : '') + (st.fallbacks ? ', ' + st.fallbacks + ' passed to Apps Script' : '') + (st.adopted ? ', ' + st.adopted + ' Sheet change(s) adopted' : '') + (st.merged ? ', ' + st.merged + ' merged' : '') + (owner.pending().length ? '; mirror pending: ' + owner.pending().length : '') + '.'); owner.stats = { saves: 0, conflicts: 0, mirrors: 0, mirrorFails: 0, adopted: 0, merged: 0, fallbacks: 0 }; }, 3_600_000).unref?.();
     }
     { // Phase 4 step 1 (v0.17.0): repeating jobs on Azure's timetable (AZURE_JOBS + Apps Script APS_JOBS_ON_AZURE)
@@ -334,7 +340,13 @@ if (require.main === module) {
       if (timed.on.length && ctx.data instanceof DbBackedDataSource && bridgeUsable(cfg)) {
         const db = ctx.data;
         facts.timedJobs = timed.on;
-        const timedSched = new TimedJobScheduler(timed.on, new MssqlJobStore(() => (db.storeRef() as unknown as MssqlSheetStore).connectPool()), bridgeJobRunner(cfg.appsScriptBridgeUrl, cfg.appsScriptBridgeSecret),
+        const viaBridge = bridgeJobRunner(cfg.appsScriptBridgeUrl, cfg.appsScriptBridgeSecret);
+        // v0.41.0: with attendance owned by Azure SQL the attendance sync slot runs HERE (stored in Azure SQL first), not in Apps Script
+        const runner = async (handler: string, runId: string) => {
+          if (handler === ATT_JOB && ctx.attOwner && ctx.attOwner.ready()) { const r = await ctx.attOwner.run('timetable'); return { ok: r.ok, summary: 'on Azure: ' + r.summary }; }
+          return viaBridge(handler, runId);
+        };
+        const timedSched = new TimedJobScheduler(timed.on, new MssqlJobStore(() => (db.storeRef() as unknown as MssqlSheetStore).connectPool()), runner,
           bridgeScheduleSource(cfg.appsScriptBridgeUrl, cfg.appsScriptBridgeSecret));
         // v0.29.0 (Phase 4 step 3): the daily syncs run natively on Azure in SHADOW mode after Apps Script's run (compare only)
         const native = parseNativeList(cfg.nativeShadow);
@@ -358,7 +370,10 @@ if (require.main === module) {
     // v0.40.0: every attendance week sheet imported into dbo.attendance_record and checked (ATT_SQL_MINUTES; 0 = off)
     if (ctx.data instanceof DbBackedDataSource && cfg.attSqlMinutes > 0 && cfg.attendanceSpreadsheetId) {
       const db = ctx.data;
-      const job = new AttendanceSql(backgroundSource(db.innerSource()), new MssqlAttStore(() => (db.storeRef() as unknown as MssqlSheetStore).connectPool()));
+      const google = backgroundSource(db.innerSource());
+      // v0.41.0: once Azure SQL owns attendance, the week sheets are read from Azure SQL (Google holds only the mirror)
+      const attSource = { readSheets: (b: any, n: string[]) => (ctx.attOwner && ctx.attOwner.ready() ? db : google).readSheets(b, n) } as unknown as typeof google;
+      const job = new AttendanceSql(attSource, new MssqlAttStore(() => (db.storeRef() as unknown as MssqlSheetStore).connectPool()));
       ctx.attSql = job;
       job.start(cfg.attSqlMinutes * 60_000);
       console.log('[AttendanceSQL] attendance week sheets imported into Azure SQL and checked every ' + cfg.attSqlMinutes + ' min (first run in 2 min).');

@@ -20,7 +20,7 @@
     var t = s.totals || { weeks: 0, matched: 0, sheetRows: 0, sqlRows: 0 };
     var head = el('div', 'font-size:13px;margin:10px 0 4px;');
     head.appendChild(el('b', '', 'Attendance in Azure SQL: '));
-    if (!s.enabled) { head.appendChild(document.createTextNode('not switched on (app setting ATT_SQL_MINUTES, Azure SQL and ATTENDANCE_SPREADSHEET_ID are needed).')); box.appendChild(head); shadow(box, s.shadow); return; }
+    if (!s.enabled) { head.appendChild(document.createTextNode('not switched on (app setting ATT_SQL_MINUTES, Azure SQL and ATTENDANCE_SPREADSHEET_ID are needed).')); box.appendChild(head); ownerLine(box, s.owner); shadow(box, s.shadow); return; }
     var all = t.weeks > 0 && t.matched === t.weeks;
     var sum = el('span', 'color:' + (all ? COLORS.MATCH : t.weeks ? COLORS.MISMATCH : '#555') + ';font-weight:600;',
       t.weeks ? (all ? 'all ' + t.weeks + ' weeks match' : t.matched + ' of ' + t.weeks + ' weeks match') : 'not checked yet');
@@ -36,6 +36,7 @@
     head.appendChild(btn);
     box.appendChild(head);
     if (s.lastRun && s.lastRun.error && !all) box.appendChild(el('div', 'font-size:12px;color:' + COLORS.MISMATCH + ';', 'Last run: ' + s.lastRun.error));
+    ownerLine(box, s.owner);
     shadow(box, s.shadow);
     var weeks = s.weeks || [];
     if (!weeks.length) return;
@@ -58,6 +59,20 @@
     var wrap = el('div', 'overflow-x:auto;max-width:100%;'); wrap.appendChild(tb); det.appendChild(wrap); // phones: the table scrolls, the page does not
     if (weeks.some(function (w) { return w.duplicates || w.skipped; })) det.appendChild(el('div', 'color:#555;margin-top:4px;', 'Duplicate rows in a sheet are counted once (as Apps Script does); rows without a class, date, e-mail or role are skipped.'));
     box.appendChild(det);
+  }
+
+  /** v0.41.0 — step 3: who owns attendance, the last sync run on Azure, mirrors not landed in the Google Sheet yet. */
+  function ownerLine(box, o) {
+    if (!o) return;
+    var line = el('div', 'font-size:12px;margin:2px 0 4px;');
+    line.appendChild(el('b', '', 'Attendance owner: '));
+    if (!o.owned) { line.appendChild(document.createTextNode('Google Sheet (Apps Script). Step 3 switch: add attendance to TABLES_OWNER on Azure and in Apps Script (r156).')); box.appendChild(line); return; }
+    line.appendChild(el('span', 'font-weight:600;color:' + (o.ready ? COLORS.MATCH : COLORS.NO_SHEET) + ';', o.ready ? 'Azure SQL' : 'Azure SQL (loading…)'));
+    var r = o.lastRun;
+    line.appendChild(document.createTextNode(' · ' + (o.running ? 'sync running on Azure now' : r ? 'last sync on Azure ' + when(r.at) + ' (' + r.reason + '): ' + r.summary : 'no sync on Azure yet') +
+      ' · ' + (o.pendingMirrors ? o.pendingMirrors + ' sheet(s) waiting to reach the Google Sheet' : 'Google Sheet up to date')));
+    if (r && !r.ok) line.style.color = COLORS.ERROR;
+    box.appendChild(line);
   }
 
   /** v0.40.1 — step 2 gate: Azure runs the same attendance sync after Apps Script (shadow) and compares the week sheets. */

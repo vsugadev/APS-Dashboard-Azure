@@ -70,6 +70,13 @@ export async function handleReverse(ctx: AppContext, nonces: NonceBook, body: an
   const chatOwned = ctx.cfg.chatOwner === 'azure' && !!ctx.chat;
   const isChat = p.action === 'chatList' || (p.action === 'call' && p.fn === 'postChatMessage');
   if (p.action === 'call' && TABLE_FNS.indexOf(String(p.fn || '')) > -1) return tableCall(ctx, p); // v0.27.0
+  // v0.41.0 (Apps Script r156): Apps Script's own attendance triggers ask Azure to run the sync — started here, answered at once
+  if (p.action === 'attSync') {
+    if (!ctx.attOwner || !ctx.attOwner.ready()) return fail('NOT_OWNER', 409);
+    const already = ctx.attOwner.running;
+    void ctx.attOwner.run('Apps Script ' + String(p.reason || 'trigger').replace(/[^\w .:-]/g, '').slice(0, 60));
+    return { status: 200, body: { ok: true, result: { value: { started: !already, running: true, on: 'azure' } } } };
+  }
   // Apps Script thinks Azure owns this module; Azure does not — refuse, never guess
   if (isChat ? ctx.cfg.chatOwner !== 'azure' : !scOwnedByAzure(ctx)) return fail('NOT_OWNER', 409);
   if (isChat && !chatOwned) return fail('NOT_READY', 503);

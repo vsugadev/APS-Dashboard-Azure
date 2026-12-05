@@ -96,6 +96,14 @@ export function registerWrites(reg: Registry, fetchImpl?: FetchLike, sleep: (ms:
 function registerThrough(reg: Registry, name: string, isWrite: boolean, fetchImpl: FetchLike | undefined, sleep: (ms: number) => Promise<void>, now: () => number): void {
   reg.register(name, async (ctx, args) => {
     const s = await requireSession(ctx, args[0]);
+    // v0.41.0: attendance owned by Azure SQL — "Sync Attendance Now" runs the sync here (Admin / Super Admin, as Code.gs requires)
+    if (name === 'forceSyncAttendanceNow' && ctx.attOwner && ctx.attOwner.ready()) {
+      if (s.role !== 'admin' && s.role !== 'superadmin') throw new Error('Only Admin/Super Admin can run the attendance sync manually.');
+      const r = await ctx.attOwner.run('Sync Attendance Now by ' + s.email);
+      if (!r.ok) throw new Error('The attendance sync did not finish on Azure: ' + (r.error || r.summary));
+      responseCache.clear();
+      return ctx.attOwner.lastValue;
+    }
     if (isWrite && ctx.tables && ctx.tables.tableForFn(name)) { // v0.27.0: tables owned by Azure SQL (TABLES_OWNER)
       try { const v = await runTableSave(ctx, s, String(args[0]), name, args.slice(1)); responseCache.clear(); return v; }
       catch (e) {

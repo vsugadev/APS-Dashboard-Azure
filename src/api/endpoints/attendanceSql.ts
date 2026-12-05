@@ -10,6 +10,14 @@ import { requireSession, type AppContext } from '../../app/context';
 export const ATT_SQL_ROLES = ['admin', 'superadmin'];
 export const ATT_SHADOW_JOB = 'apsDailyAttendanceSync';
 
+/** v0.41.0 — step 3: is attendance owned by Azure SQL, the last sync run on Azure, and mirrors not landed in the Google Sheet yet. */
+export function ownerStatus(ctx: AppContext): { owned: boolean; ready: boolean; running: boolean; lastRun: unknown; pendingMirrors: number } {
+  const o = ctx.attOwner;
+  if (!o) return { owned: false, ready: false, running: false, lastRun: null, pendingMirrors: 0 };
+  const pend = ctx.tables ? ctx.tables.pending().filter((k) => k.indexOf('attendance\u0000') === 0).length : 0;
+  return { owned: true, ready: o.ready(), running: o.running, lastRun: o.lastRun, pendingMirrors: pend };
+}
+
 /**
  * v0.40.1 — step 2 gate: the native attendance sync's shadow runs (Azure runs the same Code.gs sync after Apps Script and compares the
  * week sheets row by row). `configured` = NATIVE_SHADOW lists apsDailyAttendanceSync; `streak` = matching runs in a row (newest first).
@@ -31,9 +39,9 @@ export function registerAttendanceSql(reg: Registry): void {
   reg.register('attendanceSqlStatus', async (ctx, [token]) => {
     const s = await requireSession(ctx, token);
     if (ATT_SQL_ROLES.indexOf(s.role) < 0) return { allowed: false };
-    const shadow = await shadowStatus(ctx);
-    if (!ctx.attSql) return { allowed: true, enabled: false, shadow };
-    return { allowed: true, enabled: true, ...(await ctx.attSql.status()), shadow };
+    const shadow = await shadowStatus(ctx), owner = ownerStatus(ctx);
+    if (!ctx.attSql) return { allowed: true, enabled: false, shadow, owner };
+    return { allowed: true, enabled: true, ...(await ctx.attSql.status()), shadow, owner };
   });
   reg.register('attendanceSqlCheckNow', async (ctx, [token]) => {
     const s = await requireSession(ctx, token);

@@ -76,6 +76,16 @@ export class DbBackedDataSource implements DataSource {
   /** v0.23.4: Sheets.Values.batchGet (UNFORMATTED_VALUE + SERIAL_NUMBER, the only form Code.gs uses — attendance week sheets)
    *  answered from the verified copy when its reads are on and clean; anything else, or any doubt, goes to Google as before. */
   async readValues(book: WorkbookKey, req: ValuesRequest) {
+    // v0.41.0: sheets OWNED by Azure SQL (the attendance week sheets with TABLES_OWNER=…,attendance) are answered from Azure SQL —
+    // never from Google, whose copy is only the mirror
+    const t = this.tables;
+    if (t && valuesFromCopyOk(req)) {
+      const parsed = req.ranges.map(parseA1);
+      if (parsed.length && parsed.every((p) => p && t.serves(book, p.sheet))) {
+        this.valuesFromOwned++;
+        return { valueRanges: parsed.map((p) => { const g = t.gridOf(book, p!.sheet); return { range: p!.raw, values: sliceUnformatted(g ? g.values : [], p!, g ? g.timeZone : 'America/New_York') }; }) };
+      }
+    }
     const c = this.copies.get(book);
     if (c && this.copyUsable(c) && valuesFromCopyOk(req)) {
       const parsed = req.ranges.map(parseA1);
@@ -92,6 +102,7 @@ export class DbBackedDataSource implements DataSource {
     return this.inner.readValues(book, req);
   }
   valuesFromCopy = 0;
+  valuesFromOwned = 0;
   invalidate(email?: string): void {
     this.inner.invalidate?.();
     if (!this.copies.size) return;

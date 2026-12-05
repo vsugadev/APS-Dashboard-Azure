@@ -46,7 +46,16 @@ test('tables: the same table list as Code.gs constants, AzureBridge.gs APS_TABLE
   const m = /var APS_TABLES_ = (\{[\s\S]*?\n\});/.exec(bridge); assert.ok(m, 'APS_TABLES_ in AzureBridge.gs');
   // eslint-disable-next-line no-new-func
   const gasTables = new Function('return ' + m![1])();
-  for (const t of TABLES) assert.deepEqual({ book: gasTables[t.key].book, sheets: gasTables[t.key].sheets, fns: gasTables[t.key].fns }, { book: t.book, sheets: t.sheets.map((s) => s.name), fns: t.fns }, t.key);
+  for (const t of TABLES) assert.deepEqual({ book: gasTables[t.key].book, sheets: gasTables[t.key].sheets, fns: gasTables[t.key].fns }, { book: t.book, sheets: t.sheets.filter((s) => !s.pattern).map((s) => s.name), fns: t.fns }, t.key);
+  // v0.41.0 (r156): sheet families (the attendance week sheets) and the Script Properties a native run may set — the same on both sides
+  for (const t of TABLES) {
+    const fam = t.sheets.filter((s) => s.pattern);
+    assert.deepEqual(gasTables[t.key].families || {}, Object.fromEntries(fam.map((s) => [s.name, s.pattern!.source])), t.key + ' families');
+    assert.deepEqual(gasTables[t.key].scriptProps || [], t.scriptProps || [], t.key + ' scriptProps');
+  }
+  const att = TABLES.find((t) => t.key === 'attendance')!;
+  assert.deepEqual(att.sheets.filter((s) => !s.pattern).map((s) => s.name), [constant('ATTENDANCE_SUMMARY_SHEET_NAME'), constant('ATTENDANCE_AUDIT_LOG_SHEET_NAME'), constant('CLASS_MEET_DETECTED_SHEET_')]);
+  for (const p of att.scriptProps!) assert.match(code, new RegExp("'" + p + "'"), p + ' is a Code.gs Script Property');
   // every owned save is also on the write-through list (Azure passes it to Apps Script when its database is not ready)
   for (const fn of TABLE_FNS) assert.ok(WRITE_THROUGH.includes(fn), fn);
   // every owned save in Code.gs asks AzureBridge.gs first (the Apps Script dashboard sends it to Azure when Azure owns it)
@@ -55,11 +64,12 @@ test('tables: the same table list as Code.gs constants, AzureBridge.gs APS_TABLE
 
 test('tables: TABLES_OWNER parsing (all / a list / unknown names warned; off by default)', () => {
   assert.deepEqual(parseTablesOwner(''), []);
-  const BY_NAME = ['tickets', 'leave', 'schoolLeave', 'settings'];
+  const BY_NAME = ['tickets', 'leave', 'schoolLeave', 'settings', 'attendance'];
   assert.deepEqual(parseTablesOwner('all'), TABLE_KEYS.filter((k) => BY_NAME.indexOf(k) < 0), 'v0.32–0.36: tables whose saves send email (and the settings) only by name');
-  assert.deepEqual(parseTablesOwner('all,tickets'), TABLE_KEYS.filter((k) => k !== 'leave' && k !== 'schoolLeave' && k !== 'settings'));
-  assert.deepEqual(parseTablesOwner('all,tickets,leave,schoolLeave'), TABLE_KEYS.filter((k) => k !== 'settings'));
-  assert.deepEqual(parseTablesOwner('all,tickets,leave,schoolLeave,settings'), TABLE_KEYS);
+  assert.deepEqual(parseTablesOwner('all,tickets'), TABLE_KEYS.filter((k) => k !== 'leave' && k !== 'schoolLeave' && k !== 'settings' && k !== 'attendance'));
+  assert.deepEqual(parseTablesOwner('all,tickets,leave,schoolLeave'), TABLE_KEYS.filter((k) => k !== 'settings' && k !== 'attendance'));
+  assert.deepEqual(parseTablesOwner('all,tickets,leave,schoolLeave,settings'), TABLE_KEYS.filter((k) => k !== 'attendance'));
+  assert.deepEqual(parseTablesOwner('all,tickets,leave,schoolLeave,settings,attendance'), TABLE_KEYS, 'v0.41.0: attendance by name only');
   assert.deepEqual(parseTablesOwner('tickets'), ['tickets']);
   assert.deepEqual(parseTablesOwner(' meetLinks , userRoles'), ['userRoles', 'meetLinks']);
   const cfg = loadConfig({ TABLES_OWNER: 'userRoles,users', NODE_ENV: 'development', DATA_MODE: 'sheets' } as any);

@@ -239,3 +239,20 @@ Every attendance week sheet (`AWKnnATT`, Week 1 from 2026-09-11) is imported int
 - Dashboard → Attendance → **Azure attendance sync (shadow)**: "x of the last 7 run(s) match · n in a row". **Gate for step 3: 7 in a row**
   (together with step 1: every week matches in SQL for 7 days).
 - By hand: `SELECT TOP 14 run_at, verdict, LEFT(summary, 300) FROM dbo.native_job_run WHERE job = 'apsDailyAttendanceSync' ORDER BY id DESC;`
+
+### Step 3 (v0.41.0, Apps Script r156): Azure SQL OWNS attendance
+
+- **Switch on (both places, then restart Azure):** Azure app setting `TABLES_OWNER` and Apps Script Script Property `TABLES_OWNER` both
+  add `attendance` — e.g. `all,tickets,leave,schoolLeave,settings,attendance`. By name only (`all` does not include it).
+- **What Azure SQL then owns (dbo.owned_sheet):** every week sheet `AWKnnATT` (new weeks join automatically), `Attendance_Summary`,
+  `Attendance_Audit_Log`, `Course_Meet_Link_Detected`. They are imported from Google once, then Azure SQL is the master and every change is
+  mirrored to the Google Sheet (backup).
+- **The sync runs on Azure:** at the `apsDailyAttendanceSync` slot (AZURE_TIMED_JOBS), on **Sync Attendance Now** in the Azure dashboard, and
+  when Apps Script's own triggers ask (they forward to Azure; if Azure cannot be reached they run in Apps Script and Azure merges the result).
+  The sync status (last summary, diagnostics, finalized dates) is sent to Apps Script with the mirror.
+- **Overrides** (single and bulk) are saved on Azure. The attendance screens read the owned grids (Azure SQL).
+- **Still in Apps Script:** a leave marked "Excused" (Apply Leave) — the next check merges it into Azure SQL.
+- **Switch off:** remove `attendance` from both `TABLES_OWNER` values — Apps Script owns the Sheet again (it already has every change).
+- **Check:** Dashboard → Attendance → **Attendance owner: Azure SQL**, last sync on Azure, sheets waiting for the Google Sheet. Log lines
+  `[Attendance]` and `[Tables]`.
+

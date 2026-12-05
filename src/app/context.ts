@@ -43,6 +43,8 @@ export interface AppContext {
   attSql?: import('../db/attendanceSql').AttendanceSql;
   /** v0.40.1: shadow runs of the native daily syncs (NATIVE_SHADOW) — absent when none is switched on. */
   nativeShadow?: import('../jobs/nativeShadow').NativeShadow;
+  /** v0.41.0: the attendance sync run natively on Azure when Azure SQL owns attendance (TABLES_OWNER=…,attendance). */
+  attOwner?: import('../db/attendanceOwner').AttendanceOwnerSync;
 }
 
 export type SignInResult = { ok: true; token: string; user: UserPayload } | { ok: false; code: string; email?: string; message?: string };
