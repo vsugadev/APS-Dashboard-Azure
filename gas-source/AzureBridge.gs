@@ -1,5 +1,5 @@
 /**
- * AzureBridge.gs — APS Classroom Dashboard r122 (r127: + the r123 Teacher Copy / Send to Student settings in the export list; r131: heartbeat action; r132: write-through of Admin settings saves; r133: read-through of the remaining read screens; r134: teacher class-card write-through + the REVERSE bridge for Special Classes owned by Azure SQL; r135: every remaining dashboard action + Promise results + large uploads; r136: chat owned by Azure SQL; r137: live Google Meet class status for Azure + jobs run on Azure's timetable; r138: + classMeetEndedMarkMap in the export list; r139: email jobs sent by Azure — action mailJob + SPECIAL_CLASS_COURSE_IDS / CLASSROOM_TYPE_OVERRIDES in the export list; r140: shadow comparison — the read screens Azure compares with this project during the parallel run; r141: the fixed-time daily / weekly jobs on Azure's timetable; r142: + the Tamil Thadam / quiz material / daily summary spreadsheet IDs in the export list; r143: + School Leave admin, Temp Teacher, Examination announcement / publish and letter actions in the call / read lists; r144: + Head Master & Vice Principal saves; r145: tables owned by Azure SQL with the Google Sheet kept as the live backup — actions mirror / mirrorStatus / mirrorRead + apsTablesForward_; r146: + Head Master & VP access, Access Control and the weekly Teacher Availability form as owned tables; r147: + the settings / state the daily syncs read, so Azure's native shadow runs see what Apps Script sees; r148: reverse-bridge text signed as pure ASCII; r149: + TAMIL_THADAM_CERTIFICATE_YEARS in the export list — screens moved to Azure; r150: Tickets as an owned table (by name only) + action tkAttach for their attachments; r151: Apply Leave as an owned table (by name only) + action lvAttendance for a student's attendance; r152: School Leave / parent feedback / Teacher Appreciation settings as owned tables + AZURE_PRIMARY=redirect; r153: five Classroom-reading screens answered by Azure; r154: settings (Script Properties) written only by six dashboard saves can be owned by Azure SQL — TABLES_OWNER=…,settings; r156: attendance owned by Azure SQL — TABLES_OWNER=…,attendance: week sheets as a sheet family, overrides saved on Azure, the sync run on Azure (apsAttendanceForward_ / reverse action attSync), its Script Properties mirrored here; r157: Zoho CRM requests made by Azure — ZOHO_VIA_AZURE=on, azureZohoFetch_ / reverse action zohoFetch). A separate file of the SAME Dashboard Apps Script project (globals are
+ * AzureBridge.gs — APS Classroom Dashboard r122 (r127: + the r123 Teacher Copy / Send to Student settings in the export list; r131: heartbeat action; r132: write-through of Admin settings saves; r133: read-through of the remaining read screens; r134: teacher class-card write-through + the REVERSE bridge for Special Classes owned by Azure SQL; r135: every remaining dashboard action + Promise results + large uploads; r136: chat owned by Azure SQL; r137: live Google Meet class status for Azure + jobs run on Azure's timetable; r138: + classMeetEndedMarkMap in the export list; r139: email jobs sent by Azure — action mailJob + SPECIAL_CLASS_COURSE_IDS / CLASSROOM_TYPE_OVERRIDES in the export list; r140: shadow comparison — the read screens Azure compares with this project during the parallel run; r141: the fixed-time daily / weekly jobs on Azure's timetable; r142: + the Tamil Thadam / quiz material / daily summary spreadsheet IDs in the export list; r143: + School Leave admin, Temp Teacher, Examination announcement / publish and letter actions in the call / read lists; r144: + Head Master & Vice Principal saves; r145: tables owned by Azure SQL with the Google Sheet kept as the live backup — actions mirror / mirrorStatus / mirrorRead + apsTablesForward_; r146: + Head Master & VP access, Access Control and the weekly Teacher Availability form as owned tables; r147: + the settings / state the daily syncs read, so Azure's native shadow runs see what Apps Script sees; r148: reverse-bridge text signed as pure ASCII; r149: + TAMIL_THADAM_CERTIFICATE_YEARS in the export list — screens moved to Azure; r150: Tickets as an owned table (by name only) + action tkAttach for their attachments; r151: Apply Leave as an owned table (by name only) + action lvAttendance for a student's attendance; r152: School Leave / parent feedback / Teacher Appreciation settings as owned tables + AZURE_PRIMARY=redirect; r153: five Classroom-reading screens answered by Azure; r154: settings (Script Properties) written only by six dashboard saves can be owned by Azure SQL — TABLES_OWNER=…,settings; r156: attendance owned by Azure SQL — TABLES_OWNER=…,attendance: week sheets as a sheet family, overrides saved on Azure, the sync run on Azure (apsAttendanceForward_ / reverse action attSync), its Script Properties mirrored here; r157: Zoho CRM requests made by Azure — ZOHO_VIA_AZURE=on, azureZohoFetch_ / reverse action zohoFetch; r158: daily syncs written by Azure — actions jobBase / jobApply, AZURE_JOB_WRITES_). A separate file of the SAME Dashboard Apps Script project (globals are
  * shared across .gs files; it reuses the Parent Portal bridge helpers portalErr_ / portalHex_ and zhSafeErr_).
  * Kept out of Code.gs so adding / removing the Azure bridge never touches the main file.
  */
@@ -161,6 +161,8 @@ function azureBridgeDoPost_(body) {
     else if (req.action === 'mirror') out = { ok: true, result: azureBridgeMirror_(req) };             // r145: tables owned by Azure SQL
     else if (req.action === 'mirrorStatus') out = { ok: true, result: azureBridgeMirrorStatus_(req) };
     else if (req.action === 'mirrorRead') out = { ok: true, result: azureBridgeMirrorRead_(req) };
+    else if (req.action === 'jobBase') out = { ok: true, result: azureBridgeJobBase_(req) };           // r158: daily syncs written by Azure
+    else if (req.action === 'jobApply') out = { ok: true, result: azureBridgeJobApply_(req) };
     else throw portalErr_('BAD_REQUEST', 'Unknown action.');
   } catch (err) {
     out = { ok: false, code: err && err.portalCode || 'ERROR', message: err && err.portalCode ? String(err.message) : 'The APS Dashboard could not complete this request.' };
@@ -185,7 +187,7 @@ function azureBridgeVerify_(body) {
   cache.put(AZURE_BRIDGE_NONCE_PREFIX_ + nonce, '1', 600);
   var req = JSON.parse(p);
   if (!req || typeof req.action !== 'string') throw portalErr_('BAD_REQUEST', 'Malformed request.');
-  if (req.action !== 'call' && req.action !== 'mirror' && p.length > AZURE_BRIDGE_MAX_P_) throw portalErr_('BAD_REQUEST', 'Malformed request.'); // r135: only a call may be large; r145: and a whole-sheet mirror
+  if (req.action !== 'call' && req.action !== 'mirror' && req.action !== 'jobApply' && p.length > AZURE_BRIDGE_MAX_P_) throw portalErr_('BAD_REQUEST', 'Malformed request.'); // r135: only a call may be large; r145: and a whole-sheet mirror
   return req;
 }
 
@@ -382,6 +384,79 @@ function azureReverseCall_(payload) {
 function azureZohoFetch_(method, path, payload) {
   try { return azureReverseCall_({ action: 'zohoFetch', v: 1, method: String(method || '').toLowerCase(), path: String(path || ''), payload: payload || null }); }
   catch (e) { throw new Error('Zoho could not be reached through the Azure dashboard (ZOHO_VIA_AZURE=on). Check that Azure is running and its ZOHO_* app settings are set, or remove ZOHO_VIA_AZURE to call Zoho from here.'); }
+}
+/* ==========================================================================
+ *  r158 — DAILY SYNCS WRITTEN BY AZURE (Azure v0.43.0, NATIVE_WRITE)
+ * --------------------------------------------------------------------------
+ *  For a daily sync listed in Script Property APS_JOBS_ON_AZURE and in Azure's NATIVE_WRITE, Azure runs the job body itself (the same
+ *  Code.gs code, its Google reads from Azure) and this project only STORES the result:
+ *   - "jobBase": the fingerprint (APS_TBL hash) of each sheet the job may write, taken BEFORE Azure reads anything;
+ *   - "jobApply": under the script lock, every sheet is checked against that fingerprint — any change since (a save, the live status, a
+ *     manual edit) refuses the whole apply (stale: nothing written, Azure runs again or hands the job back to this project's trigger);
+ *     otherwise the sheets are rewritten and the job's own Script Properties set (only the names below), and the caches refreshed.
+ *  Only the sheets and Script Properties listed here, only for these jobs. A run that would change anything outside its sheets
+ *  (a Classroom co-teacher, an email) is never applied: Azure hands that day's run to this project instead.
+ * ========================================================================== */
+var AZURE_JOB_WRITES_ = {
+  apsDailyForceSync: { sheets: [{ book: 'main', name: 'Courses' }, { book: 'main', name: 'Class_Access_Map' }, { book: 'main', name: 'Class_Access_Audit' }],
+    props: ['lastSync', 'lastSyncError', 'onCallTeachers_v1', 'meetPresenceDiagnostic'] },
+  classroomRosterAutoSync: { sheets: [{ book: 'main', name: 'Roster_Classrooms' }, { book: 'main', name: 'Roster_Teachers' }, { book: 'main', name: 'Roster_Students' },
+    { book: 'main', name: 'Roster_Sync_Log' }, { book: 'main', name: 'Grading_CourseWork' }, { book: 'main', name: 'Grading_Submissions' }, { book: 'main', name: 'AM_Unclassified_CourseWork' }],
+    props: ['ROSTER_DEFERRED', 'ROSTER_DATA_GEN', 'ROSTER_LAST_SYNC_JSON', 'GRADES_DEFERRED', 'GRADES_DATA_GEN', 'GRADES_LAST_SYNC_JSON', 'NEW_STUDENT_EMAIL_SINCE'] },
+  apsDailyMeetLinkAutoMap: { sheets: [{ book: 'attendance', name: 'Course_Meet_Link_Map' }], props: ['APS_MEET_AUTOMAP_NOTFOUND'] }
+};
+function azureJobWriteSpec_(req) {
+  var handler = String(req && req.handler || ''), spec = AZURE_JOB_WRITES_[handler];
+  if (!spec) throw portalErr_('BAD_REQUEST', 'Not a job Azure may write.');
+  if (!azureJobsOnAzure_()[handler]) throw portalErr_('NOT_ON_AZURE', handler + ' still runs on its Apps Script trigger (add it to Script Property APS_JOBS_ON_AZURE).');
+  return { handler: handler, spec: spec };
+}
+function azureJobSheet_(book, name, create) {
+  var ss = book === 'attendance' ? getAttendanceWorkbook_() : getWorkbook_();
+  return ss.getSheetByName(name) || (create ? ss.insertSheet(name) : null);
+}
+/** Signed action "jobBase": { handler } → { sheets: { name: { hash, exists } } } — fingerprints only, no data. */
+function azureBridgeJobBase_(req) {
+  var j = azureJobWriteSpec_(req), out = {};
+  j.spec.sheets.forEach(function (x) { var sh = azureJobSheet_(x.book, x.name, false); out[x.name] = { hash: apsTblHash_(apsTblGrid_(sh)), exists: !!sh }; });
+  return { sheets: out };
+}
+/** Signed action "jobApply": { handler, runId, sheets: [{ book, name, baseHash, grid }], props: { name: value | null } }. */
+function azureBridgeJobApply_(req) {
+  var j = azureJobWriteSpec_(req);
+  var sheets = Array.isArray(req.sheets) ? req.sheets : [], props = req.props && typeof req.props === 'object' ? req.props : {};
+  var allowed = {}; j.spec.sheets.forEach(function (x) { allowed[x.book + '|' + x.name] = true; });
+  sheets.forEach(function (x) { if (!x || !allowed[String(x.book) + '|' + String(x.name)]) throw portalErr_('BAD_REQUEST', 'Sheet not written by this job.'); });
+  Object.keys(props).forEach(function (k) { if (j.spec.props.indexOf(k) === -1) throw portalErr_('BAD_REQUEST', 'Script Property not written by this job.'); });
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) return { stale: ['(busy)'] };
+  try {
+    var stale = [];
+    sheets.forEach(function (x) { if (apsTblHash_(apsTblGrid_(azureJobSheet_(x.book, x.name, false))) !== String(x.baseHash || '')) stale.push(String(x.name)); });
+    if (stale.length) return { stale: stale }; // changed since Azure read it — nothing written
+    sheets.forEach(function (x) {
+      var g = scAzureDecode_(String(x.grid || '[]'));
+      if (!Array.isArray(g)) throw portalErr_('BAD_REQUEST', 'Malformed grid.');
+      var width = g.reduce(function (m, row) { return Math.max(m, (row || []).length); }, 0);
+      g = g.map(function (row) { var r = (row || []).slice(); while (r.length < width) r.push(''); return r; });
+      var sh = azureJobSheet_(x.book, x.name, true);
+      sh.clearContents();
+      if (g.length && width) {
+        if (sh.getMaxColumns() < width) sh.insertColumnsAfter(sh.getMaxColumns(), width - sh.getMaxColumns());
+        if (sh.getMaxRows() < g.length) sh.insertRowsAfter(sh.getMaxRows(), g.length - sh.getMaxRows());
+        sh.getRange(1, 1, g.length, width).setValues(g);
+      }
+    });
+    var p = PropertiesService.getScriptProperties(), set = {}, n = 0;
+    Object.keys(props).forEach(function (k) { if (props[k] === null || props[k] === undefined) p.deleteProperty(k); else { set[k] = String(props[k]).slice(0, 9000); n++; } });
+    if (n) p.setProperties(set);
+    try {
+      if (j.handler === 'apsDailyForceSync' && typeof invalidateCoursesMemo_ === 'function') invalidateCoursesMemo_();
+      if (j.handler === 'apsDailyMeetLinkAutoMap' && typeof classMeetLinksInvalidate_ === 'function') classMeetLinksInvalidate_();
+    } catch (e) { /* caches expire by themselves */ }
+    console.log('[AzureJobs] ' + j.handler + ' written by Azure (run ' + String(req.runId || '').slice(0, 40) + '): ' + sheets.map(function (x) { return x.name; }).join(', ') + (n ? '; ' + n + ' setting(s)' : ''));
+    return { applied: sheets.map(function (x) { return x.name; }), props: Object.keys(props).length };
+  } finally { lock.releaseLock(); }
 }
 /** Grid JSON from Azure: dates come as {"$d": iso}. */
 function scAzureDecode_(txt) {

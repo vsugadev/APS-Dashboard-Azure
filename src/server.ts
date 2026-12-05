@@ -26,6 +26,7 @@ import { registerAttendanceSql } from './api/endpoints/attendanceSql';
 import { AttendanceSql, MssqlAttStore } from './db/attendanceSql';
 import { AttendanceOwnerSync, ownerDeps, ATT_JOB } from './db/attendanceOwner';
 import { zohoProxyFor } from './zoho/zohoProxy';
+import { NativeWriter, NATIVE_WRITES, bridgeJobWrites, freshSource } from './jobs/nativeWrite';
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const APP_VERSION: string = (() => { try { return String(require(path.join(__dirname, '..', '..', 'package.json')).version || ''); } catch { return ''; } })();
 import { DurableSessionStore, MssqlSessionDb } from './auth/sqlSessions';
@@ -344,8 +345,23 @@ if (require.main === module) {
         facts.timedJobs = timed.on;
         const viaBridge = bridgeJobRunner(cfg.appsScriptBridgeUrl, cfg.appsScriptBridgeSecret);
         // v0.41.0: with attendance owned by Azure SQL the attendance sync slot runs HERE (stored in Azure SQL first), not in Apps Script
+        // v0.43.0 (r158): daily syncs Azure runs AND writes (NATIVE_WRITE); a run Azure cannot apply is handed to Apps Script as before
+        const nw = String(cfg.nativeWrite || '').split(/[\s,]+/).filter(Boolean);
+        const writeJobs = nw.some((x) => x.toLowerCase() === 'all') ? Object.keys(NATIVE_WRITES) : nw.filter((x) => NATIVE_WRITES[x]);
+        if (nw.filter((x) => x.toLowerCase() !== 'all' && !NATIVE_WRITES[x]).length) console.warn('[NativeWrite] NATIVE_WRITE names not known (ignored): ' + nw.filter((x) => x.toLowerCase() !== 'all' && !NATIVE_WRITES[x]).join(', '));
+        const fetchApi = googleApiFetcher(serviceAccountTokenProvider(cfg));
+        const fresh = freshSource(backgroundSource(db.innerSource()), ctx.tables || null);
+        const writer = writeJobs.length ? new NativeWriter(bridgeJobWrites(cfg.appsScriptBridgeUrl, cfg.appsScriptBridgeSecret), ctx.tables || null,
+          async () => ({ ...(await ownerDeps(ctx, fetchApi)()), readSheets: fresh.readSheets, readValues: fresh.readValues })) : null;
+        if (writer) { ctx.nativeWriter = writer; console.log('[NativeWrite] daily syncs run AND written by Azure at their slot: ' + writeJobs.join(', ') + ' (a run Azure cannot apply is handed to Apps Script).'); }
         const runner = async (handler: string, runId: string) => {
           if (handler === ATT_JOB && ctx.attOwner && ctx.attOwner.ready()) { const r = await ctx.attOwner.run('timetable'); return { ok: r.ok, summary: 'on Azure: ' + r.summary }; }
+          if (writer && writeJobs.indexOf(handler) > -1) {
+            const r = await writer.run(handler);
+            if (!r.handedToAppsScript) { responseCache.clear(); db.invalidate(); return { ok: r.ok, summary: 'written by Azure: ' + r.summary }; }
+            const b = await viaBridge(handler, runId);
+            return { ok: b.ok, summary: 'Apps Script (' + r.summary.slice(0, 200) + '): ' + b.summary };
+          }
           return viaBridge(handler, runId);
         };
         const timedSched = new TimedJobScheduler(timed.on, new MssqlJobStore(() => (db.storeRef() as unknown as MssqlSheetStore).connectPool()), runner,

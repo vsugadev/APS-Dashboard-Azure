@@ -87,6 +87,22 @@ Apps Script (it continues in batches with its own triggers).
 
 Nothing is written to Google, no Classroom change and no mail in shadow mode. Remove `NATIVE_SHADOW` to stop.
 
+**Daily syncs written by Azure (v0.43.0 + Apps Script r158).** After the shadow runs matched, Azure runs AND writes the class list
+(`apsDailyForceSync`), roster + grades (`classroomRosterAutoSync`) and Meet links (`apsDailyMeetLinkAutoMap`) at their timetable slot:
+
+1. Deploy Apps Script **r158** first (AzureBridge.gs only — Code.gs unchanged), then Azure v0.43.0.
+2. Check the jobs are already on Azure's timetable: listed in Apps Script `APS_JOBS_ON_AZURE` **and** Azure `AZURE_TIMED_JOBS`.
+3. Azure app setting `NATIVE_WRITE` = `all` (or a comma list, e.g. `apsDailyMeetLinkAutoMap` first) → Apply.
+4. **Log at start:** `[NativeWrite] daily syncs run AND written by Azure at their slot: …`.
+5. **Log at each slot:** `[NativeWrite] <job>: written by Azure — <sheets> …` or `handed to Apps Script — <why>`. In Apps Script's
+   executions: `[AzureJobs] <job> written by Azure (run …)`.
+
+How it stays safe: Apps Script fingerprints the job's sheets before Azure reads anything; Azure sends the result and Apps Script writes it only if
+no sheet changed meanwhile (stale → nothing written, Azure runs once more, then hands that day's run to Apps Script). Only the sheets and Script
+Properties in `AZURE_JOB_WRITES_` (AzureBridge.gs, same list as `src/jobs/nativeWrite.ts`) can be written. A run that needs a change outside the
+sheets — the class list adding a class Head Master as Classroom co-teacher, an e-mail — is handed to Apps Script, exactly as before. With
+`TABLES_OWNER=…,meetLinks` the Meet link map is stored in Azure SQL first (version-checked). Remove `NATIVE_WRITE` to go back.
+
 **Scopes:** the job bodies need these scopes first: Google Admin console → Security → API controls →
 Domain-wide delegation → the Azure service account → add the scopes in `docs/FINAL_SETUP.md` §6. Add them one group at a
 time, when that job is moved:

@@ -57,6 +57,7 @@ export interface AppConfig {
    *  Script ('all' or a comma list of userRoles, userCountry, availability, meetLinks, hmVp, accessControl, ctaSelection). Empty = as before (Apps Script owns them). */
   tablesOwned: string[];
   nativeShadow: string;                // NATIVE_SHADOW — v0.29.0: daily syncs run natively on Azure in shadow mode (compare only): all | list of the 4 handlers
+  nativeWrite: string;                 // NATIVE_WRITE — v0.43.0: daily syncs Azure runs AND writes (Apps Script r158 stores the result): all | apsDailyForceSync,classroomRosterAutoSync,apsDailyMeetLinkAutoMap
   nativeShadowOnStart: boolean;        // NATIVE_SHADOW_ON_START — v0.29.0: also run them once 3 minutes after a start
   tablesUnknown: string[];             // TABLES_OWNER names that are not tables (warned at start)
   tablesCheckSeconds: number;          // TABLES_CHECK_SECONDS — how often the Sheet copies are compared with Azure SQL (default 120, 30–3600)
@@ -211,6 +212,7 @@ export function loadConfig(envIn: NodeJS.ProcessEnv = process.env): AppConfig {
     chatOwner: String(env.CHAT_OWNER || '').trim().toLowerCase() === 'azure' ? 'azure' : 'apps-script',
     scOwner: String(env.SC_OWNER || '').trim().toLowerCase() === 'azure' ? 'azure' : 'apps-script',
     nativeShadow: String(env.NATIVE_SHADOW || '').trim(),
+    nativeWrite: String(env.NATIVE_WRITE || '').trim(),
     nativeShadowOnStart: String(env.NATIVE_SHADOW_ON_START || '').trim().toLowerCase() === 'on',
     tablesOwned: parseTablesOwner(env.TABLES_OWNER),
     tablesUnknown: String(env.TABLES_OWNER || '').split(',').map((x) => x.trim()).filter((x) => x && x.toLowerCase() !== 'all' && TABLE_KEYS.indexOf(x) < 0),
