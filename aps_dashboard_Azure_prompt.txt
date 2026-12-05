@@ -4,7 +4,7 @@
 #   Part A source : ..\APS-Classroom-Dashboard\CURRENT_PROD_CODE\aps_dashboard_generic_claude_prompt.txt
 #   Part A md5    : 422baae2530bb9008d76a546102ccd5c
 #   Part B source : docs\prompt\azure_prompt_addendum.txt
-#   Part B md5    : b7981e899ce4ee4b046666dfb4d89dc5
+#   Part B md5    : 7816318cc1f63a78f9f2cf8c2ce14c01
 ##############################################################################
 
 # PART A — Generic APS Dashboard prompt (copied word for word; applies in full)
@@ -1453,4 +1453,25 @@ header is longer, or Code.gs fails quietly in the mock.
   apiDomain + '/crm/v3' + path and answers { code, body, text } (text scrubbed; on a sign-in / network error code 0 + message). Code.gs r157:
   zhViaAzure_() = Script Property ZOHO_VIA_AZURE=on and azureZohoFetch_ exists → zhConfigured_ true without secrets, zhFetch_ asks Azure.
   REVERSE_MAX_P 240 000. Startup log [Zoho]. The Zoho CRM Sync screens themselves still run in Apps Script (write-through).
-
+- v0.42.1: SECURITY — express 4.21.2 → 4.22.3 (body-parser, path-to-regexp, qs DoS advisories) and compression 1.8.1 → 1.8.2 (memory-leak DoS),
+  exact versions as before. npm audit: 0 high; 2 moderate uuid (google-auth-library → gaxios 6.7.1 → uuid 9) not reachable — gaxios calls
+  uuid.v4() only (the advisory needs a buf argument to v3/v5/v6). No code change.
+- v0.43.0 (Apps Script r158): DAILY SYNCS WRITTEN BY AZURE. src/jobs/nativeWrite.ts NATIVE_WRITES (= AzureBridge.gs AZURE_JOB_WRITES_, test):
+  apsDailyForceSync → Courses / Class_Access_Map / Class_Access_Audit + lastSync, lastSyncError, onCallTeachers_v1, meetPresenceDiagnostic;
+  classroomRosterAutoSync → Roster_Classrooms / _Teachers / _Students / _Sync_Log, Grading_CourseWork, Grading_Submissions, AM_Unclassified_CourseWork
+  + ROSTER_/GRADES_ DEFERRED, DATA_GEN, LAST_SYNC_JSON, NEW_STUDENT_EMAIL_SINCE (never ROSTER_SYNC_RUNNING); apsDailyMeetLinkAutoMap →
+  Course_Meet_Link_Map (attendance book) + APS_MEET_AUTOMAP_NOTFOUND. NativeWriter.run(handler): forward action jobBase (sha-256 per sheet,
+  no data) BEFORE reading; runNativeJob on freshSource (owned sheets from Azure SQL, rest fresh Google — never the DB copy); hand to Apps Script
+  when the run failed, has writes (Classroom Teachers.create, mail) or changed a sheet not listed; owned sheets → TablesOwner.saveTable with
+  version check (STALE); the rest → forward action jobApply { handler, runId, sheets [{book,name,baseHash,grid}], props } — Apps Script r158
+  (job must be in APS_JOBS_ON_AZURE; tryLock 30 s; any baseHash differs → { stale } nothing written; clearContents+setValues; only listed props;
+  invalidateCoursesMemo_ / classMeetLinksInvalidate_). Stale → one more run, then hand-off. App setting NATIVE_WRITE (all | names); timed
+  runner: written → responseCache.clear + db.invalidate, else bridgeJobRunner. Tests test/nativeWrite.test.ts, gas-source/test/azurejobwrite.js.
+- v0.44.0: ATTENDANCE STEP 4 — READS ONLY FROM AZURE SQL. Finding: with step 3 (TABLES_OWNER=…,attendance) every attendance read already goes
+  through DbBackedDataSource and is answered from the owned grids — the 7 ATTENDANCE_READS (copied Code.gs), Agent Suga AGENT_READS and the
+  parent chat CHILD_READS (Parent Portal → Agent Suga → childCall); the Parent Portal has no attendance screen, Agent Suga no other source.
+  New: DbBackedDataSource.attGate in readSheets / readValues for attendance RECORD sheets (/^AWK\d{2,}ATT$/, /^Attendance_/ of the owned
+  attendance table; not Course_Meet_Link_Detected): counts attReads { sql, google, waited, refused, since }; attGuard (app setting
+  ATT_READS_SQL=on, only with attendance in TABLES_OWNER): owned but not loaded → wait up to attGuardWaitMs 20 s, then throw
+  ATTENDANCE_LOADING — never the Google mirror. attendanceSqlStatus adds reads (readsStatus); aps-att-sql.js line "Attendance reads".
+  Test test/attendanceReads.test.ts. No Apps Script change.
