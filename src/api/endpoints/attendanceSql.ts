@@ -35,13 +35,20 @@ export async function shadowStatus(ctx: AppContext): Promise<{ configured: boole
   }
 }
 
+/** v0.44.0 — step 4: where attendance reads were answered since the app started, and whether the Azure-SQL-only guard is on. */
+export function readsStatus(ctx: AppContext): { guard: boolean; owned: boolean; sql: number; google: number; waited: number; refused: number; since: string } | null {
+  const d: any = ctx.data;
+  if (!d || !d.attReads) return null;
+  return { guard: !!d.attGuard, owned: !!(ctx.tables && ctx.tables.tables.some((t) => t.key === 'attendance')), ...d.attReads };
+}
+
 export function registerAttendanceSql(reg: Registry): void {
   reg.register('attendanceSqlStatus', async (ctx, [token]) => {
     const s = await requireSession(ctx, token);
     if (ATT_SQL_ROLES.indexOf(s.role) < 0) return { allowed: false };
-    const shadow = await shadowStatus(ctx), owner = ownerStatus(ctx);
-    if (!ctx.attSql) return { allowed: true, enabled: false, shadow, owner };
-    return { allowed: true, enabled: true, ...(await ctx.attSql.status()), shadow, owner };
+    const shadow = await shadowStatus(ctx), owner = ownerStatus(ctx), reads = readsStatus(ctx);
+    if (!ctx.attSql) return { allowed: true, enabled: false, shadow, owner, reads };
+    return { allowed: true, enabled: true, ...(await ctx.attSql.status()), shadow, owner, reads };
   });
   reg.register('attendanceSqlCheckNow', async (ctx, [token]) => {
     const s = await requireSession(ctx, token);

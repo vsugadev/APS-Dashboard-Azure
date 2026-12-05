@@ -181,6 +181,21 @@ the teacher's confirmation arrive from donotreply@. A student's leave also marks
 in Apps Script (the attendance spreadsheet stays there). If an email fails, the leave shows PARTIAL / FAILED and Admin → "Resend email"
 sends only the part that failed. Switch back: remove `leave` from both settings.
 
+**Attendance step 4 — reads only from Azure SQL (v0.44.0, no Apps Script change).** Once attendance is owned by Azure SQL (step 3,
+`TABLES_OWNER=…,attendance` on both sides) every attendance screen, Ask Suga (staff chat) and the parent chat (Parent Portal → Ask Suga →
+Dashboard `childCall`) already read the week sheets, summary and audit log from Azure SQL — the Parent Portal has no attendance screen of
+its own, so it and Agent Suga need no change. Step 4 removes the last way back to Google:
+
+1. Gate first: step 3 has run 2 weeks with no "waiting to reach the Google Sheet" backlog and no mismatch in the Attendance panel.
+2. Azure app setting `ATT_READS_SQL` = `on` → Apply. Log: `[Attendance] reads only from Azure SQL (ATT_READS_SQL=on) …`
+   (if it says "has no effect", attendance is not in `TABLES_OWNER` yet).
+3. Attendance → sync status → diagnostics (Admin): the line **Attendance reads** shows how many reads came from Azure SQL and from the
+   Google mirror since the app started. With step 3 on it should be *0 from the Google mirror*.
+
+With the guard on, a read that arrives while Azure SQL is still loading after a restart waits up to 20 s, then shows "attendance is being
+loaded … try again in a minute" — it is never answered from the Google mirror. The Classes view is never held up. Switch off: remove
+`ATT_READS_SQL`.
+
 ## 4b. Azure as the primary dashboard (v0.34.0 + Apps Script r152)
 
 Do these in order. Each step can be undone, and Apps Script stays deployed and working as the backup the whole time.

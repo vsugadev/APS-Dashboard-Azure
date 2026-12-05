@@ -89,7 +89,7 @@ test('Admin panel calls: Admin / Super Admin only (role from the session), Check
   const reg = buildRegistry(), ctx = testContext();
   const admin = await ctx.sessions.create({ email: 'admin' + D, role: 'admin' }), sup = await ctx.sessions.create({ email: 'super' + D, role: 'superadmin' });
   const hm = await ctx.sessions.create({ email: 'hm' + D, role: 'headmaster' }), teacher = await ctx.sessions.create({ email: 'priya_aps8001' + D, role: 'teacher' });
-  assert.deepEqual((await reg.call(ctx, 'attendanceSqlStatus', [admin]) as any).ok, { allowed: true, enabled: false, shadow: { configured: false, runs: [], streak: 0, lastSevenMatch: 0 }, owner: { owned: false, ready: false, running: false, lastRun: null, pendingMirrors: 0 } });
+  assert.deepEqual((await reg.call(ctx, 'attendanceSqlStatus', [admin]) as any).ok, { allowed: true, enabled: false, shadow: { configured: false, runs: [], streak: 0, lastSevenMatch: 0 }, owner: { owned: false, ready: false, running: false, lastRun: null, pendingMirrors: 0 }, reads: null });
   for (const t of [hm, teacher]) {
     assert.deepEqual((await reg.call(ctx, 'attendanceSqlStatus', [t]) as any).ok, { allowed: false });
     assert.match((await reg.call(ctx, 'attendanceSqlCheckNow', [t]) as any).err, /Only APS administrators/);

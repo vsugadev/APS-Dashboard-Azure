@@ -112,7 +112,10 @@ export function createContext(cfg: AppConfig): AppContext {
   // v0.27.0 (Phase 5 step 2): tables owned by Azure SQL; every save mirrored to the Google Sheet through Apps Script (backup)
   let tables: TablesOwner | undefined;
   if (cfg.tablesOwned.length && data instanceof DbBackedDataSource) {
-    if (bridgeUsable(cfg)) { tables = new TablesOwner(data.storeRef() as unknown as import('./db/sheetStore').OwnedStore, bridgeMirror(cfg.appsScriptBridgeUrl, cfg.appsScriptBridgeSecret), cfg.tablesOwned); data.tables = tables; }
+    if (bridgeUsable(cfg)) { tables = new TablesOwner(data.storeRef() as unknown as import('./db/sheetStore').OwnedStore, bridgeMirror(cfg.appsScriptBridgeUrl, cfg.appsScriptBridgeSecret), cfg.tablesOwned); data.tables = tables;
+      // v0.44.0 — attendance step 4: attendance reads only from Azure SQL (ATT_READS_SQL=on); needs attendance in TABLES_OWNER
+      if (cfg.attReadsSql) { data.attGuard = true; console.log(cfg.tablesOwned.indexOf('attendance') > -1 ? '[Attendance] reads only from Azure SQL (ATT_READS_SQL=on): never from the Google mirror; after a restart a read waits up to 20 s.' : '[Attendance] ATT_READS_SQL=on has no effect: attendance is not in TABLES_OWNER (step 3 first).'); }
+    }
     else console.warn('[Tables] TABLES_OWNER is set but the Apps Script bridge is not — without it the Google Sheet backup could not be kept current, so Apps Script keeps owning these tables.');
   }
   const out: AppContext = { cfg, data, live, heartbeat, sessions, chat, classLive, feedback, tables, google: googleAuth(cfg), nonces: new StateNonces(600_000, Date.now, StateNonces.keyFromSecret(cfg.oauthClientSecret)) } as AppContext;

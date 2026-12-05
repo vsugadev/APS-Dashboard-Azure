@@ -58,6 +58,34 @@ export class DbBackedDataSource implements DataSource {
   }
   /** v0.27.0: tables owned by Azure SQL (TABLES_OWNER) — their sheets are answered from Azure SQL (src/db/tablesOwner.ts). */
   tables: TablesOwner | null = null;
+  /** v0.44.0 — step 4 of "Attendance owned by Azure SQL": where attendance reads were answered (every screen, Ask Suga, the
+   *  parent chat — all go through here) and, with ATT_READS_SQL=on, the guard: while Azure owns attendance (TABLES_OWNER=…,attendance)
+   *  but has not loaded it yet (a restart), an attendance read WAITS for Azure SQL (up to attGuardWaitMs) and is then refused —
+   *  never answered from the Google mirror. */
+  attGuard = false;
+  attGuardWaitMs = 20_000;
+  attReads = { sql: 0, google: 0, waited: 0, refused: 0, since: new Date().toISOString() };
+  /** The attendance record sheets among `names` (owned table configured, loaded or not). */
+  private attNames(book: WorkbookKey, names: string[]): string[] {
+    const t = this.tables;
+    if (!t || book !== 'attendance') return [];
+    // the attendance records (week sheets, summary, audit) — not Course_Meet_Link_Detected, which every Classes view loads
+    return names.filter((n) => { const d = t.tableFor(book, n); return !!d && d.key === 'attendance' && (/^AWK\d{2,}ATT$/.test(n) || /^Attendance_/.test(n)); });
+  }
+  /** Counts the read; with the guard on, waits for Azure SQL when attendance is owned but not loaded, else throws. */
+  private async attGate(book: WorkbookKey, names: string[]): Promise<void> {
+    const att = this.attNames(book, names);
+    if (!att.length) return;
+    const t = this.tables!;
+    if (t.ready.has('attendance')) { this.attReads.sql++; return; }
+    if (!this.attGuard) { this.attReads.google++; return; }
+    const until = Date.now() + this.attGuardWaitMs; // wall clock (the injected clock may be fixed in tests)
+    this.attReads.waited++;
+    while (!t.ready.has('attendance') && Date.now() < until) await new Promise((r) => setTimeout(r, 250));
+    if (t.ready.has('attendance')) { this.attReads.sql++; return; }
+    this.attReads.refused++;
+    throw new Error('ATTENDANCE_LOADING: attendance is being loaded from Azure SQL after a restart — please try again in a minute.');
+  }
   readHmVpAssignments(): Promise<HmVpAssignment[]> { // v0.26.0; v0.28.0: owned by Azure SQL → its grid (always current)
     const g = this.ownedRows(HMVP_SHEET, 10); if (g) return Promise.resolve(parseHmVpRows(g));
     return this.inner.readHmVpAssignments ? this.inner.readHmVpAssignments() : Promise.resolve([]);
@@ -76,6 +104,7 @@ export class DbBackedDataSource implements DataSource {
   /** v0.23.4: Sheets.Values.batchGet (UNFORMATTED_VALUE + SERIAL_NUMBER, the only form Code.gs uses — attendance week sheets)
    *  answered from the verified copy when its reads are on and clean; anything else, or any doubt, goes to Google as before. */
   async readValues(book: WorkbookKey, req: ValuesRequest) {
+    await this.attGate(book, req.ranges.map((r) => { const p = parseA1(r); return p ? p.sheet : ''; }));
     // v0.41.0: sheets OWNED by Azure SQL (the attendance week sheets with TABLES_OWNER=…,attendance) are answered from Azure SQL —
     // never from Google, whose copy is only the mirror
     const t = this.tables;
@@ -133,6 +162,7 @@ export class DbBackedDataSource implements DataSource {
   }
 
   async readSheets(book: WorkbookKey, names: string[]): Promise<SheetSnapshot> {
+    await this.attGate(book, names);
     const t = this.tables;
     const ownedHere = t ? t.ownedSheets(book) : [];
     if (!ownedHere.length) return this.readSheetsBase(book, names);

@@ -724,3 +724,11 @@ header is longer, or Code.gs fails quietly in the mock.
   (job must be in APS_JOBS_ON_AZURE; tryLock 30 s; any baseHash differs → { stale } nothing written; clearContents+setValues; only listed props;
   invalidateCoursesMemo_ / classMeetLinksInvalidate_). Stale → one more run, then hand-off. App setting NATIVE_WRITE (all | names); timed
   runner: written → responseCache.clear + db.invalidate, else bridgeJobRunner. Tests test/nativeWrite.test.ts, gas-source/test/azurejobwrite.js.
+- v0.44.0: ATTENDANCE STEP 4 — READS ONLY FROM AZURE SQL. Finding: with step 3 (TABLES_OWNER=…,attendance) every attendance read already goes
+  through DbBackedDataSource and is answered from the owned grids — the 7 ATTENDANCE_READS (copied Code.gs), Agent Suga AGENT_READS and the
+  parent chat CHILD_READS (Parent Portal → Agent Suga → childCall); the Parent Portal has no attendance screen, Agent Suga no other source.
+  New: DbBackedDataSource.attGate in readSheets / readValues for attendance RECORD sheets (/^AWK\d{2,}ATT$/, /^Attendance_/ of the owned
+  attendance table; not Course_Meet_Link_Detected): counts attReads { sql, google, waited, refused, since }; attGuard (app setting
+  ATT_READS_SQL=on, only with attendance in TABLES_OWNER): owned but not loaded → wait up to attGuardWaitMs 20 s, then throw
+  ATTENDANCE_LOADING — never the Google mirror. attendanceSqlStatus adds reads (readsStatus); aps-att-sql.js line "Attendance reads".
+  Test test/attendanceReads.test.ts. No Apps Script change.

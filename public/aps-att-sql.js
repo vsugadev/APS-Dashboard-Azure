@@ -4,6 +4,7 @@
  * Admin only: the server's attendanceSqlStatus decides (window.apsAttSql in aps-gas-shim.js, the page's own session).
  * One line per week sheet (AWKnnATT): rows in the sheet, rows in Azure SQL, and whether every row matches. "Check now" starts an
  * import + check at once. Everything is shown as text (never as HTML from the server).
+ * v0.44.0 (step 4): one more line — where attendance reads were answered (Azure SQL / Google mirror) and the ATT_READS_SQL guard.
  */
 (function () {
   'use strict';
@@ -20,7 +21,7 @@
     var t = s.totals || { weeks: 0, matched: 0, sheetRows: 0, sqlRows: 0 };
     var head = el('div', 'font-size:13px;margin:10px 0 4px;');
     head.appendChild(el('b', '', 'Attendance in Azure SQL: '));
-    if (!s.enabled) { head.appendChild(document.createTextNode('not switched on (app setting ATT_SQL_MINUTES, Azure SQL and ATTENDANCE_SPREADSHEET_ID are needed).')); box.appendChild(head); ownerLine(box, s.owner); shadow(box, s.shadow); return; }
+    if (!s.enabled) { head.appendChild(document.createTextNode('not switched on (app setting ATT_SQL_MINUTES, Azure SQL and ATTENDANCE_SPREADSHEET_ID are needed).')); box.appendChild(head); ownerLine(box, s.owner); readsLine(box, s.reads); shadow(box, s.shadow); return; }
     var all = t.weeks > 0 && t.matched === t.weeks;
     var sum = el('span', 'color:' + (all ? COLORS.MATCH : t.weeks ? COLORS.MISMATCH : '#555') + ';font-weight:600;',
       t.weeks ? (all ? 'all ' + t.weeks + ' weeks match' : t.matched + ' of ' + t.weeks + ' weeks match') : 'not checked yet');
@@ -37,6 +38,7 @@
     box.appendChild(head);
     if (s.lastRun && s.lastRun.error && !all) box.appendChild(el('div', 'font-size:12px;color:' + COLORS.MISMATCH + ';', 'Last run: ' + s.lastRun.error));
     ownerLine(box, s.owner);
+    readsLine(box, s.reads);
     shadow(box, s.shadow);
     var weeks = s.weeks || [];
     if (!weeks.length) return;
@@ -72,6 +74,19 @@
     line.appendChild(document.createTextNode(' · ' + (o.running ? 'sync running on Azure now' : r ? 'last sync on Azure ' + when(r.at) + ' (' + r.reason + '): ' + r.summary : 'no sync on Azure yet') +
       ' · ' + (o.pendingMirrors ? o.pendingMirrors + ' sheet(s) waiting to reach the Google Sheet' : 'Google Sheet up to date')));
     if (r && !r.ok) line.style.color = COLORS.ERROR;
+    box.appendChild(line);
+  }
+
+  /** v0.44.0 — step 4: attendance reads since the app started (screens, Ask Suga, parent chat) — Azure SQL vs the Google mirror. */
+  function readsLine(box, r) {
+    if (!r) return;
+    var line = el('div', 'font-size:12px;margin:2px 0 4px;');
+    line.appendChild(el('b', '', 'Attendance reads: '));
+    var allSql = r.owned && r.google === 0 && r.refused === 0;
+    line.appendChild(el('span', 'font-weight:600;color:' + (allSql ? COLORS.MATCH : r.owned ? COLORS.NO_SHEET : '#555') + ';',
+      n(r.sql) + ' from Azure SQL, ' + n(r.google) + ' from the Google mirror'));
+    line.appendChild(document.createTextNode(' since ' + when(r.since) + (r.waited ? ' · ' + n(r.waited) + ' waited for Azure SQL after a restart' : '') + (r.refused ? ' · ' + n(r.refused) + ' refused (still loading)' : '') +
+      ' · Azure-SQL-only guard: ' + (r.guard ? (r.owned ? 'on' : 'on, but attendance is not owned yet (step 3)') : 'off (app setting ATT_READS_SQL=on)')));
     box.appendChild(line);
   }
 
