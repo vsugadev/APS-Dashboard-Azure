@@ -41,6 +41,8 @@ export interface AppContext {
   tables?: import('../db/tablesOwner').TablesOwner;
   /** v0.40.0: attendance week sheets imported into Azure SQL and checked (ATT_SQL_MINUTES) — absent without a database. */
   attSql?: import('../db/attendanceSql').AttendanceSql;
+  /** v0.40.1: shadow runs of the native daily syncs (NATIVE_SHADOW) — absent when none is switched on. */
+  nativeShadow?: import('../jobs/nativeShadow').NativeShadow;
 }
 
 export type SignInResult = { ok: true; token: string; user: UserPayload } | { ok: false; code: string; email?: string; message?: string };

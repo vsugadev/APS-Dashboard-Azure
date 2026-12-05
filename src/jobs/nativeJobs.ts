@@ -19,6 +19,7 @@ import { makeJobsScope } from '../gas/jobs.generated';
 import { makeJobsRuntime, SnapWorkbook, apiKey, type ApiAnswer, type ApiRequest, type RecordedWrite } from '../gas/jobsRuntime';
 import { valuesKey, type NeedRequest } from '../gas/runtime';
 import { normGrid } from '../db/tablesOwner';
+import { parseWeekGrid, AWK_RE, cellText } from '../db/attendanceSql';
 import type { AccessTokenProvider } from '../google/serviceAccount';
 
 export interface NativeJobSpec { entry: string; args: unknown[]; enabled: (S: any) => boolean }
@@ -161,6 +162,41 @@ export function keyedCompare(a: string[][], b: string[][]): { common: number; on
   }
   return { common, onlyAzure, onlySheet: B.size - common, rowsDiffer, columns: Array.from(cols.entries()).sort((p, q) => q[1] - p[1]).map(([c]) => c) };
 }
+/** v0.40.1: attendance week sheet columns that are only a time stamp of the write (never compared). */
+export const ATT_IGNORED_COLS = ['Last Updated'];
+/** v0.40.1: columns that decide a person's attendance (a difference here matters more than a timing detail). */
+export const ATT_STATUS_COLS = ['Attendance Status', 'Auto Status', 'Override Status', 'Override By', 'Override At', 'Override Reason', 'Score', 'Auto Score', 'Attended %'];
+export interface AttendanceCompare { common: number; onlyAzure: number; onlySheet: number; statusDiffer: number; otherDiffer: number; columns: string[]; sample: string[] }
+/**
+ * v0.40.1 (step 2 of "Attendance owned by Azure SQL"): an attendance week sheet (AWKnnATT) compared row by row with the Code.gs
+ * record key (class | date | e-mail | role) — its first column is the date, shared by many rows, so the keyed compare above cannot
+ * be used. Columns are matched by header name; "Last Updated" is ignored. The sample keys carry no e-mail address.
+ */
+export function compareAttendanceWeek(name: string, azure: unknown[][], sheet: unknown[][]): AttendanceCompare {
+  const pa = parseWeekGrid(name, azure), pb = parseWeekGrid(name, sheet);
+  const ha = (azure[0] || []).map((h) => cellText(h).trim()), hb = (sheet[0] || []).map((h) => cellText(h).trim());
+  const B = new Map(pb.rows.map((r) => [r.key, r]));
+  const cols = new Map<string, number>(); const sample: string[] = [];
+  let common = 0, onlyAzure = 0, statusDiffer = 0, otherDiffer = 0;
+  const mask = (k: string) => k.replace(/\|[^|]*@[^|]*\|/, '|…|');
+  const names = Array.from(new Set(ha.concat(hb))).filter((h) => h && ATT_IGNORED_COLS.indexOf(h) < 0);
+  for (const a of pa.rows) {
+    const b = B.get(a.key);
+    if (!b) { onlyAzure++; if (sample.length < 5) sample.push('only on Azure: ' + mask(a.key)); continue; }
+    common++;
+    let status = false, other = false;
+    for (const h of names) {
+      const x = ha.indexOf(h) > -1 ? a.cells[ha.indexOf(h)] || '' : '', y = hb.indexOf(h) > -1 ? b.cells[hb.indexOf(h)] || '' : '';
+      if (x === y) continue;
+      cols.set(h, (cols.get(h) || 0) + 1);
+      if (ATT_STATUS_COLS.indexOf(h) > -1) status = true; else other = true;
+    }
+    if (status) { statusDiffer++; if (sample.length < 5) sample.push('status differs: ' + mask(a.key)); } else if (other) otherDiffer++;
+  }
+  const onlySheet = pb.rows.filter((r) => !pa.rows.some((x) => x.key === r.key)).length;
+  for (const r of pb.rows) if (sample.length < 5 && !pa.rows.some((x) => x.key === r.key)) sample.push('only in the Sheet: ' + mask(r.key));
+  return { common, onlyAzure, onlySheet, statusDiffer, otherDiffer, columns: Array.from(cols.entries()).sort((p, q) => q[1] - p[1]).map(([c]) => c), sample };
+}
 export interface ShadowReport { job: string; verdict: 'MATCH' | 'DIFFERENT' | 'FAILED' | 'SKIPPED'; lines: string[]; detail: Record<string, unknown> }
 
 /** Compares a native run with the sheets as Apps Script left them. */
@@ -192,6 +228,17 @@ export function compareShadow(run: NativeRun, google: Record<string, unknown[][]
       if (!same) different = true;
       lines.push(name + ': ' + az.size + ' classes on Azure vs ' + gs.size + ' in the Sheet — ' + (same ? 'every class, teacher and student list IDENTICAL'
         : (missing.length ? missing.length + ' missing on Azure (' + missing.slice(0, 5).join(', ') + ') ' : '') + (extra.length ? extra.length + ' extra on Azure (' + extra.slice(0, 5).join(', ') + ') ' : '') + (changed.length ? changed.length + ' different: ' + changed.slice(0, 5).join('; ') : '')));
+      continue;
+    }
+    if (AWK_RE.test(name)) { // v0.40.1: attendance week sheet — rows keyed by class | date | e-mail | role
+      const c = compareAttendanceWeek(name, d.grid, g);
+      detail[name] = { attendance: true, ...c };
+      const same = !c.onlyAzure && !c.onlySheet && !c.statusDiffer && !c.otherDiffer;
+      if (!same) different = true;
+      lines.push(name + ': ' + (c.common + c.onlyAzure) + ' attendance rows on Azure vs ' + (c.common + c.onlySheet) + ' in the Sheet — ' + (same ? 'every row IDENTICAL (Last Updated ignored)' : [
+        c.statusDiffer ? c.statusDiffer + ' row(s) with a different attendance status / score' : '',
+        c.otherDiffer ? c.otherDiffer + ' row(s) with different timing details only' + (c.columns.length ? ' (' + c.columns.filter((x) => ATT_STATUS_COLS.indexOf(x) < 0).slice(0, 4).join(', ') + ')' : '') : '',
+        c.onlyAzure ? c.onlyAzure + ' only on Azure' : '', c.onlySheet ? c.onlySheet + ' only in the Sheet' : ''].filter(Boolean).join('; ')));
       continue;
     }
     const a = normGrid(d.grid), b = normGrid(g);

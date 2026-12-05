@@ -4,7 +4,7 @@
 #   Part A source : ..\APS-Classroom-Dashboard\CURRENT_PROD_CODE\aps_dashboard_generic_claude_prompt.txt
 #   Part A md5    : 422baae2530bb9008d76a546102ccd5c
 #   Part B source : docs\prompt\azure_prompt_addendum.txt
-#   Part B md5    : 08d30756c6024faf287bf33a70edf5bc
+#   Part B md5    : 6e475797b05864ef39a62549a0612697
 ##############################################################################
 
 # PART A — Generic APS Dashboard prompt (copied word for word; applies in full)
@@ -1425,3 +1425,10 @@ header is longer, or Code.gs fails quietly in the mock.
   disappeared is never deleted from SQL. One run at a time. Calls attendanceSqlStatus / attendanceSqlCheckNow — Admin / Super Admin only
   (session role); public/aps-att-sql.js shows "Attendance in Azure SQL" under #attSyncDiagnostics with a week table and "Check now".
   Screens still read attendance as before (step 4 switches them to SQL). Nothing is written to Google.
+- v0.40.1: STEP 2 GATE — NATIVE ATTENDANCE SYNC IN SHADOW. compareShadow (src/jobs/nativeJobs.ts) compares an AWKnnATT week sheet row by row
+  with the Code.gs record key (class | date | e-mail | role; its first column is the date, so the first-column keyed compare could not be used
+  and every attendance shadow run was "DIFFERENT"). Columns matched by header name; Last Updated ignored; differences counted as status / score
+  (Attendance Status, Auto Status, Override *, Score, Auto Score, Attended %) or timing details only; rows only on Azure / only in the Sheet;
+  samples carry no e-mail. MssqlShadowRunStore.recent(job, n); ctx.nativeShadow; attendanceSqlStatus adds shadow { configured, runs (14), streak,
+  lastSevenMatch } and aps-att-sql.js shows "Azure attendance sync (shadow): x of the last 7 run(s) match · n in a row (7 in a row = step 2 gate)".
+  Needs apsDailyAttendanceSync in NATIVE_SHADOW and AZURE_TIMED_JOBS (the shadow runs a minute after Apps Script's daily run, in a quiet moment).

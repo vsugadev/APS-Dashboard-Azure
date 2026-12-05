@@ -229,3 +229,13 @@ Every attendance week sheet (`AWKnnATT`, Week 1 from 2026-09-11) is imported int
 - **Gate for step 2:** every week matches for 7 days.
 - **SQL check by hand:** `SELECT week_sheet, COUNT(*) FROM dbo.attendance_record GROUP BY week_sheet ORDER BY week_sheet;` and
   `SELECT week_sheet, status, checked_at FROM dbo.attendance_week_check ORDER BY week_sheet;`
+
+### Step 2 (v0.40.1): the Azure attendance sync checked against Apps Script
+
+- Switch on: app settings `NATIVE_SHADOW` and `AZURE_TIMED_JOBS` both include `apsDailyAttendanceSync` (keep the names already there).
+- About a minute after Apps Script's daily attendance sync (when nobody has used the dashboard for 10 minutes), Azure runs the same Code.gs
+  sync in memory and compares each week sheet with what Apps Script wrote, row by row (class, date, e-mail, role). "Last Updated" is ignored.
+  Nothing is written to Google or Classroom; the result is a row in `dbo.native_job_run` (verdict MATCH / DIFFERENT / FAILED / SKIPPED).
+- Dashboard → Attendance → **Azure attendance sync (shadow)**: "x of the last 7 run(s) match · n in a row". **Gate for step 3: 7 in a row**
+  (together with step 1: every week matches in SQL for 7 days).
+- By hand: `SELECT TOP 14 run_at, verdict, LEFT(summary, 300) FROM dbo.native_job_run WHERE job = 'apsDailyAttendanceSync' ORDER BY id DESC;`

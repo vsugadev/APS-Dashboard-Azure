@@ -341,6 +341,7 @@ if (require.main === module) {
         if (native.unknown.length) console.warn('[NativeJobs] NATIVE_SHADOW names not known (ignored): ' + native.unknown.join(', '));
         if (native.on.length) {
           const ns = new NativeShadow(ctx, native.on, serviceAccountTokenProvider(cfg), new MssqlShadowRunStore(() => (db.storeRef() as unknown as MssqlSheetStore).connectPool()));
+          ctx.nativeShadow = ns; // v0.40.1: the attendance panel shows the shadow results (step 2 gate)
           timedSched.onRan = (h, ok) => ns.afterAppsScript(h, ok);
           void ns.start(cfg.nativeShadowOnStart);
         }

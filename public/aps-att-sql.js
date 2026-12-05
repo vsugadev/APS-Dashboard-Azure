@@ -20,7 +20,7 @@
     var t = s.totals || { weeks: 0, matched: 0, sheetRows: 0, sqlRows: 0 };
     var head = el('div', 'font-size:13px;margin:10px 0 4px;');
     head.appendChild(el('b', '', 'Attendance in Azure SQL: '));
-    if (!s.enabled) { head.appendChild(document.createTextNode('not switched on (app setting ATT_SQL_MINUTES, Azure SQL and ATTENDANCE_SPREADSHEET_ID are needed).')); box.appendChild(head); return; }
+    if (!s.enabled) { head.appendChild(document.createTextNode('not switched on (app setting ATT_SQL_MINUTES, Azure SQL and ATTENDANCE_SPREADSHEET_ID are needed).')); box.appendChild(head); shadow(box, s.shadow); return; }
     var all = t.weeks > 0 && t.matched === t.weeks;
     var sum = el('span', 'color:' + (all ? COLORS.MATCH : t.weeks ? COLORS.MISMATCH : '#555') + ';font-weight:600;',
       t.weeks ? (all ? 'all ' + t.weeks + ' weeks match' : t.matched + ' of ' + t.weeks + ' weeks match') : 'not checked yet');
@@ -36,6 +36,7 @@
     head.appendChild(btn);
     box.appendChild(head);
     if (s.lastRun && s.lastRun.error && !all) box.appendChild(el('div', 'font-size:12px;color:' + COLORS.MISMATCH + ';', 'Last run: ' + s.lastRun.error));
+    shadow(box, s.shadow);
     var weeks = s.weeks || [];
     if (!weeks.length) return;
     var det = el('details', 'font-size:12px;');
@@ -57,6 +58,22 @@
     var wrap = el('div', 'overflow-x:auto;max-width:100%;'); wrap.appendChild(tb); det.appendChild(wrap); // phones: the table scrolls, the page does not
     if (weeks.some(function (w) { return w.duplicates || w.skipped; })) det.appendChild(el('div', 'color:#555;margin-top:4px;', 'Duplicate rows in a sheet are counted once (as Apps Script does); rows without a class, date, e-mail or role are skipped.'));
     box.appendChild(det);
+  }
+
+  /** v0.40.1 — step 2 gate: Azure runs the same attendance sync after Apps Script (shadow) and compares the week sheets. */
+  function shadow(box, sh) {
+    if (!sh) return;
+    var line = el('div', 'font-size:12px;margin:2px 0 4px;');
+    line.appendChild(el('b', '', 'Azure attendance sync (shadow): '));
+    if (!sh.configured) { line.appendChild(document.createTextNode('not switched on — add apsDailyAttendanceSync to the app settings NATIVE_SHADOW and AZURE_TIMED_JOBS.')); box.appendChild(line); return; }
+    if (sh.error) { line.appendChild(el('span', 'color:' + COLORS.ERROR + ';', sh.error)); box.appendChild(line); return; }
+    var runs = sh.runs || [];
+    if (!runs.length) { line.appendChild(document.createTextNode('no run yet — it runs about a minute after Apps Script\'s daily attendance sync, when nobody has used the dashboard for 10 minutes.')); box.appendChild(line); return; }
+    var n7 = Math.min(7, runs.length), ok = sh.streak >= 7;
+    line.appendChild(el('span', 'font-weight:600;color:' + (ok ? COLORS.MATCH : sh.lastSevenMatch === n7 ? '#555' : COLORS.MISMATCH) + ';', sh.lastSevenMatch + ' of the last ' + n7 + ' run(s) match'));
+    line.appendChild(document.createTextNode(' · ' + sh.streak + ' in a row' + (ok ? ' — step 2 gate reached' : ' (7 in a row needed)') + ' · latest ' + when(runs[0].at) + ' ' + runs[0].verdict));
+    box.appendChild(line);
+    if (runs[0].verdict !== 'MATCH' && runs[0].summary) box.appendChild(el('div', 'font-size:12px;color:#555;margin:0 0 4px;', runs[0].summary));
   }
 
   function load(box) {

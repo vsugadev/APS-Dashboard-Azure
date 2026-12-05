@@ -19,7 +19,8 @@ import type { AccessTokenProvider } from '../google/serviceAccount';
 import { SCOPE } from '../gas/jobsRuntime';
 import { runNativeJob, compareShadow, googleApiFetcher, NATIVE_JOBS, type ShadowReport } from './nativeJobs';
 
-export interface ShadowStore { save(r: ShadowReport, ms: number): Promise<void> }
+export interface ShadowRunRow { at: string; verdict: string; summary: string }
+export interface ShadowStore { save(r: ShadowReport, ms: number): Promise<void>; /** v0.40.1: the latest shadow runs of a job, newest first */ recent?(job: string, n: number): Promise<ShadowRunRow[]> }
 export class MssqlShadowRunStore implements ShadowStore {
   private ready: Promise<void> | null = null;
   constructor(private pool: () => Promise<any>) {}
@@ -31,6 +32,13 @@ export class MssqlShadowRunStore implements ShadowStore {
     await p.request().input('job', sql.NVarChar(80), r.job).input('ms', sql.Int, Math.round(ms)).input('v', sql.NVarChar(20), r.verdict)
       .input('s', sql.NVarChar(4000), r.lines.join('\n').slice(0, 4000)).input('d', sql.NVarChar(sql.MAX), JSON.stringify(r.detail).slice(0, 1_000_000))
       .query("INSERT INTO dbo.native_job_run (job, mode, run_at, ms, verdict, summary, detail) VALUES (@job, 'shadow', SYSUTCDATETIME(), @ms, @v, @s, @d);");
+  }
+  /** v0.40.1: the latest shadow runs of a job (no detail JSON), newest first. */
+  async recent(job: string, n: number): Promise<ShadowRunRow[]> {
+    const p = await this.pool(); const sql = require('mssql');
+    const r = await p.request().input('job', sql.NVarChar(80), job).input('n', sql.Int, Math.max(1, Math.min(60, n)))
+      .query("IF OBJECT_ID(N'dbo.native_job_run', N'U') IS NULL SELECT TOP 0 CAST(NULL AS DATETIME2) AS run_at, '' AS verdict, '' AS summary; ELSE SELECT TOP (@n) run_at, verdict, summary FROM dbo.native_job_run WHERE job = @job AND mode = 'shadow' ORDER BY id DESC;");
+    return r.recordset.map((x: any) => ({ at: x.run_at instanceof Date ? x.run_at.toISOString() : String(x.run_at || ''), verdict: String(x.verdict || ''), summary: String(x.summary || '') }));
   }
 }
 
@@ -62,6 +70,9 @@ export class NativeShadow {
     }
     return true;
   };
+  /** v0.40.1: the latest shadow runs of a job (for the Admin panels), newest first; [] without a store. */
+  history(job: string, n = 14): Promise<ShadowRunRow[]> { return this.store && this.store.recent ? this.store.recent(job, n) : Promise.resolve([]); }
+  covers(job: string): boolean { return this.jobs.includes(job); }
   constructor(private ctx: AppContext, private jobs: string[], private tokens: AccessTokenProvider, private store: ShadowStore | null,
     private log: (m: string) => void = console.log, private fetchApi: ((r: import('../gas/jobsRuntime').ApiRequest) => Promise<import('../gas/jobsRuntime').ApiAnswer>) | null = null) {}
 

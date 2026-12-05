@@ -5,16 +5,35 @@
  * The role comes from the server-side session (requireSession) — never from the browser.
  */
 import type { Registry } from '../registry';
-import { requireSession } from '../../app/context';
+import { requireSession, type AppContext } from '../../app/context';
 
 export const ATT_SQL_ROLES = ['admin', 'superadmin'];
+export const ATT_SHADOW_JOB = 'apsDailyAttendanceSync';
+
+/**
+ * v0.40.1 — step 2 gate: the native attendance sync's shadow runs (Azure runs the same Code.gs sync after Apps Script and compares the
+ * week sheets row by row). `configured` = NATIVE_SHADOW lists apsDailyAttendanceSync; `streak` = matching runs in a row (newest first).
+ */
+export async function shadowStatus(ctx: AppContext): Promise<{ configured: boolean; runs: { at: string; verdict: string; summary: string }[]; streak: number; lastSevenMatch: number; error?: string }> {
+  const ns = ctx.nativeShadow;
+  if (!ns || !ns.covers(ATT_SHADOW_JOB)) return { configured: false, runs: [], streak: 0, lastSevenMatch: 0 };
+  try {
+    const rows = await ns.history(ATT_SHADOW_JOB, 14);
+    const runs = rows.map((r) => ({ at: r.at, verdict: r.verdict, summary: r.summary.split('\n').filter((l) => /^AWK\d+ATT:|^native run failed|^no sheet changed/.test(l)).slice(0, 3).join(' · ').slice(0, 400) }));
+    let streak = 0; for (const r of runs) { if (r.verdict === 'MATCH') streak++; else break; }
+    return { configured: true, runs, streak, lastSevenMatch: runs.slice(0, 7).filter((r) => r.verdict === 'MATCH').length };
+  } catch (e) {
+    return { configured: true, runs: [], streak: 0, lastSevenMatch: 0, error: 'shadow results could not be read: ' + String((e as Error).message).slice(0, 120) };
+  }
+}
 
 export function registerAttendanceSql(reg: Registry): void {
   reg.register('attendanceSqlStatus', async (ctx, [token]) => {
     const s = await requireSession(ctx, token);
     if (ATT_SQL_ROLES.indexOf(s.role) < 0) return { allowed: false };
-    if (!ctx.attSql) return { allowed: true, enabled: false };
-    return { allowed: true, enabled: true, ...(await ctx.attSql.status()) };
+    const shadow = await shadowStatus(ctx);
+    if (!ctx.attSql) return { allowed: true, enabled: false, shadow };
+    return { allowed: true, enabled: true, ...(await ctx.attSql.status()), shadow };
   });
   reg.register('attendanceSqlCheckNow', async (ctx, [token]) => {
     const s = await requireSession(ctx, token);

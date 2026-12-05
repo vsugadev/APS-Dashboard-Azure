@@ -89,7 +89,7 @@ test('Admin panel calls: Admin / Super Admin only (role from the session), Check
   const reg = buildRegistry(), ctx = testContext();
   const admin = await ctx.sessions.create({ email: 'admin' + D, role: 'admin' }), sup = await ctx.sessions.create({ email: 'super' + D, role: 'superadmin' });
   const hm = await ctx.sessions.create({ email: 'hm' + D, role: 'headmaster' }), teacher = await ctx.sessions.create({ email: 'priya_aps8001' + D, role: 'teacher' });
-  assert.deepEqual((await reg.call(ctx, 'attendanceSqlStatus', [admin]) as any).ok, { allowed: true, enabled: false });
+  assert.deepEqual((await reg.call(ctx, 'attendanceSqlStatus', [admin]) as any).ok, { allowed: true, enabled: false, shadow: { configured: false, runs: [], streak: 0, lastSevenMatch: 0 } });
   for (const t of [hm, teacher]) {
     assert.deepEqual((await reg.call(ctx, 'attendanceSqlStatus', [t]) as any).ok, { allowed: false });
     assert.match((await reg.call(ctx, 'attendanceSqlCheckNow', [t]) as any).err, /Only APS administrators/);
@@ -106,4 +106,41 @@ test('Admin panel calls: Admin / Super Admin only (role from the session), Check
   const page = new DashboardPage(f, { theme: false });
   assert.match(page.render({ authUrl: '#', token: null, user: null, error: null, attSql: true }), /aps-att-sql\.js/);
   assert.ok(!/aps-att-sql\.js/.test(page.render({ authUrl: '#', token: null, user: null, error: null })));
+});
+
+// ---------------- v0.40.1: step 2 — the native attendance sync compared with Apps Script (shadow), row by row
+import { compareShadow, compareAttendanceWeek } from '../src/jobs/nativeJobs';
+import { shadowStatus } from '../src/api/endpoints/attendanceSql';
+
+const HEAD2 = HEAD.concat(['Last Updated', 'Score']);
+const r2 = (course: string, email: string, role: string, status: string, updated: string, score = '1', minutes = '60') => { const r = row('2026-12-04', course, email, role, status); r[18] = minutes; r.push(updated, score); return r; };
+const nrun = (dirty: Record<string, unknown[][]>) => ({ job: 'apsDailyAttendanceSync', ok: true, ms: 1000, passes: 1, apiCalls: 3, apiErrors: 0, scriptWrites: {}, writes: [],
+  dirty: Object.fromEntries(Object.entries(dirty).map(([n, g]) => [n, { book: 'attendance' as const, grid: g }])) });
+
+test('v0.40.1 shadow: an attendance week sheet is compared by class | date | e-mail | role; "Last Updated" and row order do not count', () => {
+  const sheet = [HEAD2, r2('700000000001', 't1@aps.org', 'teacher', 'PRESENT', '2026-12-04T23:00'), r2('700000000001', 's1@aps.org', 'student', 'ABSENT', '2026-12-04T23:00', '0')];
+  const azure = [HEAD2, r2('700000000001', 's1@aps.org', 'student', 'ABSENT', '2026-12-04T23:01', '0'), r2('700000000001', 't1@aps.org', 'teacher', 'PRESENT', '2026-12-04T23:01')];
+  const same = compareShadow(nrun({ AWK13ATT: azure }) as any, { AWK13ATT: sheet });
+  assert.equal(same.verdict, 'MATCH', same.lines.join('\n')); assert.match(same.lines[0], /AWK13ATT: 2 attendance rows on Azure vs 2 in the Sheet — every row IDENTICAL/);
+  // a status difference, a timing-only difference, a row only in the Sheet
+  const az2 = [HEAD2, r2('700000000001', 't1@aps.org', 'teacher', 'PRESENT', 'x', '1', '55'), r2('700000000001', 's1@aps.org', 'student', 'PRESENT', 'x', '1')];
+  const sh2 = sheet.concat([r2('700000000002', 's9@aps.org', 'student', 'PRESENT', 'x')]);
+  const c = compareAttendanceWeek('AWK13ATT', az2, sh2);
+  assert.deepEqual([c.common, c.onlyAzure, c.onlySheet, c.statusDiffer, c.otherDiffer], [2, 0, 1, 1, 1]);
+  assert.ok(c.columns.includes('Attendance Status') && c.columns.includes('Active Minutes') && !c.columns.includes('Last Updated'));
+  assert.ok(c.sample.every((x) => !/@/.test(x)), 'no e-mail addresses in the report');
+  const diff = compareShadow(nrun({ AWK13ATT: az2 }) as any, { AWK13ATT: sh2 });
+  assert.equal(diff.verdict, 'DIFFERENT'); assert.match(diff.lines[0], /1 row\(s\) with a different attendance status \/ score; 1 row\(s\) with different timing details only \(Active Minutes\); 1 only in the Sheet/);
+});
+
+test('v0.40.1 panel: the shadow runs of the attendance sync, matches in a row (7 = step 2 gate); not switched on → says how', async () => {
+  const ctx = testContext();
+  assert.deepEqual(await shadowStatus(ctx), { configured: false, runs: [], streak: 0, lastSevenMatch: 0 });
+  const rows = ['MATCH', 'MATCH', 'MATCH', 'DIFFERENT', 'MATCH'].map((v, i) => ({ at: '2026-12-0' + (5 - i) + 'T12:00:00.000Z', verdict: v, summary: 'AWK13ATT: 12 attendance rows on Azure vs 12 in the Sheet — x\njob log (last pass): 3 line(s)\n2 passes' }));
+  ctx.nativeShadow = { covers: (j: string) => j === 'apsDailyAttendanceSync', history: async () => rows } as any;
+  const s = await shadowStatus(ctx);
+  assert.equal(s.configured, true); assert.equal(s.streak, 3); assert.equal(s.lastSevenMatch, 4);
+  assert.equal(s.runs[0].summary, 'AWK13ATT: 12 attendance rows on Azure vs 12 in the Sheet — x', 'only the week-sheet lines');
+  ctx.nativeShadow = { covers: () => true, history: async () => { throw new Error('Login failed'); } } as any;
+  assert.match((await shadowStatus(ctx)).error!, /could not be read: Login failed/);
 });
