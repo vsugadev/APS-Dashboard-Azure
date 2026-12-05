@@ -27,6 +27,7 @@ import type { AppContext } from '../app/context';
 import type { Registry } from './registry';
 import { normalizeEmail, isApsEmailAllowed } from '../lib/email';
 import { NonceBook, resolveRole } from './bridge';
+import { hmvpRows, hmvpRoleLabel, hmvpScope } from '../auth/roles';
 
 export const AGENT_WINDOW_MS = 5 * 60_000;
 export const AGENT_MAX_P = 20_000;
@@ -40,11 +41,12 @@ export const AGENT_READS = [
   'getLastSyncInfo', 'getLastSyncError', 'getAttendanceLastSyncInfo', 'getAttendanceWeekOptions', 'getAttendanceRecordsForViewer',
   'getTempTeacherData', 'getCoveragePlan', 'getClassCoverageTracking',
   'getGradingData', // v0.38.0: the chat's grades / homework answers (read through Apps Script)
+  'getAttendanceInsights', // v0.45.0: Ask Suga operational answers (counts only, the person's own scope)
 ];
 /** v0.38.0: a student's own screens a parent's chat may read (the child's classes, attendance, grades and homework). */
 export const CHILD_READS = ['getDashboardData', 'getAttendanceRecordsForViewer', 'getAttendanceWeekOptions', 'getGradingData'];
 /** Staff roles only — the pilot (Admin, Head Master / VP, teachers) and Super Admin. */
-export const AGENT_ROLES = ['superadmin', 'admin', 'headmaster', 'teacher'];
+export const AGENT_ROLES = ['superadmin', 'admin', 'headmaster', 'teacher', 'vcfo_amchsts_bod']; // v0.45.0: + BOD (read-only, as in the Dashboard)
 
 export function signAgent(secret: string, ts: string, nonce: string, p: string): string {
   return crypto.createHmac('sha256', secret).update('suga.' + ts + '.' + nonce + '.' + p).digest('hex');
@@ -71,7 +73,13 @@ export async function handleAgent(ctx: AppContext, reg: Registry, nonces: NonceB
   if (!email || !isApsEmailAllowed(email, ctx.cfg.allowedDomains)) return fail('BAD_REQUEST', 400, 'e-mail domain not in APS_ALLOWED_DOMAINS');
   const role = await resolveRole(ctx, email);
   if (role === null) return fail('NOT_READY', 503);
-  if (p.action === 'whoami') return { status: 200, body: { ok: true, result: { role: AGENT_ROLES.indexOf(role) > -1 ? role : 'none' } } };
+  if (p.action === 'whoami') {
+    // v0.45.0: + label (Head Master / Vice Principal …) and scope ('all' | 'assigned') for Ask Suga's role confirmation — no other data
+    const r = AGENT_ROLES.indexOf(role) > -1 ? role : 'none';
+    let label = '', scope = 'all';
+    if (r === 'headmaster') { const rows = await hmvpRows(ctx.data); const v = { email, role: r }; label = hmvpRoleLabel(ctx.cfg, v as any, rows); scope = hmvpScope(ctx.cfg, v as any, rows) ? 'assigned' : 'all'; }
+    return { status: 200, body: { ok: true, result: { role: r, label, scope } } };
+  }
   if (p.action !== 'call') return fail('BAD_REQUEST', 400, 'unknown action');
   const fn = String(p.fn || ''), args = Array.isArray(p.args) ? p.args : [];
   if (AGENT_READS.indexOf(fn) < 0 || !reg.has(fn)) return fail('NOT_ALLOWED', 403, 'function not on the agent read list: ' + fn.slice(0, 40));

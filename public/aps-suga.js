@@ -5,6 +5,8 @@
  * Answers are shown as plain text (never as HTML). The conversation lives only in this page (last 6 turns are sent as context).
  * v0.39.0 "Ask Suga": the name and greeting come from Agent Suga's settings (never hard-coded); each chat starts with
  * English / தமிழ், and the chosen language is sent with every question.
+ * v0.45.0 (Agent Suga v0.5.0): the Google review step (status REVIEW_REQUIRED: the review link + the buttons Agent Suga sends) and buttons that send
+ *   a fixed text (review / role check); only English / தமிழ் buttons change the answer language. The server enforces both steps.
  * v0.39.2: new look (saffron/gold pill + Sugadev's animated avatar, public/aps-suga-avatar.gif) placed beside the Dashboard chat bubble, never over it; students see it too.
  */
 (function () {
@@ -89,10 +91,17 @@
     var a = el('a', '', String(r.button || 'Google review')); a.href = r.url; a.target = '_blank'; a.rel = 'noopener noreferrer';
     box.appendChild(a); els.log.appendChild(box); scroll();
   }
+  function gate(g) { // v0.45.0: the review link, shown with every review request (it opens Google in a new tab)
+    if (!g || !/^https:\/\//i.test(String(g.url || ''))) return;
+    var box = el('div', 'aps-suga-msg aps-suga-bot aps-suga-review');
+    var a = el('a', '', String(g.button || 'Write a Google Review')); a.href = g.url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+    box.appendChild(a); els.log.appendChild(box); scroll();
+  }
   function choices(list) {
     var box = el('div', 'aps-suga-chips');
     (list || [{ id: 'en', label: 'English' }, { id: 'ta', label: 'தமிழ்' }]).forEach(function (c) {
-      var b = el('button', 'aps-suga-chip', c.label); b.type = 'button'; b.onclick = function () { box.remove(); answerLang = c.id; ask(c.label); }; box.appendChild(b);
+      var b = el('button', 'aps-suga-chip', c.label); b.type = 'button';
+      b.onclick = function () { box.remove(); if (c.id === 'en' || c.id === 'ta') answerLang = c.id; ask(c.send || c.label, c.label); }; box.appendChild(b);
     });
     els.log.appendChild(box); scroll();
   }
@@ -112,16 +121,17 @@
     new MutationObserver(sync).observe(cp, { attributes: true, attributeFilter: ['class'] }); sync();
   }
   function toggle(open) { if (open) els.btn.classList.add('seen'); els.panel.classList.toggle('open', open); els.btn.setAttribute('aria-expanded', open ? 'true' : 'false'); if (open) { hello(); setTimeout(function () { els.ta.focus(); }, 30); } else els.btn.focus(); }
-  function ask(q) {
+  function ask(q, shown) {
     if (busy) return; busy = true; els.send.disabled = true;
-    add('me', q);
+    add('me', shown || (/^\d{6}$/.test(q) ? '••••••' : q));
     var wait = add('bot', name + ' is thinking…'); wait.classList.add('aps-suga-wait');
     window.apsSuga.ask(q, history.slice(-6), function (r) {
       wait.remove(); var a = (r && r.answer) || 'No answer.'; rename(r && r.agentName); add('bot', a);
       if (r && r.language) answerLang = r.language;
-      if (r && r.status === 'CHOOSE_LANGUAGE') choices(r.choices);
+      if (r && r.gate) gate(r.gate);
+      if (r && r.choices && r.choices.length) choices(r.choices);
       if (r && (r.status === 'ANSWERED' || r.status === 'NO_INFO')) { answered++; if (r.review && answered >= (r.review.afterAnswers || 2)) review(r.review); }
-      history.push({ role: 'user', text: q }, { role: 'assistant', text: a }); history = history.slice(-12);
+      history.push({ role: 'user', text: /^\d{6}$/.test(q) ? '(code)' : q }, { role: 'assistant', text: a }); // a one-time code is never resent history = history.slice(-12);
       if (r && typeof r.remaining === 'number' && r.remaining >= 0) els.foot.textContent = 'Questions left today: ' + r.remaining + '.';
       busy = false; els.send.disabled = false; els.ta.focus();
     }, function (err) {

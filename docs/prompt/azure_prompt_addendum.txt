@@ -732,3 +732,10 @@ header is longer, or Code.gs fails quietly in the mock.
   ATT_READS_SQL=on, only with attendance in TABLES_OWNER): owned but not loaded → wait up to attGuardWaitMs 20 s, then throw
   ATTENDANCE_LOADING — never the Google mirror. attendanceSqlStatus adds reads (readsStatus); aps-att-sql.js line "Attendance reads".
   Test test/attendanceReads.test.ts. No Apps Script change.
+- v0.45.0 (Agent Suga v0.5.0, Parent Portal v0.26.0): ASK SUGA REVIEW STEP + OPERATIONAL ANSWERS. agentApi AGENT_ROLES + vcfo_amchsts_bod
+  (BOD; SUGA_CHAT_ROLES follows); whoami answers { role, label (hmvpRoleLabel), scope 'all'|'assigned' (hmvpScope) }; AGENT_READS +
+  getAttendanceInsights (src/api/endpoints/attendanceInsights.ts: copied getAttendanceRecordsForViewer(token, {}) as the person, then
+  attendanceInsights(): weeks, week/day per class+date (conducted, teachers present/absent + override reason + substitute incl. on-call
+  tcs_/tts_ never absent), students with ≥ threshold ABSENT this year, teacherConcerns; INSIGHT_ROLES staff only). sugaChat relay passes
+  choices with any id /^[a-z_]{2,24}$/ + send text, and gate { kind:'review', url, button }; aps-suga.js shows the review link with every
+  REVIEW_REQUIRED, buttons send their fixed text, only en/ta set the language, a 6-digit code is masked and never kept in history.

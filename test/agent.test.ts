@@ -119,7 +119,7 @@ test('v0.38.0 page: the chat script is added only when Agent Suga is set up', as
 
 test('v0.39.0 Ask Suga: greeting without a question, the chosen language passed on, only safe values returned', async () => {
   let sent: any = null;
-  const fetchImpl = async (url: string, init: any) => { sent = JSON.parse(JSON.parse(init.body).p); return { status: 200, text: async () => JSON.stringify({ ok: true, result: { answer: 'Vanakkam! Welcome to Ask APS.', remaining: -1, status: 'HELLO', agentName: 'Ask APS', choices: [{ id: 'en', label: 'English' }, { id: 'ta', label: 'தமிழ்' }, { id: 'fr', label: 'x' }], sources: [{ title: 'A', url: 'javascript:x' }, { title: 'B', url: 'https://avvaiyarpadasalai.org/' }] } }) }; };
+  const fetchImpl = async (url: string, init: any) => { sent = JSON.parse(JSON.parse(init.body).p); return { status: 200, text: async () => JSON.stringify({ ok: true, result: { answer: 'Vanakkam! Welcome to Ask APS.', remaining: -1, status: 'HELLO', agentName: 'Ask APS', choices: [{ id: 'en', label: 'English' }, { id: 'ta', label: 'தமிழ்' }, { id: 'f r<', label: 'x' }], sources: [{ title: 'A', url: 'javascript:x' }, { title: 'B', url: 'https://avvaiyarpadasalai.org/' }] } }) }; };
   const reg = buildRegistry(fetchImpl as any);
   const ctx = testContext({ cfg: testConfig({ agentSugaSecret: SECRET, agentSugaUrl: 'https://suga.example' }) });
   const t = await ctx.sessions.create({ email: 'priya_aps8001' + D, role: 'teacher' });

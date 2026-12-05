@@ -10,6 +10,7 @@ import compression from 'compression';
 import { responseCache } from './api/responseCache';
 import { PerfMonitor } from './api/perf';
 import { READS2 } from './api/endpoints/reads';
+import { registerAttendanceInsights } from './api/endpoints/attendanceInsights';
 import { ATTENDANCE_READS, MAIN_SHEETS, ATTENDANCE_SHEETS } from './api/endpoints/classes';
 import { LearnedPersistence, MssqlAppState, warmUp } from './gas/learnedStore';
 import type { ApiGate } from './google/apiGate';
@@ -76,6 +77,7 @@ export function buildRegistry(fetchImpl?: FetchLike): Registry {
   registerDeploymentInfo(reg); // v0.31.0
   registerWrites(reg, fetchImpl); // write phase step 1: Admin settings saves → Apps Script (signed bridge)
   registerParallelRun(reg); // v0.21.0: azureReportDifference (parallel run)
+  registerAttendanceInsights(reg); // v0.45.0: Ask Suga operational answers
   registerSuga(reg, fetchImpl); // v0.38.0: Agent Suga chat panel (sugaChat / sugaChatStatus)
   registerAttendanceSql(reg); // v0.40.0: attendance week sheets in Azure SQL (attendanceSqlStatus / attendanceSqlCheckNow, Admin only)
   return reg;
