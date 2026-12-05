@@ -45,9 +45,10 @@ Then work through the open items:
 |---|---|
 | SQL firewall | Keep "Allow Azure services" (0.0.0.0) and only the admin IPs you added on purpose. Remove the rest: portal → SQL server → Networking |
 | Backups | Point-in-time restore should be **7 days or more**. Portal → SQL database → Backups → retention policy |
-| Zoho keys (seen in a screenshot) | Zoho API console → the APS client → **regenerate the client secret** → Apps Script Script Properties `ZOHO_CLIENT_SECRET` (and `ZOHO_REFRESH_TOKEN` if you also create a new grant) → Admin Control → Zoho → **Test connection** |
+| Zoho keys (seen in a screenshot) | Zoho API console → the APS client → **regenerate the client secret** → Key Vault secret `ZOHO-CLIENT-SECRET` (and `ZOHO-REFRESH-TOKEN` if you also create a new grant) → restart aps-dashboard-ap. v0.42.0 + r157: with Script Property `ZOHO_VIA_AZURE=on` Azure makes every Zoho call, so then delete `ZOHO_CLIENT_SECRET` / `ZOHO_REFRESH_TOKEN` from Script Properties → Zoho CRM Sync → **Check connection** |
+| npm packages (v0.42.1) | `express` 4.22.3 and `compression` 1.8.2 fix the high DoS advisories (body-parser, path-to-regexp, qs, compression). The 2 moderate `uuid` advisories (via google-auth-library → gaxios) need a buffer argument that gaxios never passes (it only calls `uuid.v4()`) — not reachable; they go with the next google-auth-library major. After `git pull`, run `npm install` before `npm test` |
 | Personal Gmail refused | Open the Azure dashboard in a private window and sign in with a personal Gmail. It must say APS accounts only |
-| Attendance shadow difference (1,275 vs 1,428 rows) | Admin opens Attendance → the same week in both dashboards. Equal → close it in `dbo.parallel_feedback`. Different → report it to me with the week and class |
+| Attendance shadow difference (1,275 vs 1,428 rows) — v0.40.1 compares attendance row by row (class, date, e-mail, role), so re-check it in the Attendance panel's shadow line | Admin opens Attendance → the same week in both dashboards. Equal → close it in `dbo.parallel_feedback`. Different → report it to me with the week and class |
 | Apps Script → Executions | No new `doPost` failures |
 
 ## 3. Phase 4: jobs and emails

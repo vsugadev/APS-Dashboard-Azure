@@ -1,6 +1,6 @@
 {
   "name": "aps-dashboard-azure",
-  "version": "0.42.0",
+  "version": "0.42.1",
   "private": true,
   "description": "APS Dashboard on Azure — Phase 1 foundation (sign-in, sessions, roles, Access Control, API registry, browser shim)",
   "type": "commonjs",
@@ -28,8 +28,8 @@
     "gen-gas": "node tools/gen-gas-helpers.js && node tools/gen-gas-scope.js && node tools/gen-gas-jobs.js"
   },
   "dependencies": {
-    "compression": "1.8.1",
-    "express": "4.21.2",
+    "compression": "1.8.2",
+    "express": "4.22.3",
     "google-auth-library": "9.15.1",
     "mssql": "11.0.1"
   },

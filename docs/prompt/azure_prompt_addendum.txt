@@ -710,4 +710,7 @@ header is longer, or Code.gs fails quietly in the mock.
   apiDomain + '/crm/v3' + path and answers { code, body, text } (text scrubbed; on a sign-in / network error code 0 + message). Code.gs r157:
   zhViaAzure_() = Script Property ZOHO_VIA_AZURE=on and azureZohoFetch_ exists → zhConfigured_ true without secrets, zhFetch_ asks Azure.
   REVERSE_MAX_P 240 000. Startup log [Zoho]. The Zoho CRM Sync screens themselves still run in Apps Script (write-through).
+- v0.42.1: SECURITY — express 4.21.2 → 4.22.3 (body-parser, path-to-regexp, qs DoS advisories) and compression 1.8.1 → 1.8.2 (memory-leak DoS),
+  exact versions as before. npm audit: 0 high; 2 moderate uuid (google-auth-library → gaxios 6.7.1 → uuid 9) not reachable — gaxios calls
+  uuid.v4() only (the advisory needs a buf argument to v3/v5/v6). No code change.
 
