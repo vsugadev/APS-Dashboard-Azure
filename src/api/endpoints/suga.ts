@@ -63,7 +63,8 @@ export function registerSuga(reg: Registry, fetchImpl?: FetchLike, now: () => nu
       // v0.45.0: + the review-gate / role-check buttons (id + the text they send) as well as English / தமிழ்
       choices: Array.isArray(r.choices) ? r.choices.filter((c: any) => c && /^[a-z_]{2,24}$/.test(String(c.id || ''))).slice(0, 4).map((c: any) => ({ id: String(c.id), label: String(c.label || c.id).slice(0, 40),
         ...(typeof c.send === 'string' && c.send ? { send: String(c.send).slice(0, 60) } : {}) })) : undefined,
-      gate: r.gate && /^https:\/\/[^\s"'<>]+$/i.test(String(r.gate.url || '')) ? { kind: 'review', url: String(r.gate.url).slice(0, 500), button: String(r.gate.button || '').slice(0, 60) } : undefined,
+      gate: r.gate && /^https:\/\/[^\s"'<>]+$/i.test(String(r.gate.url || '')) ? { kind: 'review', url: String(r.gate.url).slice(0, 500), button: String(r.gate.button || '').slice(0, 60),
+        ...(/^[A-Z_]{3,30}$/.test(String(r.gate.send || '')) ? { send: String(r.gate.send) } : {}) } : undefined, // v0.46.0: what a click on the review button sends
       review: r.review && /^https:\/\/[^\s"'<>]+$/i.test(String(r.review.url || '')) ? { url: String(r.review.url).slice(0, 500), text: String(r.review.text || '').slice(0, 300),
         button: String(r.review.button || '').slice(0, 60), afterAnswers: Math.min(20, Math.max(1, Math.floor(Number(r.review.afterAnswers) || 2))) } : undefined,
       sources: Array.isArray(r.sources) ? r.sources.slice(0, 5).map((x: any) => ({ title: String(x && x.title || '').slice(0, 120), url: /^https:\/\//.test(String(x && x.url || '')) ? String(x.url).slice(0, 500) : '' })) : undefined,

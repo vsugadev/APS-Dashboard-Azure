@@ -13,7 +13,7 @@ import * as fs from 'fs';
 import * as nodePath from 'path';
 import { createHash } from 'crypto';
 
-export interface BootValues { authUrl: string; token: string | null; user: unknown; error: unknown; ticket?: string | null; parallel?: { officialUrl: string; mode?: 'test' | 'live' } | null; suga?: boolean; attSql?: boolean }
+export interface BootValues { authUrl: string; token: string | null; user: unknown; error: unknown; ticket?: string | null; parallel?: { officialUrl: string; mode?: 'test' | 'live' } | null; suga?: boolean; attSql?: boolean; transcript?: boolean }
 const KNOWN = new Set([
   '<?= APS_OAUTH_AUTH_URL ?>',
   '<?!= JSON.stringify(APS_BOOT_SESSION_TOKEN) ?>',
@@ -99,7 +99,8 @@ export class DashboardPage {
     const pr = v.parallel ? '<script src="/aps-parallel.js" defer data-official="' + escHtml(/^https:\/\//.test(v.parallel.officialUrl) ? v.parallel.officialUrl : '') + '"' + (v.parallel.mode === 'live' ? ' data-mode="live"' : '') + '></script>' : ''; // v0.21.0 test-run bar
     const sg = v.suga ? '<script src="/aps-suga.js" defer></script>' : ''; // v0.38.0: Agent Suga chat panel (shown to staff only — sugaChatStatus decides)
     const as = v.attSql ? '<script src="/aps-att-sql.js" defer></script>' : ''; // v0.40.0: Attendance in Azure SQL panel (Admin / Super Admin only — attendanceSqlStatus decides)
-    const head = '<meta name="viewport" content="width=device-width, initial-scale=1"><script src="/aps-gas-shim.js"></script>' + pr + sg + as;
+    const tr = v.transcript ? '<script src="/aps-transcript.js" defer></script>' : ''; // v0.46.0: Student Transcript tab (transcriptStatus decides who sees it)
+    const head = '<meta name="viewport" content="width=device-width, initial-scale=1"><script src="/aps-gas-shim.js"></script>' + pr + sg + as + tr;
     out = out.replace(/<head>/i, '<head>' + head + (/<title>/i.test(out) ? '' : `<title>${PAGE_TITLE}</title>`));
     return out;
   }

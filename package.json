@@ -1,6 +1,6 @@
 {
   "name": "aps-dashboard-azure",
-  "version": "0.45.0",
+  "version": "0.46.0",
   "private": true,
   "description": "APS Dashboard on Azure — Phase 1 foundation (sign-in, sessions, roles, Access Control, API registry, browser shim)",
   "type": "commonjs",
@@ -31,7 +31,8 @@
     "compression": "1.8.2",
     "express": "4.22.3",
     "google-auth-library": "9.15.1",
-    "mssql": "11.0.1"
+    "mssql": "11.0.1",
+    "pdf-lib": "1.17.1"
   },
   "devDependencies": {
     "@types/compression": "1.8.1",

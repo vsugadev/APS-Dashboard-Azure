@@ -196,6 +196,16 @@ With the guard on, a read that arrives while Azure SQL is still loading after a 
 loaded … try again in a minute" — it is never answered from the Google mirror. The Classes view is never held up. Switch off: remove
 `ATT_READS_SQL`.
 
+**Student Transcript (v0.46.0, Azure only, no Apps Script change).** Off until app setting `TRANSCRIPT_ENABLED` = `on`.
+1. Needs `AZURE_MAIL=on` for **Email Transcript** (sent From donotreply@ as "Avvaiyar Padasalai", PDF attached; the TEST guard applies).
+   Parent e-mails come from Zoho CRM (Student Contacts) with the Key Vault Zoho credentials: every e-mail field whose label names a parent /
+   father / mother / guardian, or the API names in `TRANSCRIPT_PARENT_EMAIL_FIELDS`. Optional `TRANSCRIPT_LOGO_URL` (default the APS logo).
+2. Admin → 🎓 Student Transcript → **Transcript settings**: Principal name, title and signature (PNG/JPEG < 300 KB, stored in Azure SQL
+   `dbo.transcript_setting`), organization texts, official statement, on/off for other roles. Recent activity (VIEW / DOWNLOAD / PRINT /
+   EMAIL_*, DENIED) is listed there (`dbo.transcript_audit`). Transcript IDs (`APS-TR-<year>-<n>`) are stable per student and year (`dbo.transcript_id`).
+3. Check with one account per role: a student sees only their own; a teacher only their classes; a limited HM / VP only their class groups;
+   BOD / Admin / Super Admin everyone (BOD cannot change settings). Download → one US Letter page.
+
 ## 4b. Azure as the primary dashboard (v0.34.0 + Apps Script r152)
 
 Do these in order. Each step can be undone, and Apps Script stays deployed and working as the backup the whole time.

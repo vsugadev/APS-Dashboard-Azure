@@ -64,6 +64,10 @@
     status: function (onOk, onErr) { if (!lastToken) { onErr(new Error('not signed in')); return; } call('attendanceSqlStatus', [lastToken], onOk, onErr, undefined, false); },
     checkNow: function (onOk, onErr) { if (!lastToken) { onErr(new Error('not signed in')); return; } call('attendanceSqlCheckNow', [lastToken], onOk, onErr, undefined, false); }
   };
+  /** v0.46.0 Student Transcript tab (public/aps-transcript.js): only the transcript* calls, with the page's own session. */
+  window.apsTranscript = {
+    call: function (fn, args, onOk, onErr) { if (!/^transcript[A-Za-z]+$/.test(String(fn))) { onErr(new Error('not allowed')); return; } if (!lastToken) { onErr(new Error('Please sign in first.')); return; } call(fn, [lastToken].concat(args || []), onOk, onErr, undefined, false); }
+  };
   /** v0.38.0 Agent Suga chat panel (public/aps-suga.js): the same session as the page's own calls; nothing before sign-in. */
   window.apsSuga = {
     ready: function () { return !!lastToken; },

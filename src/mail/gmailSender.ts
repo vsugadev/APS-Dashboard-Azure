@@ -21,7 +21,8 @@ export const MAIL_FROM_DEFAULT = 'donotreply@avvaiyarpadasalai.org';
 export const MAIL_DISPLAY_NAME_DEFAULT = 'APS Dashboard Tickets';
 export const TEST_EMAIL_DEFAULT_TO = 'info@avvaiyarpadasalai.org';
 
-export interface MailMessage { to: string[]; cc?: string[]; bcc?: string[]; replyTo?: string; subject: string; html: string; text: string }
+export interface MailAttachment { filename: string; mimeType: string; base64: string }
+export interface MailMessage { to: string[]; cc?: string[]; bcc?: string[]; replyTo?: string; subject: string; html: string; text: string; /** v0.46.0 */ attachments?: MailAttachment[] }
 export interface SendResult { ok: boolean; mode: 'LIVE' | 'TEST_REDIRECT' | 'TEST_OFF' | 'TEST_CAP' | 'NOT_CONFIGURED'; auth?: boolean; error?: string }
 
 /** Signs in as the From mailbox; returns an access token for gmail.send. */
@@ -135,11 +136,26 @@ export function buildMime(from: string, displayName: string, m: MailMessage, bou
     .concat(cc.length ? ['Cc: ' + cc.map(noCrlf).join(', ')] : [])
     .concat(bcc.length ? ['Bcc: ' + bcc.map(noCrlf).join(', ')] : [])
     .concat(['Reply-To: ' + noCrlf(replyTo).split(/\s*,\s*/).join(', '), 'Subject: ' + encodeHeader(noCrlf(m.subject)), 'MIME-Version: 1.0',
+      ...(m.attachments && m.attachments.length ? mixedBody(boundary, m) : [
       'Content-Type: multipart/alternative; boundary="' + boundary + '"', '',
       '--' + boundary, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', Buffer.from(m.text, 'utf8').toString('base64'),
       '--' + boundary, 'Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', Buffer.from(m.html, 'utf8').toString('base64'),
-      '--' + boundary + '--'])
+      '--' + boundary + '--'])])
     .join('\r\n');
+}
+/** v0.46.0: multipart/mixed = the same text + html alternative, then each attachment (base64, 76-character lines). */
+function mixedBody(boundary: string, m: MailMessage): string[] {
+  const alt = boundary + '_alt', wrap76 = (b: string) => b.replace(/(.{76})/g, '$1\r\n');
+  const safeName = (n: string) => String(n || 'attachment').replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 120);
+  const out = ['Content-Type: multipart/mixed; boundary="' + boundary + '"', '', '--' + boundary, 'Content-Type: multipart/alternative; boundary="' + alt + '"', '',
+    '--' + alt, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', Buffer.from(m.text, 'utf8').toString('base64'),
+    '--' + alt, 'Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', Buffer.from(m.html, 'utf8').toString('base64'), '--' + alt + '--'];
+  for (const a of m.attachments || []) {
+    const n = safeName(a.filename), type = /^[a-z]+\/[a-z0-9.+-]+$/i.test(a.mimeType) ? a.mimeType : 'application/octet-stream';
+    out.push('--' + boundary, 'Content-Type: ' + type + '; name="' + n + '"', 'Content-Disposition: attachment; filename="' + n + '"', 'Content-Transfer-Encoding: base64', '', wrap76(String(a.base64).replace(/\s+/g, '')));
+  }
+  out.push('--' + boundary + '--');
+  return out;
 }
 export function b64url(s: string): string { return Buffer.from(s, 'utf8').toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
 
@@ -171,7 +187,7 @@ export async function checkMail(sender: GmailSender, cfg: AppConfig, version: st
 }
 
 /** null when AZURE_MAIL is not on or MAIL_FROM is outside the Workspace domains. */
-export function createMailSender(cfg: AppConfig): GmailSender | null {
+export function createMailSender(cfg: AppConfig, displayName?: string): GmailSender | null {
   if (!cfg.mailEnabled || !cfg.allowedDomains.includes(cfg.mailFrom.split('@')[1] || '')) return null;
-  return new GmailSender(cfg.mailFrom, cfg.mailDisplayName || MAIL_DISPLAY_NAME_DEFAULT, mailTokenProvider(cfg.serviceAccountJson, cfg.mailFrom), testGuardSettings(cfg));
+  return new GmailSender(cfg.mailFrom, displayName || cfg.mailDisplayName || MAIL_DISPLAY_NAME_DEFAULT, mailTokenProvider(cfg.serviceAccountJson, cfg.mailFrom), testGuardSettings(cfg)); // v0.46.0: + display name (transcripts)
 }

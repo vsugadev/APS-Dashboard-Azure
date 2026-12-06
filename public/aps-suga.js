@@ -56,7 +56,9 @@
 
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
   function scroll() { els.log.scrollTop = els.log.scrollHeight; }
-  function add(who, text) { var m = el('div', 'aps-suga-msg ' + (who === 'me' ? 'aps-suga-me' : 'aps-suga-bot'), text); els.log.appendChild(m); scroll(); return m; }
+  // https links in an answer become real links (built as elements — never HTML from the server)
+  function linkify(m, text) { m.textContent = ''; String(text || '').split(/(https:\/\/[^\s<>"')\]]+)/).forEach(function (part, i) { if (i % 2) { var a = document.createElement('a'); a.href = part; a.textContent = part; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.style.wordBreak = 'break-all'; m.appendChild(a); } else if (part) m.appendChild(document.createTextNode(part)); }); }
+  function add(who, text) { var m = el('div', 'aps-suga-msg ' + (who === 'me' ? 'aps-suga-me' : 'aps-suga-bot'), text); if (who !== 'me') linkify(m, text); els.log.appendChild(m); scroll(); return m; }
 
   function build() {
     var st = el('style'); st.textContent = CSS; document.head.appendChild(st);
@@ -95,6 +97,8 @@
     if (!g || !/^https:\/\//i.test(String(g.url || ''))) return;
     var box = el('div', 'aps-suga-msg aps-suga-bot aps-suga-review');
     var a = el('a', '', String(g.button || 'Write a Google Review')); a.href = g.url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+    // v0.46.0: opening the review counts as submitting it — the chat continues (Agent Suga records it on the server)
+    a.addEventListener('click', function () { if (g.send && !box.dataset.done) { box.dataset.done = '1'; setTimeout(function () { ask(g.send, '⭐ Google Review opened'); }, 600); } });
     box.appendChild(a); els.log.appendChild(box); scroll();
   }
   function choices(list) {

@@ -11,6 +11,9 @@ import { responseCache } from './api/responseCache';
 import { PerfMonitor } from './api/perf';
 import { READS2 } from './api/endpoints/reads';
 import { registerAttendanceInsights } from './api/endpoints/attendanceInsights';
+import { registerTranscript } from './api/endpoints/transcript';
+import { MssqlTranscriptStore, MemoryTranscriptStore } from './transcript/store';
+import { zohoParentFinder } from './transcript/parentEmail';
 import { ATTENDANCE_READS, MAIN_SHEETS, ATTENDANCE_SHEETS } from './api/endpoints/classes';
 import { LearnedPersistence, MssqlAppState, warmUp } from './gas/learnedStore';
 import type { ApiGate } from './google/apiGate';
@@ -78,6 +81,7 @@ export function buildRegistry(fetchImpl?: FetchLike): Registry {
   registerWrites(reg, fetchImpl); // write phase step 1: Admin settings saves → Apps Script (signed bridge)
   registerParallelRun(reg); // v0.21.0: azureReportDifference (parallel run)
   registerAttendanceInsights(reg); // v0.45.0: Ask Suga operational answers
+  registerTranscript(reg); // v0.46.0: Student Transcript
   registerSuga(reg, fetchImpl); // v0.38.0: Agent Suga chat panel (sugaChat / sugaChatStatus)
   registerAttendanceSql(reg); // v0.40.0: attendance week sheets in Azure SQL (attendanceSqlStatus / attendanceSqlCheckNow, Admin only)
   return reg;
@@ -181,7 +185,7 @@ export function createApp(ctx: AppContext, page: DashboardPage | null, reg: Regi
     res.setHeader('Cache-Control', 'no-store');
     const parallel = ctx.cfg.parallelRunOn ? { officialUrl: ctx.cfg.parallelRunOfficialUrl || ctx.cfg.appsScriptBridgeUrl }
       : ctx.cfg.reportProblems ? { officialUrl: '', mode: 'live' as const } : null; // v0.25.2: live "Report a problem"
-    res.type('html').send(page.render({ authUrl, ...boot, ticket, parallel, suga: sugaReady(ctx), attSql: !!ctx.attSql })); // v0.38.0: chat panel script; v0.40.0: attendance SQL panel
+    res.type('html').send(page.render({ authUrl, ...boot, ticket, parallel, suga: sugaReady(ctx), attSql: !!ctx.attSql, transcript: !!ctx.transcript })); // v0.38.0: chat panel script; v0.40.0: attendance SQL panel
   };
 
   app.get('/', async (req, res) => {
@@ -320,6 +324,18 @@ if (require.main === module) {
         facts.mailJobs = mj.on;
         new MailJobRunner(mj.on, new MssqlMailJobStore(() => (db.storeRef() as unknown as MssqlSheetStore).connectPool()), mail, liveMailJobDeps(ctx), cfg.mailJobsPreviewTo).start();
       } else if (mj.on.length) console.warn('[MailJobs] AZURE_MAIL_JOBS is set but ' + (!mail ? 'AZURE_MAIL is not on' : !previewOk ? 'MAIL_JOBS_PREVIEW_TO is not an APS address' : 'Azure SQL or the Apps Script bridge is not set') + ' — Apps Script keeps sending.');
+    }
+    { // v0.46.0 Student Transcript (TRANSCRIPT_ENABLED=on): records in Azure SQL, parent e-mail from Zoho, PDF e-mailed From donotreply@
+      if (cfg.transcript) {
+        const db = ctx.data instanceof DbBackedDataSource ? ctx.data : null;
+        let logo: Promise<Uint8Array | null> | null = null;
+        ctx.transcript = {
+          store: db ? new MssqlTranscriptStore(() => (db.storeRef() as unknown as MssqlSheetStore).connectPool()) : new MemoryTranscriptStore(),
+          parents: zohoParentFinder(cfg), mail: createMailSender(cfg, 'Avvaiyar Padasalai'),
+          logo: () => (logo = logo || fetch(cfg.transcriptLogoUrl, { signal: AbortSignal.timeout(15000) }).then(async (r) => (r.ok ? new Uint8Array(await r.arrayBuffer()) : null)).catch(() => null).then((b) => { if (!b) logo = null; return b; })),
+        };
+        console.log('[Transcript] Student Transcript tab on' + (db ? '' : ' (records in memory — no Azure SQL)') + (ctx.transcript.mail ? '' : ' — e-mail off (AZURE_MAIL)') + '.');
+      }
     }
     if (ctx.sessions instanceof DurableSessionStore) { ctx.sessions.start(); console.log('[Sessions] sign-ins are kept in Azure SQL (dbo.app_session) — restarts and deploys no longer sign people out.'); }
     if (ctx.chat) void ctx.chat.start(() => readChatSheet(ctx));

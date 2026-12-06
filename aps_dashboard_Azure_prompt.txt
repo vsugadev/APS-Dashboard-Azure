@@ -4,7 +4,7 @@
 #   Part A source : ..\APS-Classroom-Dashboard\CURRENT_PROD_CODE\aps_dashboard_generic_claude_prompt.txt
 #   Part A md5    : 422baae2530bb9008d76a546102ccd5c
 #   Part B source : docs\prompt\azure_prompt_addendum.txt
-#   Part B md5    : dc80e12d2cd8c6ac86cf10985ac5084f
+#   Part B md5    : 0d48abc6095a4949f536a67275995d4a
 ##############################################################################
 
 # PART A — Generic APS Dashboard prompt (copied word for word; applies in full)
@@ -1482,3 +1482,13 @@ header is longer, or Code.gs fails quietly in the mock.
   tcs_/tts_ never absent), students with ≥ threshold ABSENT this year, teacherConcerns; INSIGHT_ROLES staff only). sugaChat relay passes
   choices with any id /^[a-z_]{2,24}$/ + send text, and gate { kind:'review', url, button }; aps-suga.js shows the review link with every
   REVIEW_REQUIRED, buttons send their fixed text, only en/ta set the language, a 6-digit code is masked and never kept in history.
+- v0.46.0: STUDENT TRANSCRIPT (TRANSCRIPT_ENABLED=on; Azure-only tab public/aps-transcript.js injected by render.ts, window.apsTranscript in the
+  shim allows only transcript* calls). src/transcript/scope.ts (student = self ALWAYS; teacher userHasCourseAccess; headmaster hmvpScope /
+  hmvpFilterCourses; BOD/admin/superadmin all; settings admin/superadmin), data.ts (reads AS THE STUDENT via a one-call session after the
+  scope check, fallback as the viewer: getAttendanceRecordsForViewer → scheduled / attended / partial / missed + official overallPct;
+  getGradingData → category averages = points / possible incl. carried grades, no letter grades; getTamilThadam → points, level, badges;
+  year APS_CLASSROOM_ROSTER_ACADEMIC_YEAR or class-name AYyy-yy; issue date America/New_York), pdf.ts (pdf-lib 1.17.1, Letter 612×792, one
+  page — shrinks, never a 2nd page; WinAnsi-safe text), store.ts (dbo.transcript_setting / transcript_id IDENTITY / transcript_audit),
+  parentEmail.ts (Zoho Student Contacts by Student_APS_Email_Address, exactly one record, parent/father/mother/guardian e-mail fields or
+  TRANSCRIPT_PARENT_EMAIL_FIELDS). Endpoints transcriptStatus/Search/View/Pdf/Email/SettingsGet/SettingsSave; e-mail reads only the flags
+  parent / student (no address from the browser), 20 per viewer per hour; gmailSender MIME multipart/mixed when attachments.
