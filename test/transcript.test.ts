@@ -100,7 +100,7 @@ test('PDF: US Letter portrait, exactly one page, even with a very long name and 
   assert.match((await x.reg.call(x.ctx, 'transcriptSettingsSave', [admin, { signature: 'data:image/svg+xml;base64,PHN2Zz4=' }]) as any).err, /PNG or JPEG/);
 });
 
-test('e-mail: only the official parent / student addresses (no address from the browser); both; parent not on record; attachment; audit', async () => {
+test('e-mail: official parent / student addresses + up to 3 typed others (field `other` only); both; parent not on record; attachment; audit', async () => {
   const x = setup(); const priya = await x.as('priya_aps8001' + D, 'teacher');
   ok(await x.reg.call(x.ctx, 'transcriptEmail', [priya, 'meena_aps5555' + D, { parent: true, student: true, to: 'attacker@evil.com', email: 'attacker@evil.com' }]));
   assert.deepEqual(x.sent[0].to, ['meena_aps5555' + D, 'amma@gmail.com'], 'the extra address is ignored');
@@ -110,6 +110,14 @@ test('e-mail: only the official parent / student addresses (no address from the 
   ok(await x.reg.call(x.ctx, 'transcriptEmail', [meena, 'devi_aps5557' + D, { student: true }]));
   assert.deepEqual(x.sent[1].to, ['meena_aps5555' + D], 'a student can only send their OWN transcript');
   assert.deepEqual(x.store.audits.filter((a) => a.action.startsWith('EMAIL')).map((a) => a.action), ['EMAIL_BOTH', 'EMAIL_STUDENT']);
+  // v0.46.1: up to 3 other addresses typed by the user; recipients shown in full
+  ok(await x.reg.call(x.ctx, 'transcriptEmail', [priya, 'meena_aps5555' + D, { other: 'Counselor@School.org, dean@college.edu' }]));
+  assert.deepEqual(x.sent[2].to, ['counselor@school.org', 'dean@college.edu']);
+  assert.equal(x.store.audits.filter((a) => a.action.startsWith('EMAIL')).pop()!.action, 'EMAIL_OTHER');
+  assert.match((await x.reg.call(x.ctx, 'transcriptEmail', [priya, 'meena_aps5555' + D, { other: 'a@b.co,c@d.co,e@f.co,g@h.co' }]) as any).err, /at most 3/);
+  assert.match((await x.reg.call(x.ctx, 'transcriptEmail', [priya, 'meena_aps5555' + D, { other: 'Bad <x@y.co>' }]) as any).err, /not a valid/);
+  const view = ok(await x.reg.call(x.ctx, 'transcriptView', [priya, 'meena_aps5555' + D]));
+  assert.deepEqual(view.recipients.parent, ['amma@gmail.com']); assert.equal(view.recipients.student, 'meena_aps5555' + D);
   const y = setup([]); const t = await y.as('admin' + D, 'admin');
   assert.match((await y.reg.call(y.ctx, 'transcriptEmail', [t, 'meena_aps5555' + D, { parent: true }]) as any).err, /No parent e-mail is on record/);
   assert.match((await y.reg.call(y.ctx, 'transcriptEmail', [t, 'meena_aps5555' + D, {}]) as any).err, /Choose Parent Email/);

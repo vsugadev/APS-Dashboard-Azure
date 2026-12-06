@@ -4,7 +4,7 @@
 #   Part A source : ..\APS-Classroom-Dashboard\CURRENT_PROD_CODE\aps_dashboard_generic_claude_prompt.txt
 #   Part A md5    : 422baae2530bb9008d76a546102ccd5c
 #   Part B source : docs\prompt\azure_prompt_addendum.txt
-#   Part B md5    : 0d48abc6095a4949f536a67275995d4a
+#   Part B md5    : f7cd44beefa6b0fc6ebf51ac624a4ff3
 ##############################################################################
 
 # PART A — Generic APS Dashboard prompt (copied word for word; applies in full)
@@ -1492,3 +1492,5 @@ header is longer, or Code.gs fails quietly in the mock.
   parentEmail.ts (Zoho Student Contacts by Student_APS_Email_Address, exactly one record, parent/father/mother/guardian e-mail fields or
   TRANSCRIPT_PARENT_EMAIL_FIELDS). Endpoints transcriptStatus/Search/View/Pdf/Email/SettingsGet/SettingsSave; e-mail reads only the flags
   parent / student (no address from the browser), 20 per viewer per hour; gmailSender MIME multipart/mixed when attachments.
+- v0.46.1: transcript e-mail — recipients shown in full (parent from Zoho, student APS e-mail) and up to 3 OTHER addresses typed by the user
+  (field `other`; otherEmails(): plain valid addresses only, no names / line breaks); audit action gets _OTHER and keeps every recipient.

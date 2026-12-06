@@ -200,6 +200,7 @@ loaded … try again in a minute" — it is never answered from the Google mirro
 1. Needs `AZURE_MAIL=on` for **Email Transcript** (sent From donotreply@ as "Avvaiyar Padasalai", PDF attached; the TEST guard applies).
    Parent e-mails come from Zoho CRM (Student Contacts) with the Key Vault Zoho credentials: every e-mail field whose label names a parent /
    father / mother / guardian, or the API names in `TRANSCRIPT_PARENT_EMAIL_FIELDS`. Optional `TRANSCRIPT_LOGO_URL` (default the APS logo).
+   v0.46.1: the addresses are shown in full, and up to 3 other addresses can be typed (e.g. a school counselor) — all recorded in the audit.
 2. Admin → 🎓 Student Transcript → **Transcript settings**: Principal name, title and signature (PNG/JPEG < 300 KB, stored in Azure SQL
    `dbo.transcript_setting`), organization texts, official statement, on/off for other roles. Recent activity (VIEW / DOWNLOAD / PRINT /
    EMAIL_*, DENIED) is listed there (`dbo.transcript_audit`). Transcript IDs (`APS-TR-<year>-<n>`) are stable per student and year (`dbo.transcript_id`).

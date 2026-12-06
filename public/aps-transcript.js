@@ -122,15 +122,19 @@
   function emailBox(r) {
     var box = els.mail; box.textContent = '';
     var w = el('div', 'background:#fff8ec;border:1px solid #f0c27a;border-radius:8px;padding:10px 12px;margin:6px 0 10px;font-size:13.5px;');
-    w.appendChild(el('b', '', 'Send Student Transcript — recipients come from the official APS record only'));
+    w.appendChild(el('b', '', 'Send Student Transcript'));
     var mk = function (label, detail, disabled) { var l = el('label', 'display:block;margin:6px 0;' + (disabled ? 'color:#999;' : '')), c = el('input'); c.type = 'checkbox'; c.disabled = !!disabled; l.appendChild(c); l.appendChild(document.createTextNode(' ' + label + ' — ' + detail)); w.appendChild(l); return c; };
     var p = r.recipients, cp = mk('Parent Email', p.parent.length ? p.parent.join(', ') : 'not on record (' + p.parentReason + ')', !p.parent.length), cs = mk('Student APS Email', p.student, false);
+    w.appendChild(el('label', 'display:block;margin:8px 0 3px;', 'Other email address (not in the APS record) — optional, up to 3, separated by commas'));
+    var oth = el('input', 'width:100%;max-width:520px;box-sizing:border-box;padding:7px;border:1px solid #c4c9d2;border-radius:6px;font-size:14px;'); oth.type = 'text'; oth.placeholder = 'e.g. counselor@school.org'; oth.maxLength = 400; w.appendChild(oth);
+    w.appendChild(el('div', 'height:6px;'));
     var send = btn('Send Transcript', true); w.appendChild(send);
     if (!r.mailOn) { send.disabled = true; w.appendChild(el('div', 'color:#c62828;', 'E-mail is not switched on for the Azure Dashboard.')); }
     send.onclick = function () {
-      if (!cp.checked && !cs.checked) { msg('Choose Parent Email, Student APS Email or both.', true); return; }
+      var other = oth.value.trim();
+      if (!cp.checked && !cs.checked && !other) { msg('Choose Parent Email, Student APS Email or enter another email address.', true); return; }
       send.disabled = true; msg('Sending…');
-      call('transcriptEmail', [cur.email, { parent: cp.checked, student: cs.checked }]).then(function (x) { box.textContent = ''; msg('Transcript sent to ' + x.sent.join(', ') + (x.mode !== 'LIVE' ? ' (' + x.mode + ')' : '') + '.'); },
+      call('transcriptEmail', [cur.email, { parent: cp.checked, student: cs.checked, other: other }]).then(function (x) { box.textContent = ''; msg('Transcript sent to ' + x.sent.join(', ') + (x.mode !== 'LIVE' ? ' (' + x.mode + ')' : '') + '.'); },
         function (e) { send.disabled = false; msg(e.message, true); });
     };
     box.appendChild(w);

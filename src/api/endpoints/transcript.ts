@@ -4,7 +4,8 @@
  *   transcriptSearch(token, query)                  → students in the viewer's scope (server-side, ≤ 20)
  *   transcriptView(token, studentEmail)             → the transcript content + the official recipients (masked)     audit VIEW
  *   transcriptPdf(token, studentEmail, 'DOWNLOAD'|'PRINT') → { fileName, base64 } — one Letter page                audit DOWNLOAD / PRINT
- *   transcriptEmail(token, studentEmail, { parent, student }) → PDF attached, to the OFFICIAL addresses only       audit EMAIL_PARENT / _STUDENT / _BOTH
+ *   transcriptEmail(token, studentEmail, { parent, student, other }) → PDF attached: the official parent / student addresses, and (v0.46.1)
+ *                                                   up to 3 other addresses typed by the user          audit EMAIL_PARENT / _STUDENT / _BOTH (+ _OTHER)
  *   transcriptSettingsGet / transcriptSettingsSave  → Admin / Super Admin only (Principal name, title, signature …)
  * Every call: session → role → student scope (src/transcript/scope.ts) → data. A student is always themselves; the student e-mail sent
  * by the browser is only a CHOICE inside the viewer's scope, never a permission.
@@ -16,7 +17,6 @@ import { buildTranscript, academicYearOf, type Transcript } from '../../transcri
 import { transcriptPdf, transcriptFileName, DEFAULT_STATEMENT, type TranscriptLook } from '../../transcript/pdf';
 import type { TranscriptStore } from '../../transcript/store';
 import type { ParentFinder } from '../../transcript/parentEmail';
-import { maskEmail } from '../../transcript/parentEmail';
 import type { MailMessage, SendResult } from '../../mail/gmailSender';
 
 export interface TranscriptService {
@@ -26,6 +26,15 @@ export interface TranscriptService {
 const ROLE_LABEL: Record<string, string> = { student: 'Student', teacher: 'Teacher', headmaster: 'Head Master / VP', vcfo_amchsts_bod: 'BOD', admin: 'Admin', superadmin: 'Super Admin' };
 const SIG_MAX = 300_000;
 const sent = new Map<string, number[]>();
+const EMAIL_RE = /^[A-Za-z0-9._%+'-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,24}$/;
+/** v0.46.1: other recipients — comma / space / semicolon separated, at most 3, each a plain valid address (no names, no line breaks). */
+export function otherEmails(raw: unknown): string[] {
+  if (raw === undefined || raw === null || raw === '') return [];
+  const list = String(raw).split(/[\s,;]+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
+  if (list.length > 3) throw new Error('Enter at most 3 other e-mail addresses.');
+  for (const e of list) if (e.length > 120 || !EMAIL_RE.test(e)) throw new Error('"' + e.slice(0, 60) + '" is not a valid e-mail address.');
+  return Array.from(new Set(list));
+}
 
 function svc(ctx: AppContext): TranscriptService {
   const s = ctx.transcript;
@@ -77,7 +86,8 @@ export function registerTranscript(reg: Registry): void {
     const { v, t, s } = await load(ctx, reg, String(token), studentEmail);
     const p = await s.parents(t.student.email);
     await audit(s, v, t, 'VIEW');
-    return { transcript: t, recipients: { parent: p.emails.map(maskEmail), parentReason: p.emails.length ? '' : (p.reason || 'not on record'), student: maskEmail(t.student.email) }, mailOn: !!s.mail };
+    // v0.46.1: shown in full (the viewer is already allowed to see this student)
+    return { transcript: t, recipients: { parent: p.emails, parentReason: p.emails.length ? '' : (p.reason || 'not on record'), student: t.student.email }, mailOn: !!s.mail };
   });
   reg.register('transcriptPdf', async (ctx, [token, studentEmail, action]) => {
     const { v, t, s } = await load(ctx, reg, String(token), studentEmail);
@@ -87,8 +97,10 @@ export function registerTranscript(reg: Registry): void {
   });
   reg.register('transcriptEmail', async (ctx, [token, studentEmail, opts]) => {
     const o: any = opts && typeof opts === 'object' ? opts : {};
-    const wantParent = o.parent === true, wantStudent = o.student === true; // only these two flags are read — no address from the browser
-    if (!wantParent && !wantStudent) throw new Error('Choose Parent Email, Student APS Email or both.');
+    const wantParent = o.parent === true, wantStudent = o.student === true;
+    // v0.46.1: up to 3 other addresses typed by the user (e.g. the student's school counselor) — checked, audited in full
+    const other = otherEmails(o.other);
+    if (!wantParent && !wantStudent && !other.length) throw new Error('Choose Parent Email, Student APS Email or enter another e-mail address.');
     const { v, t, s } = await load(ctx, reg, String(token), studentEmail);
     if (!s.mail) throw new Error('E-mail from the Azure Dashboard is not switched on (AZURE_MAIL).');
     const now = Date.now(), mine = (sent.get(v.email) || []).filter((x) => now - x < 3600_000);
@@ -96,7 +108,8 @@ export function registerTranscript(reg: Registry): void {
     const to: string[] = [];
     if (wantStudent) to.push(t.student.email);
     if (wantParent) { const p = await s.parents(t.student.email); if (!p.emails.length) throw new Error('No parent e-mail is on record for this student (' + (p.reason || 'not found') + ').'); to.push(...p.emails); }
-    const action = wantParent && wantStudent ? 'EMAIL_BOTH' : wantParent ? 'EMAIL_PARENT' : 'EMAIL_STUDENT';
+    for (const e of other) if (to.indexOf(e) < 0) to.push(e);
+    const action = (wantParent && wantStudent ? 'EMAIL_BOTH' : wantParent ? 'EMAIL_PARENT' : wantStudent ? 'EMAIL_STUDENT' : 'EMAIL') + (other.length ? '_OTHER' : '');
     const look = await lookOf(s.store, await s.logo().catch(() => null));
     const pdf = await transcriptPdf(t, look);
     const ay = t.academicYear ? t.academicYear.replace('-', '–') : '';
@@ -111,7 +124,7 @@ export function registerTranscript(reg: Registry): void {
     mine.push(now); sent.set(v.email, mine);
     await audit(s, v, t, action, to.join(','), r.ok ? 'SENT' + (r.mode !== 'LIVE' ? ' (' + r.mode + ')' : '') : 'FAILED: ' + (r.error || r.mode));
     if (!r.ok) throw new Error('The transcript e-mail could not be sent. Please try again later.');
-    return { sent: to.map(maskEmail), mode: r.mode, transcriptId: t.transcriptId };
+    return { sent: to, mode: r.mode, transcriptId: t.transcriptId };
   });
   reg.register('transcriptSettingsGet', async (ctx, [token]) => {
     const s = svc(ctx), v = await viewerOf(ctx, token);
