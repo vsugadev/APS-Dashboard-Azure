@@ -1,6 +1,6 @@
 {
   "copiedAt": "2026-12-05T00:00:00.000Z",
-  "from": "APS-Classroom-Dashboard (release r158 = r157 + daily syncs written by Azure: signed actions jobBase / jobApply and AZURE_JOB_WRITES_ in AzureBridge.gs; Code.gs unchanged)",
+  "from": "APS-Classroom-Dashboard (release r159 = r158 + APS_SETTINGS_META moved from Script Properties to the second store, packed; AzureBridge.gs only, Code.gs unchanged)",
   "files": {
     "Code.gs": {
       "bytes": 2070347,
@@ -23,8 +23,8 @@
       "md5": "b6a5417adbb0a22730b0c4c8700266f2"
     },
     "AzureBridge.gs": {
-      "bytes": 98024,
-      "md5": "4a332de714a31f6b5d0798a1a10a68c7"
+      "bytes": 101512,
+      "md5": "6d6886db2604f8a2fb60db86aaf9bb61"
     }
   }
 }

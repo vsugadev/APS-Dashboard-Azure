@@ -1,5 +1,5 @@
 /**
- * AzureBridge.gs — APS Classroom Dashboard r122 (r127: + the r123 Teacher Copy / Send to Student settings in the export list; r131: heartbeat action; r132: write-through of Admin settings saves; r133: read-through of the remaining read screens; r134: teacher class-card write-through + the REVERSE bridge for Special Classes owned by Azure SQL; r135: every remaining dashboard action + Promise results + large uploads; r136: chat owned by Azure SQL; r137: live Google Meet class status for Azure + jobs run on Azure's timetable; r138: + classMeetEndedMarkMap in the export list; r139: email jobs sent by Azure — action mailJob + SPECIAL_CLASS_COURSE_IDS / CLASSROOM_TYPE_OVERRIDES in the export list; r140: shadow comparison — the read screens Azure compares with this project during the parallel run; r141: the fixed-time daily / weekly jobs on Azure's timetable; r142: + the Tamil Thadam / quiz material / daily summary spreadsheet IDs in the export list; r143: + School Leave admin, Temp Teacher, Examination announcement / publish and letter actions in the call / read lists; r144: + Head Master & Vice Principal saves; r145: tables owned by Azure SQL with the Google Sheet kept as the live backup — actions mirror / mirrorStatus / mirrorRead + apsTablesForward_; r146: + Head Master & VP access, Access Control and the weekly Teacher Availability form as owned tables; r147: + the settings / state the daily syncs read, so Azure's native shadow runs see what Apps Script sees; r148: reverse-bridge text signed as pure ASCII; r149: + TAMIL_THADAM_CERTIFICATE_YEARS in the export list — screens moved to Azure; r150: Tickets as an owned table (by name only) + action tkAttach for their attachments; r151: Apply Leave as an owned table (by name only) + action lvAttendance for a student's attendance; r152: School Leave / parent feedback / Teacher Appreciation settings as owned tables + AZURE_PRIMARY=redirect; r153: five Classroom-reading screens answered by Azure; r154: settings (Script Properties) written only by six dashboard saves can be owned by Azure SQL — TABLES_OWNER=…,settings; r156: attendance owned by Azure SQL — TABLES_OWNER=…,attendance: week sheets as a sheet family, overrides saved on Azure, the sync run on Azure (apsAttendanceForward_ / reverse action attSync), its Script Properties mirrored here; r157: Zoho CRM requests made by Azure — ZOHO_VIA_AZURE=on, azureZohoFetch_ / reverse action zohoFetch; r158: daily syncs written by Azure — actions jobBase / jobApply, AZURE_JOB_WRITES_). A separate file of the SAME Dashboard Apps Script project (globals are
+ * AzureBridge.gs — APS Classroom Dashboard r122 (r127: + the r123 Teacher Copy / Send to Student settings in the export list; r131: heartbeat action; r132: write-through of Admin settings saves; r133: read-through of the remaining read screens; r134: teacher class-card write-through + the REVERSE bridge for Special Classes owned by Azure SQL; r135: every remaining dashboard action + Promise results + large uploads; r136: chat owned by Azure SQL; r137: live Google Meet class status for Azure + jobs run on Azure's timetable; r138: + classMeetEndedMarkMap in the export list; r139: email jobs sent by Azure — action mailJob + SPECIAL_CLASS_COURSE_IDS / CLASSROOM_TYPE_OVERRIDES in the export list; r140: shadow comparison — the read screens Azure compares with this project during the parallel run; r141: the fixed-time daily / weekly jobs on Azure's timetable; r142: + the Tamil Thadam / quiz material / daily summary spreadsheet IDs in the export list; r143: + School Leave admin, Temp Teacher, Examination announcement / publish and letter actions in the call / read lists; r144: + Head Master & Vice Principal saves; r145: tables owned by Azure SQL with the Google Sheet kept as the live backup — actions mirror / mirrorStatus / mirrorRead + apsTablesForward_; r146: + Head Master & VP access, Access Control and the weekly Teacher Availability form as owned tables; r147: + the settings / state the daily syncs read, so Azure's native shadow runs see what Apps Script sees; r148: reverse-bridge text signed as pure ASCII; r149: + TAMIL_THADAM_CERTIFICATE_YEARS in the export list — screens moved to Azure; r150: Tickets as an owned table (by name only) + action tkAttach for their attachments; r151: Apply Leave as an owned table (by name only) + action lvAttendance for a student's attendance; r152: School Leave / parent feedback / Teacher Appreciation settings as owned tables + AZURE_PRIMARY=redirect; r153: five Classroom-reading screens answered by Azure; r154: settings (Script Properties) written only by six dashboard saves can be owned by Azure SQL — TABLES_OWNER=…,settings; r156: attendance owned by Azure SQL — TABLES_OWNER=…,attendance: week sheets as a sheet family, overrides saved on Azure, the sync run on Azure (apsAttendanceForward_ / reverse action attSync), its Script Properties mirrored here; r157: Zoho CRM requests made by Azure — ZOHO_VIA_AZURE=on, azureZohoFetch_ / reverse action zohoFetch; r158: daily syncs written by Azure — actions jobBase / jobApply, AZURE_JOB_WRITES_; r159: APS_SETTINGS_META moved to the second store, packed). A separate file of the SAME Dashboard Apps Script project (globals are
  * shared across .gs files; it reuses the Parent Portal bridge helpers portalErr_ / portalHex_ and zhSafeErr_).
  * Kept out of Code.gs so adding / removing the Azure bridge never touches the main file.
  */
@@ -975,7 +975,55 @@ function apsIsSettingKey_(k) {
   return APS_SETTINGS_KEYS_.indexOf(k) > -1 || APS_SETTINGS_PREFIXES_.some(function (p) { return k.indexOf(p) === 0 && k.length > p.length && k.length <= 200; });
 }
 function apsSetFp_(v) { return portalHex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(v), Utilities.Charset.UTF_8)).slice(0, 16); }
-function apsSetMeta_(props) { try { return JSON.parse(props.getProperty(APS_SETTINGS_META_) || '{}') || {}; } catch (e) { return {}; } }
+/* r159 — APS_SETTINGS_META moved out of Script Properties (it had grown to ~223 KB of the 500 KB limit: one entry per student notice
+ * acceptance). It now lives in the SECOND store (apsBigStore_, as presence / last login) in a packed form: student-notice keys are kept
+ * without their common prefix, "Updated By" is left out when it is the student's own e-mail (already in the key) and an ISO time is
+ * kept as a base-36 number — all lossless, so the settings grid (and its fingerprint) is exactly the same as before. The old copy in
+ * Script Properties is moved on first read (or by ONE_TIME_moveSettingsMeta). */
+var APS_SET_PREFIX_ = 'apsStudentNoticeAccepted_v1:';
+function apsSetEmailOf_(k) { var r = String(k).slice(APS_SET_PREFIX_.length), i = r.lastIndexOf('_'); return i > 0 ? r.slice(0, i) : ''; }
+function apsSetAtPack_(at) { at = String(at || ''); if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(at)) { var t = new Date(at).getTime(); if (isFinite(t) && new Date(t).toISOString() === at) return '~' + t.toString(36); } return at; }
+function apsSetAtUnpack_(a) { a = String(a || ''); return /^~[0-9a-z]+$/.test(a) ? new Date(parseInt(a.slice(1), 36)).toISOString() : a; }
+function apsSetMetaPack_(meta) {
+  var out = { v: 2, s: {}, n: {} };
+  Object.keys(meta || {}).forEach(function (k) {
+    var m = meta[k] || [];
+    if (k.indexOf(APS_SET_PREFIX_) === 0) { var by = String(m[1] || ''); out.n[k.slice(APS_SET_PREFIX_.length)] = [apsSetAtPack_(m[0]), by === apsSetEmailOf_(k) && by ? '' : (by || '-'), String(m[2] || '')]; }
+    else out.s[k] = [String(m[0] || ''), String(m[1] || ''), String(m[2] || '')];
+  });
+  return out;
+}
+function apsSetMetaUnpack_(p) {
+  if (!p || p.v !== 2) return p || {}; // v1 (plain) as stored before r159
+  var meta = {};
+  Object.keys(p.s || {}).forEach(function (k) { meta[k] = p.s[k]; });
+  Object.keys(p.n || {}).forEach(function (r) { var k = APS_SET_PREFIX_ + r, m = p.n[r] || []; meta[k] = [apsSetAtUnpack_(m[0]), m[1] === '' ? apsSetEmailOf_(k) : m[1] === '-' ? '' : String(m[1]), String(m[2] || '')]; });
+  return meta;
+}
+function apsSetSaveMeta_(props, meta) {
+  apsBigStore_().setProperty(APS_SETTINGS_META_, JSON.stringify(apsSetMetaPack_(meta)));
+  if (props.getProperty(APS_SETTINGS_META_) !== null) props.deleteProperty(APS_SETTINGS_META_);
+}
+function apsSetMeta_(props) {
+  try {
+    var raw = apsBigStore_().getProperty(APS_SETTINGS_META_);
+    if (raw) return apsSetMetaUnpack_(JSON.parse(raw)) || {};
+    var old = props.getProperty(APS_SETTINGS_META_);
+    if (!old) return {};
+    var meta = JSON.parse(old) || {};
+    apsSetSaveMeta_(props, meta); // r159: move the old copy out of Script Properties
+    return meta;
+  } catch (e) { return {}; }
+}
+/** r159 — editor: move APS_SETTINGS_META to the second store now (logs sizes only, never values). */
+function ONE_TIME_moveSettingsMeta() {
+  apsRequireOwnerOrTrigger_(null);
+  var props = PropertiesService.getScriptProperties(), before = props.getProperty(APS_SETTINGS_META_);
+  var meta = apsSetMeta_(props), packed = apsBigStore_().getProperty(APS_SETTINGS_META_) || '';
+  console.log('[Settings] APS_SETTINGS_META: ' + Object.keys(meta).length + ' entries; Script Properties ' + (before ? Math.round(before.length / 1024) + ' KB → removed' : 'already empty') +
+    '; second store ' + Math.round(packed.length / 1024) + ' KB.');
+  return { entries: Object.keys(meta).length, removedKb: before ? Math.round(before.length / 1024) : 0, secondStoreKb: Math.round(packed.length / 1024) };
+}
 /** The settings as Azure's grid. */
 function apsSetGrid_() {
   var props = PropertiesService.getScriptProperties(), all = props.getProperties(), meta = apsSetMeta_(props);
@@ -1000,7 +1048,7 @@ function apsSetApply_(g) {
   var oldSeq = all.examAnnouncementSeq_v1;
   if (Object.keys(set).length) props.setProperties(set);
   Object.keys(all).forEach(function (k) { if (apsIsSettingKey_(k) && !Object.prototype.hasOwnProperty.call(want, k)) props.deleteProperty(k); });
-  props.setProperty(APS_SETTINGS_META_, JSON.stringify(meta));
+  apsSetSaveMeta_(props, meta); // r159: in the second store (packed), no longer in Script Properties
   if (set.examAnnouncementSeq_v1) apsSetAnnouncementIds_(oldSeq, set.examAnnouncementSeq_v1);
 }
 /** IDs Azure issued (generateAnnouncementId) are known here too, so posting / changing those announcements here accepts them. */
