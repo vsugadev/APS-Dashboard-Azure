@@ -136,3 +136,15 @@ test('v0.29.1: a shadow run waits for 10 quiet minutes (it slows screens while i
   assert.equal(go, true); assert.equal(slept, 1); assert.match(logs.join('\n'), /waits until nobody has used the dashboard for 10 minutes/);
   noteUserActivity(0);
 });
+
+test('v0.46.2: the shadow report shows examples per differing column (e-mails partly hidden) and which classes the extra rows belong to', async () => {
+  const { keyedDetail, maskValue } = await import('../src/jobs/nativeJobs');
+  const H = ['Work_Key', 'Course_ID', 'Title', 'Owner'];
+  const sheet = [H, ['k1', 'c1', 'HW 1', 'meena_aps5@avvaiyarpadasalai.org'], ['k2', 'c1', 'HW 2', 'x@y.org']];
+  const azure = [H, ['k1', 'c1', 'HW 1 (new)', 'meena_aps5@avvaiyarpadasalai.org'], ['k2', 'c1', 'HW 2', 'z@y.org'], ['k3', 'c2', 'HW 1', ''], ['k4', 'c1', 'HW 3', '']];
+  const d = keyedDetail(azure, sheet);
+  assert.equal(d.groups, 'Course_ID: 2 on Azure vs 1 in the Sheet; rows only on Azure: 1 in classes the Sheet has no rows for, 1 in classes the Sheet already has');
+  assert.ok(d.examples.some((e) => e.startsWith('Title (1): k1 → Azure "HW 1 (new)" | Sheet "HW 1"')));
+  assert.ok(d.examples.some((e) => e.includes('Azure "z•••@y.org" | Sheet "x•••@y.org"')), 'e-mails partly hidden');
+  assert.equal(maskValue('priya_aps8001@avvaiyarpadasalai.org'), 'p•••@avvaiyarpadasalai.org');
+});

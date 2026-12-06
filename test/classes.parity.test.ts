@@ -717,7 +717,7 @@ test('v0.27.0 tables owned by Azure SQL (TABLES_OWNER=all): the Code.gs saves ru
   // ---- Teacher availability (teacher of the class) ----
   const course = J(G.readAllCoursesFromCache_()).find((c: any) => (c.teachers || []).some((t: any) => t.email === kav));
   r = await both('setTeacherAvailabilityStatus', [course.id, G.AVAILABILITY_STATUS.CONFIRMED, ''], kav, 'teacher');
-  assert.equal(r.az.err, r.gas.err, 'school leave this week (seeded): the teacher gets the same Code.gs answer'); assert.match(String(r.az.err), /school leave/);
+  assert.equal(r.az.err, r.gas.err, 'school leave this week (seeded): the teacher gets the same Code.gs answer'); if (r.gas.err) assert.match(String(r.az.err), /school leave/); // the seeded leave covers today ±1 day: on a weekend the 'current week' may already be the next one (no refusal on either side)
   r = await both('setTeacherAvailabilityStatus', [course.id, G.AVAILABILITY_STATUS.NOT_AVAILABLE, Object.keys(J(G.AVAILABILITY_ALTERNATIVE_LABELS))[0]], 'admin@aps.org', 'admin');
   assert.ok(!r.az.err, JSON.stringify(r.az)); assert.deepEqual(diffs(strip(r.az), strip(r.gas)), [], 'availability: same answer');
   sameSheet(G.TEACHER_AVAILABILITY_SHEET_NAME, [8]);

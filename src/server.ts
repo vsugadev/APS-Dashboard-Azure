@@ -373,7 +373,7 @@ if (require.main === module) {
         const fetchApi = googleApiFetcher(serviceAccountTokenProvider(cfg));
         const fresh = freshSource(backgroundSource(db.innerSource()), ctx.tables || null);
         const writer = writeJobs.length ? new NativeWriter(bridgeJobWrites(cfg.appsScriptBridgeUrl, cfg.appsScriptBridgeSecret), ctx.tables || null,
-          async () => ({ ...(await ownerDeps(ctx, fetchApi)()), readSheets: fresh.readSheets, readValues: fresh.readValues })) : null;
+          async () => ({ ...(await ownerDeps(ctx, fetchApi)()), readSheets: fresh.readSheets, readValues: fresh.readValues }), console.log, undefined, createMailSender(cfg)) : null; // v0.46.2: + e-mail (AZURE_MAIL)
         if (writer) { ctx.nativeWriter = writer; console.log('[NativeWrite] daily syncs run AND written by Azure at their slot: ' + writeJobs.join(', ') + ' (a run Azure cannot apply is handed to Apps Script).'); }
         const runner = async (handler: string, runId: string) => {
           if (handler === ATT_JOB && ctx.attOwner && ctx.attOwner.ready()) { const r = await ctx.attOwner.run('timetable'); return { ok: r.ok, summary: 'on Azure: ' + r.summary }; }

@@ -37,7 +37,8 @@ const noDeps = async () => ({} as any);
 test('the lists are the SAME as AzureBridge.gs AZURE_JOB_WRITES_, and every sheet exists in Code.gs', { skip: !fs.existsSync(path.join(GAS, 'AzureBridge.gs')) && 'gas-source not found' }, () => {
   const src = fs.readFileSync(path.join(GAS, 'AzureBridge.gs'), 'utf8');
   const m = /var AZURE_JOB_WRITES_ = (\{[\s\S]*?\n\});/.exec(src); assert.ok(m, 'AZURE_JOB_WRITES_ found');
-  assert.deepEqual(J(vm.runInNewContext('(' + m![1] + ')')), J(NATIVE_WRITES));
+  const sp = (o: any) => J(Object.fromEntries(Object.entries(o).map(([k, v]: any) => [k, { sheets: v.sheets, props: v.props }])));
+  assert.deepEqual(sp(vm.runInNewContext('(' + m![1] + ')')), sp(NATIVE_WRITES), 'the same sheets and settings on both sides');
   const code = fs.readFileSync(path.join(GAS, 'Code.gs'), 'utf8');
   for (const spec of Object.values(NATIVE_WRITES)) for (const s of spec.sheets) assert.ok(code.includes("'" + s.name + "'"), s.name + ' is named in Code.gs');
   assert.ok(!NATIVE_WRITES.classroomRosterAutoSync.props.includes('ROSTER_SYNC_RUNNING'), 'the running marker stays Apps Script\'s');
@@ -124,4 +125,25 @@ test('the real Code.gs roster + grades sync (fixture): only listed sheets change
   const a = calls.find((c) => c.apply).apply;
   assert.ok(a.sheets.length >= 1 && a.sheets.every((s: any) => NATIVE_WRITES.classroomRosterAutoSync.sheets.some((x) => x.name === s.name)), a.sheets.map((s: any) => s.name).join());
   assert.ok(!('ROSTER_SYNC_RUNNING' in a.props));
+});
+
+test('v0.46.2: the roster job\'s new-student e-mail is sent by Azure AFTER the write landed; without AZURE_MAIL it is handed to Apps Script; another outside change still is', async () => {
+  const order: string[] = [], sent: any[] = [];
+  const mailRun = (extra: any[] = []) => run({ Roster_Students: { book: 'main', grid: [['Email'], ['a@x']] }, New_Student_Email_Log: { book: 'main', grid: [['At'], ['now']] } },
+    { writes: [{ kind: 'Mail (TICKETS)', detail: 't@x — New student', mail: { name: 'TICKETS', to: ['t@x'], cc: [], bcc: [], replyTo: '', subject: 'New student', html: '<p>h</p>', text: 't' } }, ...extra] } as any);
+  const p = port();
+  const realApply = p.p.apply; p.p.apply = async (r) => { order.push('apply'); return realApply(r); };
+  const mail = { send: async (m: any) => { order.push('mail'); sent.push(m); return { ok: true, mode: 'LIVE' as const }; } };
+  const r = await new NativeWriter(p.p, null, noDeps, quiet, async () => mailRun(), mail).run('classroomRosterAutoSync');
+  assert.equal(r.handedToAppsScript, false, r.summary); assert.match(r.summary, /1 of 1 e-mail\(s\) sent by Azure/);
+  assert.deepEqual(order, ['apply', 'mail'], 'the e-mail goes only after the write landed');
+  assert.deepEqual([sent[0].to, sent[0].subject, sent[0].html], [['t@x'], 'New student', '<p>h</p>'], 'exactly the message Code.gs built');
+  const noMail = await new NativeWriter(port().p, null, noDeps, quiet, async () => mailRun(), null).run('classroomRosterAutoSync');
+  assert.equal(noMail.handedToAppsScript, true); assert.match(noMail.summary, /AZURE_MAIL/);
+  const other = await new NativeWriter(port().p, null, noDeps, quiet, async () => mailRun([{ kind: 'Classroom Courses.Teachers.create', detail: 'x' }]), mail).run('classroomRosterAutoSync');
+  assert.equal(other.handedToAppsScript, true); assert.match(other.summary, /Teachers\.create/);
+  const stale = port([['Roster_Students'], ['Roster_Students']]); sent.length = 0;
+  const st = await new NativeWriter(stale.p, null, noDeps, quiet, async () => mailRun(), mail).run('classroomRosterAutoSync');
+  assert.equal(st.handedToAppsScript, true); assert.equal(sent.length, 0, 'stale → nothing written, no e-mail (Apps Script sends it)');
+  assert.equal((await new NativeWriter(port().p, null, noDeps, quiet, async () => mailRun(), mail).run('apsDailyForceSync')).handedToAppsScript, true, 'only the jobs whose list allows e-mail');
 });

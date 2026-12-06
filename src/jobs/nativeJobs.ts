@@ -162,6 +162,37 @@ export function keyedCompare(a: string[][], b: string[][]): { common: number; on
   }
   return { common, onlyAzure, onlySheet: B.size - common, rowsDiffer, columns: Array.from(cols.entries()).sort((p, q) => q[1] - p[1]).map(([c]) => c) };
 }
+/** v0.46.2: an e-mail shown with most of its name hidden (a•••@domain); other text cut to 40 characters. */
+export function maskValue(v: unknown): string {
+  return String(v === null || v === undefined ? '' : v).replace(/([A-Za-z0-9._%+-])[A-Za-z0-9._%+-]*@([A-Za-z0-9.-]+)/g, '$1•••@$2').replace(/\s+/g, ' ').slice(0, 40);
+}
+/**
+ * v0.46.2 — what the keyed compare found, shown so a difference can be judged from the log alone:
+ *   examples   per differing column (top 6 columns), up to 2 rows: key → Azure value | Sheet value (e-mails partly hidden)
+ *   groups     when the header has a class / course ID column: classes on Azure vs in the Sheet, and how many of the rows only on
+ *              Azure belong to classes the Sheet has NO rows for (= Apps Script has not reached those classes yet) or to classes it has
+ */
+export function keyedDetail(a: string[][], b: string[][]): { examples: string[]; groups: string | null } {
+  const head = a[0] || [], B = new Map<string, string[]>(); for (const r of b.slice(1)) B.set(r[0] || '', r);
+  const per = new Map<number, string[]>(), counts = new Map<number, number>();
+  for (const x of a.slice(1)) {
+    const y = B.get(x[0] || ''); if (!y) continue;
+    for (let j = 1; j < Math.max(x.length, y.length); j++) if ((x[j] || '') !== (y[j] || '')) {
+      counts.set(j, (counts.get(j) || 0) + 1);
+      const l = per.get(j) || []; if (l.length < 2) { l.push(maskValue(x[0]) + ' → Azure "' + maskValue(x[j]) + '" | Sheet "' + maskValue(y[j]) + '"'); per.set(j, l); }
+    }
+  }
+  const examples = Array.from(counts.entries()).sort((p, q) => q[1] - p[1]).slice(0, 6).map(([j, n]) => (head[j] || 'column ' + (j + 1)) + ' (' + n + '): ' + (per.get(j) || []).join('; '));
+  const gi = head.findIndex((h) => /^(course|class(room)?)[ _]?id$/i.test(String(h || '').trim()));
+  let groups: string | null = null;
+  if (gi > -1) {
+    const ga = new Set(a.slice(1).map((r) => r[gi] || '')), gb = new Set(b.slice(1).map((r) => r[gi] || ''));
+    let newClass = 0, knownClass = 0;
+    for (const x of a.slice(1)) if (!B.has(x[0] || '')) { if (gb.has(x[gi] || '')) knownClass++; else newClass++; }
+    groups = head[gi] + ': ' + ga.size + ' on Azure vs ' + gb.size + ' in the Sheet; rows only on Azure: ' + newClass + ' in classes the Sheet has no rows for, ' + knownClass + ' in classes the Sheet already has';
+  }
+  return { examples, groups };
+}
 /** v0.40.1: attendance week sheet columns that are only a time stamp of the write (never compared). */
 export const ATT_IGNORED_COLS = ['Last Updated'];
 /** v0.40.1: columns that decide a person's attendance (a difference here matters more than a timing detail). */
@@ -251,6 +282,12 @@ export function compareShadow(run: NativeRun, google: Record<string, unknown[][]
         k.common + ' row(s) in both' + (k.rowsDiffer ? ' (' + k.rowsDiffer + ' with different values' + (k.columns.length ? ': ' + k.columns.slice(0, 4).join(', ') : '') + ')' : ', same values'),
         k.onlyAzure ? k.onlyAzure + ' only on Azure' : '', k.onlySheet ? k.onlySheet + ' only in the Sheet' : ''].filter(Boolean).join('; ')));
       if (k.onlyAzure && !k.onlySheet && !lines.some((l) => l.startsWith('note:'))) lines.push('note: rows only on Azure are expected when Apps Script stopped at its 6-minute limit and left the rest of the classrooms for its next run (Azure has no such limit and does all of them in one run)');
+      if (!same) { // v0.46.2: examples + classes, so the difference can be judged from the log
+        const x = keyedDetail(a, b);
+        if (x.groups) lines.push('  ' + name + ' — ' + x.groups);
+        for (const e of x.examples) lines.push('  ' + name + ' · ' + e);
+        (detail[name] as any).examples = x.examples; (detail[name] as any).groups = x.groups;
+      }
       continue;
     }
     let cells = 0; for (let i = 0; i < Math.max(a.length, b.length); i++) { const x = a[i] || [], y = b[i] || []; for (let j = 0; j < Math.max(x.length, y.length); j++) if ((x[j] || '') !== (y[j] || '')) cells++; }

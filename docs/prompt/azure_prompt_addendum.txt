@@ -751,3 +751,9 @@ header is longer, or Code.gs fails quietly in the mock.
   parent / student (no address from the browser), 20 per viewer per hour; gmailSender MIME multipart/mixed when attachments.
 - v0.46.1: transcript e-mail — recipients shown in full (parent from Zoho, student APS e-mail) and up to 3 OTHER addresses typed by the user
   (field `other`; otherEmails(): plain valid addresses only, no names / line breaks); audit action gets _OTHER and keeps every recipient.
+- v0.46.2 (Apps Script r160): shadow reports show WHY a keyed sheet differs — keyedDetail(): up to 2 examples per differing column
+  (key → Azure | Sheet, e-mails a•••@domain via maskValue) and, with a Course_ID / Course ID column, classes on Azure vs Sheet and whether
+  rows only on Azure are in classes the Sheet has no rows for (Apps Script not there yet) or classes it already has. NativeWriter: the
+  roster job may also write New_Student_Email_Log (r160 AZURE_JOB_WRITES_) and its Mail (TICKETS) e-mails (RecordedWrite.mail = the
+  whole Code.gs message) are SENT BY AZURE (GmailSender, AZURE_MAIL) only AFTER the apply landed; no mail sender → hand-off; stale → no
+  e-mail. classes.parity: the seeded school leave covers today ±1 day, so the refusal is asserted only when Code.gs refuses too.

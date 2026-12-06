@@ -1,6 +1,6 @@
 {
   "copiedAt": "2026-12-05T00:00:00.000Z",
-  "from": "APS-Classroom-Dashboard (release r159 = r158 + APS_SETTINGS_META moved from Script Properties to the second store, packed; AzureBridge.gs only, Code.gs unchanged)",
+  "from": "APS-Classroom-Dashboard (release r160 = r159 + New_Student_Email_Log in the roster job write list; AzureBridge.gs only, Code.gs unchanged)",
   "files": {
     "Code.gs": {
       "bytes": 2070347,
@@ -23,8 +23,8 @@
       "md5": "b6a5417adbb0a22730b0c4c8700266f2"
     },
     "AzureBridge.gs": {
-      "bytes": 101512,
-      "md5": "6d6886db2604f8a2fb60db86aaf9bb61"
+      "bytes": 101706,
+      "md5": "65f9ece745f64786744bfd41f08f8beb"
     }
   }
 }

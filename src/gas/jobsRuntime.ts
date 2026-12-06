@@ -23,7 +23,7 @@ import { Utilities } from './utilities';
 
 export interface ApiRequest { service: 'classroom' | 'reports' | 'directory' | 'meet'; url: string; scopes: string[] }
 export interface ApiAnswer { ok: boolean; status: number; body: unknown; error?: string }
-export interface RecordedWrite { kind: string; detail: string }
+export interface RecordedWrite { kind: string; detail: string; /** v0.46.2: the whole message for Mail (…) — so Azure can send it after a successful write */ mail?: { name: string; to: string[]; cc: string[]; bcc: string[]; replyTo: string; subject: string; html: string; text: string } }
 
 export const CLASSROOM = 'https://classroom.googleapis.com/v1/';
 export const SCOPE = {
@@ -159,7 +159,12 @@ export function makeJobsRuntime(d: JobsRuntimeDeps): Record<string, unknown> {
       getService: () => ({ getUrl: () => '' }), AuthMode: {}, WeekDay: {} },
     MailApp: { sendEmail: (...a: any[]) => { record('Mail', String((a[0] && a[0].to) || a[0] || '') + ' — ' + String((a[0] && a[0].subject) || a[1] || '')); }, getRemainingDailyQuota: () => 1000 },
     // v0.29.1: Code.gs's own Gmail API sender — the shadow run records the email (Apps Script sends it); mail credentials stay in Apps Script
-    apsGmailSend_: (name: string, m: any) => { record('Mail (' + String(name) + ')', [].concat((m && m.to) || []).join(', ') + ' — ' + String((m && m.subject) || '')); return { ok: true, mode: 'AZURE_SHADOW' }; },
+    apsGmailSend_: (name: string, m: any) => {
+      record('Mail (' + String(name) + ')', [].concat((m && m.to) || []).join(', ') + ' — ' + String((m && m.subject) || ''));
+      const last = d.writes[d.writes.length - 1], list = (x: unknown) => ([] as unknown[]).concat(x || []).map(String).filter(Boolean);
+      if (last && m) last.mail = { name: String(name), to: list(m.to), cc: list(m.cc), bcc: list(m.bcc), replyTo: String(m.replyTo || ''), subject: String(m.subject || ''), html: String(m.html || m.htmlBody || ''), text: String(m.text || m.body || '') };
+      return { ok: true, mode: 'AZURE_SHADOW' };
+    },
     GmailApp: { sendEmail: (...a: any[]) => { record('Mail', String(a[0] || '') + ' — ' + String(a[1] || '')); } },
     DriveApp: new Proxy({}, { get: () => () => { throw new Error('Azure runtime: Drive is not used by the daily syncs on Azure yet.'); } }),
     DocumentApp: new Proxy({}, { get: () => () => { throw new Error('Azure runtime: Docs is not used by the daily syncs on Azure yet.'); } }),
