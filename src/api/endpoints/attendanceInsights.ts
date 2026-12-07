@@ -11,6 +11,11 @@
  *                      present / partial / absent; totals
  *   students[]         students with ≥ threshold ABSENT classes this school year (name, e-mail, class, classes, absent, partial, %, last attended)
  *   teacherConcerns[]  teacher ABSENT rows of the week (or day): teacher, class, date, status, reason, substitute who joined (if any)
+ *   weekAbsentStudents[] v0.52.0: students marked ABSENT in the week (or day): name, e-mail, class, course id, date — for "how did this week's class go"
+ *                      (Agent Suga v0.6.0 weekly review); sessions now also carry courseId so the review can join attendance with Google Classroom
+ *   teacherTime        v0.52.0: per teacher over the school year — classes taught, how many were SHORTER than shortMinutes (default 90 = 1.5 h)
+ *                      by the teacher's own minutes in Meet, average minutes, the scheduled length from the class name; and the short sessions
+ *                      of the focus week ("Which teacher's class time is less than 1.5 hours?")
  * On-call accounts (tcs_ / tts_) are never listed as absent (they sit on many rosters); when they join a class they count as substitutes.
  */
 import type { Registry } from '../registry';
@@ -59,7 +64,17 @@ function summary(sessions: Session[]) {
 }
 
 /** Pure: the facts from the records the person may see (tests call it directly). */
-export function attendanceInsights(rows: AttRow[], filters: { date?: string; weekOf?: string; threshold?: number } = {}) {
+/** "FRI 6:30 - 8:00 PM EST" → 90 (minutes); null when the class name has no time range. */
+export function scheduledMinutes(className: string): number | null {
+  const m = /(\d{1,2}):(\d{2})\s*(AM|PM)?\s*-\s*(\d{1,2}):(\d{2})\s*(AM|PM)?/i.exec(String(className || ''));
+  if (!m) return null;
+  const end = (Number(m[4]) % 12) * 60 + Number(m[5]) + (/PM/i.test(m[6] || m[3] || '') ? 720 : 0);
+  let start = (Number(m[1]) % 12) * 60 + Number(m[2]) + (/PM/i.test(m[3] || m[6] || '') ? 720 : 0);
+  if (start > end) start -= 720; // "11:30 - 1:00 PM"
+  const d = end - start; return d > 0 && d <= 300 ? d : null;
+}
+
+export function attendanceInsights(rows: AttRow[], filters: { date?: string; weekOf?: string; threshold?: number; shortMinutes?: number } = {}) {
   const threshold = Math.max(1, Math.min(50, Math.floor(Number(filters.threshold) || 4)));
   const weeksMap = new Map<string, { weekOf: string; weekNo: number; from: string; to: string }>();
   for (const r of rows) {
@@ -87,7 +102,29 @@ export function attendanceInsights(rows: AttRow[], filters: { date?: string; wee
   const concernSessions = date ? daySessions : weekSessions;
   const teacherConcerns = concernSessions.flatMap((s) => s.teachersAbsent.map((t) => ({ teacher: t.name, email: t.email, className: s.className, date: s.date, status: t.status,
     reason: t.reason, substitute: s.substitutes.join(', '), classConducted: s.conducted })));
-  const slim = (s: Session) => ({ date: s.date, className: s.className, conducted: s.conducted, teachersPresent: s.teachersPresent, teachersAbsent: s.teachersAbsent.map((t) => t.name),
+  // v0.52.0: who was absent in the week (or day) — on-call accounts never listed
+  const weekAbsent = rows.filter((r) => r.role === 'STUDENT' && r.status === 'ABSENT' && (date ? r.date === date : r.weekOf === weekOf) && !ONCALL.test(lc(r.email)))
+    .map((r) => ({ name: String(r.personName || r.email || ''), email: lc(r.email), className: String(r.className || ''), courseId: String(r.courseId || ''), date: String(r.date || '') }))
+    .sort((a, b) => a.className.localeCompare(b.className) || a.name.localeCompare(b.name) || a.date.localeCompare(b.date));
+  // v0.52.0: teacher time in class (the teacher's own Meet minutes; on-call accounts are substitutes, not counted here)
+  const shortMinutes = Math.max(15, Math.min(240, Math.floor(Number(filters.shortMinutes) || 90)));
+  const tt = new Map<string, { teacher: string; email: string; classes: Set<string>; scheduled: Set<number>; sessions: number; short: number; total: number }>();
+  const weekShort: { teacher: string; className: string; date: string; minutes: number; scheduled: number | null }[] = [];
+  for (const r of rows) {
+    if (r.role !== 'TEACHER' || ONCALL.test(lc(r.email))) continue;
+    const mins = Number(r.activeMinutes) || 0; if (mins <= 0) continue; // absent: counted under teacher attendance, not time
+    const e = lc(r.email) || String(r.personName || ''), x = tt.get(e) || { teacher: String(r.personName || r.email || ''), email: lc(r.email), classes: new Set<string>(), scheduled: new Set<number>(), sessions: 0, short: 0, total: 0 };
+    const sch = scheduledMinutes(String(r.className || ''));
+    x.classes.add(String(r.className || '').split('|')[0].trim()); if (sch) x.scheduled.add(sch);
+    x.sessions++; x.total += mins; if (mins < shortMinutes) x.short++;
+    tt.set(e, x);
+    if (mins < shortMinutes && (date ? r.date === date : r.weekOf === weekOf)) weekShort.push({ teacher: x.teacher, className: String(r.className || '').split('|')[0].trim(), date: String(r.date || ''), minutes: Math.round(mins), scheduled: sch });
+  }
+  const teacherTime = Array.from(tt.values()).map((x) => ({ teacher: x.teacher, email: x.email, classes: Array.from(x.classes).filter(Boolean).join('; '), scheduledMinutes: Array.from(x.scheduled),
+    sessions: x.sessions, shortSessions: x.short, avgMinutes: x.sessions ? Math.round(x.total / x.sessions) : 0 }))
+    .filter((x) => x.shortSessions > 0 || x.scheduledMinutes.some((m) => m < shortMinutes)).sort((a, b) => b.shortSessions - a.shortSessions || a.avgMinutes - b.avgMinutes);
+  weekShort.sort((a, b) => a.minutes - b.minutes);
+  const slim = (s: Session) => ({ date: s.date, courseId: s.courseId, className: s.className, conducted: s.conducted, teachersPresent: s.teachersPresent, teachersAbsent: s.teachersAbsent.map((t) => t.name),
     substitutes: s.substitutes, studentsPresent: s.studentsPresent, studentsPartial: s.studentsPartial, studentsAbsent: s.studentsAbsent, studentsTotal: s.studentsTotal });
   return {
     threshold, weeks: weeks.slice(0, 60), schoolYear: summary(sessionsOf(rows)),
@@ -97,6 +134,8 @@ export function attendanceInsights(rows: AttRow[], filters: { date?: string; wee
       absent: x.absent, partial: x.partial, attendancePct: x.sessions ? Math.round(((x.sessions - x.absent) / x.sessions) * 100) : 0, lastAttended: x.lastAttended })),
     studentsAtRisk: atRisk.length,
     teacherConcerns: teacherConcerns.slice(0, MAX_LIST), teacherConcernCount: teacherConcerns.length,
+    weekAbsentStudents: weekAbsent.slice(0, MAX_LIST * 2), weekAbsentCount: weekAbsent.length,
+    shortMinutes, teacherTime: teacherTime.slice(0, MAX_LIST), weekShortSessions: weekShort.slice(0, MAX_LIST),
   };
 }
 
@@ -107,6 +146,6 @@ export function registerAttendanceInsights(reg: Registry): void {
     const f: any = filters && typeof filters === 'object' ? filters : {};
     // the whole school year, read once, exactly as this person's Attendance tab would read it (role checks + scope in the copied code)
     const rows = await gasRun(ctx, { email: s.email, role: s.role }, (S) => S.getAttendanceRecordsForViewer(token, {}), { key: 'getAttendanceRecordsForViewer' }) as AttRow[];
-    return attendanceInsights(Array.isArray(rows) ? rows : [], { date: f.date, weekOf: f.weekOf, threshold: f.threshold });
+    return attendanceInsights(Array.isArray(rows) ? rows : [], { date: f.date, weekOf: f.weekOf, threshold: f.threshold, shortMinutes: f.shortMinutes });
   });
 }

@@ -236,6 +236,13 @@ Optional: `ERROR_NOTICES` = `on` (a notice with a reference ID in the dashboard 
 report in the log as `[ClientError] ref=…`), `SUPPORT_EMAIL`, `SUPPORT_URL` (shown on the pages). Azure's own error pages (before the app
 answers): Web App → Error pages → upload `infra/error-pages/403.html`, `502.html`, `503.html` (if your App Service plan offers it).
 
+**Ask Suga weekly review + student summary (v0.52.0, with Agent Suga v0.6.0).** No setting on the Dashboard. Two read-only additions
+for Agent Suga: `getAttendanceInsights` also returns the students absent in the week, and the new `getStudentSummary` (staff only, the
+asker's own classes) gives one student's attendance, grades by category and Tamil Thadam (same numbers as the Student Transcript).
+Also `getContinuousAbsence` (the Wednesday absence rule, the asker's classes), teacher time in `getAttendanceInsights` (classes under 1.5 h)
+and `getDailySummaryReport` (the saved Daily / Monthly Class Summary & Review report — management only; needs the Script Property
+`DAILY_SUMMARY_SPREADSHEET_ID` so Azure may read that spreadsheet). Deploy Azure v0.52.0 BEFORE Agent Suga v0.6.0.
+
 ## 4b. Azure as the primary dashboard (v0.34.0 + Apps Script r152)
 
 Do these in order. Each step can be undone, and Apps Script stays deployed and working as the backup the whole time.

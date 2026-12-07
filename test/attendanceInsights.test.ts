@@ -42,6 +42,14 @@ test('insights: one day, another week, threshold; empty data', () => {
   assert.equal(e.week, null); assert.deepEqual(e.students, []); assert.equal(e.schoolYear.sessions, 0);
 });
 
+test('v0.52.0: students absent in the week (or day), with class and course id; sessions carry courseId', () => {
+  const r = attendanceInsights(data(), {});
+  assert.deepEqual(r.weekAbsentStudents.map((x) => [x.name, x.className, x.courseId, x.date]), [['Meena', 'NILAI 2 - A', 'c1', '2026-12-05'], ['Kavi', 'NILAI 3 - B', 'c2', '2026-12-05']]);
+  assert.equal(r.weekAbsentCount, 2); assert.ok(r.week!.sessions.every((s: any) => s.courseId));
+  const d = attendanceInsights(data(), { date: '2026-11-07', weekOf: W1 });
+  assert.deepEqual(d.weekAbsentStudents.map((x) => x.name).sort(), ['Arun', 'Meena'], 'one day only');
+});
+
 test('agent API: BOD may use Ask Suga reads; the insights read is on the list; students never get insights', () => {
   assert.ok(AGENT_ROLES.includes('vcfo_amchsts_bod'));
   assert.ok(AGENT_READS.includes('getAttendanceInsights'));

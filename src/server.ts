@@ -13,6 +13,8 @@ import { READS2 } from './api/endpoints/reads';
 import { registerAttendanceInsights } from './api/endpoints/attendanceInsights';
 import { registerTranscript } from './api/endpoints/transcript';
 import { registerCommunity } from './api/endpoints/community';
+import { registerStudentSummary } from './api/endpoints/studentSummary';
+import { registerManagementReports } from './api/endpoints/managementReports';
 import { MssqlCommunityStore, MemoryCommunityStore } from './community/store';
 import { COMMUNITY_ART, AVVAIYAR_PORTRAIT_JPEG } from './community/art';
 import { renderErrorPage, errorRef, kindForStatus, sanitizeForLog, ERRORS, type ErrorKind } from './web/errorPage';
@@ -90,6 +92,8 @@ export function buildRegistry(fetchImpl?: FetchLike): Registry {
   registerTranscript(reg); // v0.46.0: Student Transcript
   registerSmoke(reg); // v0.47.0: go-live smoke test (Admin)
   registerCommunity(reg); // v0.49.0: Community & Culture card
+  registerStudentSummary(reg); // v0.52.0: one student's grades + attendance for Ask Suga (staff)
+  registerManagementReports(reg); // v0.52.0: continuous absence + Daily Class Summary report for Ask Suga
   registerSuga(reg, fetchImpl); // v0.38.0: Agent Suga chat panel (sugaChat / sugaChatStatus)
   registerAttendanceSql(reg); // v0.40.0: attendance week sheets in Azure SQL (attendanceSqlStatus / attendanceSqlCheckNow, Admin only)
   return reg;

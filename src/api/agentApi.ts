@@ -42,6 +42,8 @@ export const AGENT_READS = [
   'getTempTeacherData', 'getCoveragePlan', 'getClassCoverageTracking',
   'getGradingData', // v0.38.0: the chat's grades / homework answers (read through Apps Script)
   'getAttendanceInsights', // v0.45.0: Ask Suga operational answers (counts only, the person's own scope)
+  'getStudentSummary', // v0.52.0: one student's grades + attendance (staff, the person's own scope)
+  'getContinuousAbsence', 'getDailySummaryReport', // v0.52.0: absence streaks (same rule as the Wednesday check) + the management report (management only)
 ];
 /** v0.38.0: a student's own screens a parent's chat may read (the child's classes, attendance, grades and homework). */
 export const CHILD_READS = ['getDashboardData', 'getAttendanceRecordsForViewer', 'getAttendanceWeekOptions', 'getGradingData'];

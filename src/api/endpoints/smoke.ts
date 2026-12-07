@@ -18,9 +18,9 @@ type Check = [fn: string, args: unknown[]];
 const COMMON: Check[] = [['getDashboardData', []], ['getChatMessages', []], ['transcriptStatus', []], ['communityCard', []]]; // v0.49.0: Community & Culture card (SKIPPED when switched off)
 export const SMOKE_PLAN: Record<string, { work: Check[]; refuse: Check[] }> = {
   student: { work: [...COMMON, ['getAttendanceRecordsForViewer', [{}]], ['getTamilThadam', [{}]], ['getMyExamQuestionPapers', []], ['getGradingData', []]],
-    refuse: [['getSchoolLeaveAdminData', []], ['getAttendanceInsights', [{}]], ['transcriptSettingsGet', []], ['attendanceSqlStatus', []], ['communitySettingsGet', []]] },
+    refuse: [['getSchoolLeaveAdminData', []], ['getAttendanceInsights', [{}]], ['transcriptSettingsGet', []], ['attendanceSqlStatus', []], ['communitySettingsGet', []], ['getStudentSummary', [{ query: 'test' }]], ['getContinuousAbsence', [{}]], ['getDailySummaryReport', [{}]]] },
   teacher: { work: [...COMMON, ['getAttendanceWeekOptions', []], ['getAttendanceRecordsForViewer', [{}]], ['getGradingData', []], ['listTickets', [{}]], ['getApplyLeaveData', []], ['sugaChatStatus', []]],
-    refuse: [['getSchoolLeaveAdminData', []], ['transcriptSettingsGet', []], ['communitySettingsGet', []]] },
+    refuse: [['getSchoolLeaveAdminData', []], ['transcriptSettingsGet', []], ['communitySettingsGet', []], ['getDailySummaryReport', [{}]]] },
   headmaster: { work: [...COMMON, ['getAttendanceWeekOptions', []], ['getAttendanceRecordsForViewer', [{}]], ['getAttendanceInsights', [{}]], ['getAssignmentHealthCard', []], ['listTickets', [{}]]],
     refuse: [['transcriptSettingsGet', []], ['communitySettingsGet', []]] },
   vcfo_amchsts_bod: { work: [...COMMON, ['getAttendanceRecordsForViewer', [{}]], ['getAttendanceInsights', [{}]], ['getExaminationHistory', [{}]]],
