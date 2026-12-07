@@ -15,18 +15,18 @@ import { WRITE_THROUGH } from './writes';
 
 export const SMOKE_ROLES = ['admin', 'superadmin'];
 type Check = [fn: string, args: unknown[]];
-const COMMON: Check[] = [['getDashboardData', []], ['getChatMessages', []], ['transcriptStatus', []]];
+const COMMON: Check[] = [['getDashboardData', []], ['getChatMessages', []], ['transcriptStatus', []], ['communityCard', []]]; // v0.49.0: Community & Culture card (SKIPPED when switched off)
 export const SMOKE_PLAN: Record<string, { work: Check[]; refuse: Check[] }> = {
   student: { work: [...COMMON, ['getAttendanceRecordsForViewer', [{}]], ['getTamilThadam', [{}]], ['getMyExamQuestionPapers', []], ['getGradingData', []]],
-    refuse: [['getSchoolLeaveAdminData', []], ['getAttendanceInsights', [{}]], ['transcriptSettingsGet', []], ['attendanceSqlStatus', []]] },
+    refuse: [['getSchoolLeaveAdminData', []], ['getAttendanceInsights', [{}]], ['transcriptSettingsGet', []], ['attendanceSqlStatus', []], ['communitySettingsGet', []]] },
   teacher: { work: [...COMMON, ['getAttendanceWeekOptions', []], ['getAttendanceRecordsForViewer', [{}]], ['getGradingData', []], ['listTickets', [{}]], ['getApplyLeaveData', []], ['sugaChatStatus', []]],
-    refuse: [['getSchoolLeaveAdminData', []], ['transcriptSettingsGet', []]] },
+    refuse: [['getSchoolLeaveAdminData', []], ['transcriptSettingsGet', []], ['communitySettingsGet', []]] },
   headmaster: { work: [...COMMON, ['getAttendanceWeekOptions', []], ['getAttendanceRecordsForViewer', [{}]], ['getAttendanceInsights', [{}]], ['getAssignmentHealthCard', []], ['listTickets', [{}]]],
-    refuse: [['transcriptSettingsGet', []]] },
+    refuse: [['transcriptSettingsGet', []], ['communitySettingsGet', []]] },
   vcfo_amchsts_bod: { work: [...COMMON, ['getAttendanceRecordsForViewer', [{}]], ['getAttendanceInsights', [{}]], ['getExaminationHistory', [{}]]],
-    refuse: [['transcriptSettingsGet', []], ['transcriptSettingsSave', [{}]]] },
+    refuse: [['transcriptSettingsGet', []], ['transcriptSettingsSave', [{}]], ['communitySettingsGet', []]] },
   admin: { work: [...COMMON, ['getAttendanceRecordsForViewer', [{}]], ['getAttendanceInsights', [{}]], ['getSchoolLeaveAdminData', []], ['getExaminationHistory', [{}]],
-    ['getExamQuestionPaperMonitoring', [{}]], ['listTickets', [{}]], ['attendanceSqlStatus', []], ['transcriptSettingsGet', []]], refuse: [] },
+    ['getExamQuestionPaperMonitoring', [{}]], ['listTickets', [{}]], ['attendanceSqlStatus', []], ['transcriptSettingsGet', []], ['communitySettingsGet', []]], refuse: [] },
 };
 SMOKE_PLAN.superadmin = SMOKE_PLAN.admin;
 /** A refusal that is only "this feature is switched off here" is not a security answer — reported as SKIPPED, not PASS / FAIL. */

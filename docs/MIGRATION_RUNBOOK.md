@@ -212,6 +212,18 @@ Head Master / VP, BOD, admin, super admin) → Apply. Signed in as Admin, press 
 screens as each account and shows PASS / FAIL / time per screen. "must refuse" rows that FAIL are security problems — fix before go-live.
 Only reads are made; nothing is changed; no screen data is shown or logged. Remove the setting after go-live to hide the button.
 
+**Faster screens + light polish (v0.48.0).** No setting. Live data (who is online, live class status) older than 20 s is now shown at
+once while Azure fetches a fresh copy in the background (up to 90 s old; after a save the saver still waits for the fresh copy). Look:
+classes use the full width when the calendar panel is hidden, maroon Live Tech Support button, aligned numbers, keyboard focus outlines,
+and on phones the header buttons, main tabs and sub-tabs each sit on one swipeable row.
+
+**Community & Culture card (v0.49.0, optional).** App setting `COMMUNITY_ENABLED` = `on` → Apply (remove it to hide the card again).
+A card at the top of the Classes view for every signed-in user: today's Thirukkural (Tamil, transliteration, G. U. Pope's English
+verse and meaning; same for everyone, changes at midnight New York time; Aram + Porul only unless Inbam is switched on), an original
+Tamil heritage picture (kuthuvilakku, kolam, gopuram, olaichuvadi, veenai, Pongal), Connect With APS links and the Google review button.
+Signed in as Admin → **Settings** on the card: enter the Facebook / Instagram / YouTube / X / LinkedIn / WhatsApp links (https only, on
+that network's own site), switch sections on/off, pin a kural, or switch the card off for everyone except administrators.
+
 ## 4b. Azure as the primary dashboard (v0.34.0 + Apps Script r152)
 
 Do these in order. Each step can be undone, and Apps Script stays deployed and working as the backup the whole time.

@@ -73,6 +73,11 @@
   window.apsTranscript = {
     call: function (fn, args, onOk, onErr) { if (!/^transcript[A-Za-z]+$/.test(String(fn))) { onErr(new Error('not allowed')); return; } if (!lastToken) { onErr(new Error('Please sign in first.')); return; } call(fn, [lastToken].concat(args || []), onOk, onErr, undefined, false); }
   };
+  /** v0.49.0 Community & Culture card (public/aps-community.js): only the community* calls, with the page's own session. */
+  window.apsCommunity = {
+    ready: function () { return !!lastToken; },
+    call: function (fn, args, onOk, onErr) { if (!/^community[A-Za-z]+$/.test(String(fn))) { onErr(new Error('not allowed')); return; } if (!lastToken) { onErr(new Error('Please sign in first.')); return; } call(fn, [lastToken].concat(args || []), onOk, onErr, undefined, false); }
+  };
   /** v0.38.0 Agent Suga chat panel (public/aps-suga.js): the same session as the page's own calls; nothing before sign-in. */
   window.apsSuga = {
     ready: function () { return !!lastToken; },

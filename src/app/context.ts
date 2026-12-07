@@ -49,6 +49,7 @@ export interface AppContext {
   nativeWriter?: import('../jobs/nativeWrite').NativeWriter;
   /** v0.46.0: Student Transcript (TRANSCRIPT_ENABLED=on) */
   transcript?: import('../api/endpoints/transcript').TranscriptService;
+  community?: import('../api/endpoints/community').CommunityService; // v0.49.0 Community & Culture card
 }
 
 export type SignInResult = { ok: true; token: string; user: UserPayload } | { ok: false; code: string; email?: string; message?: string };
