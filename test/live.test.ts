@@ -82,17 +82,20 @@ test('bridge: wrong secret, stale or malformed requests are refused; no secret â
   assert.equal(A.doPost('{}').code, 'BAD_REQUEST');
 });
 
-test('live source: one fetch for concurrent requests, kept 20 s, last good snapshot used up to 5 min after a failure, then empty', async () => {
+test('live source: one fetch for concurrent requests, kept 20 s, refreshed in the background up to 90 s (v0.48.0), last good snapshot used up to 5 min after a failure, then empty', async () => {
   let now = 1_000_000, fail = false, calls = 0;
   const f: FetchLike = async () => { calls++; if (fail) return { ok: false, status: 500, text: async () => 'Google error page with details' }; return { ok: true, status: 200, text: async () => JSON.stringify({ ok: true, result: { script: { presenceMap: '{"n":' + calls + '}', ADMIN_EMAILS: '["x"]' }, user: {} } }) }; };
   const src = new AppsScriptLiveSource(URL, SECRET, f, () => now);
   const [a, b] = await Promise.all([src.get(), src.get()]);
   assert.equal(calls, 1, 'one fetch shared'); assert.deepEqual(a, b); assert.deepEqual(Object.keys(a.script), ['presenceMap'], 'Azure filters again');
   now += LIVE_TTL_MS - 1; await src.get(); assert.equal(calls, 1, 'cached');
-  now += 2; await src.get(); assert.equal(calls, 2, 'refreshed after 20 s');
+  now += 2; const swr = await src.get(); assert.equal(calls, 2, 'refreshed after 20 s');
+  assert.equal(swr.script.presenceMap, '{"n":1}', 'v0.48.0: answered at once from the previous snapshot while the fresh one loads');
+  await new Promise((r) => setImmediate(r)); assert.equal((await src.get()).script.presenceMap, '{"n":2}', 'background refresh kept'); assert.equal(calls, 2);
+  src.invalidate(); now += LIVE_TTL_MS + 1; assert.equal((await src.get()).script.presenceMap, '{"n":3}', 'after a save: waits for the fresh snapshot'); assert.equal(calls, 3);
   fail = true; const warn = console.warn; const logs: string[] = []; console.warn = (m: string) => logs.push(m);
   try {
-    now += LIVE_TTL_MS + 1; assert.equal((await src.get()).script.presenceMap, '{"n":2}', 'last good snapshot');
+    now += LIVE_TTL_MS + 1; assert.equal((await src.get()).script.presenceMap, '{"n":3}', 'last good snapshot');
     now += LIVE_STALE_MAX_MS; assert.deepEqual(await src.get(), { script: {}, user: {} }, 'too old â†’ empty');
   } finally { console.warn = warn; }
   assert.match(logs[0], /HTTP_500/); assert.ok(!logs.join(' ').includes('Google error page'), 'no response body in the log');

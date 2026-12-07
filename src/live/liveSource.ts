@@ -25,7 +25,8 @@ export interface LiveSnapshot extends LiveProps { at: number; ok: boolean }
 export interface LiveSource { get(): Promise<LiveProps>; status(): { ok: boolean; at: number; error: string }; /** write phase: next get() fetches again */ invalidate?(): void }
 
 export const LIVE_TTL_MS = 20_000;            // presence is "online" for minutes; 20 s keeps it as fresh as a page refresh
-export const LIVE_STALE_MAX_MS = 5 * 60_000;  // after a failed refresh, the last good snapshot is used up to 5 minutes
+export const LIVE_STALE_MAX_MS = 5 * 60_000;
+export const LIVE_SWR_MAX_MS = 90_000;         // v0.48.0: up to 90 s old → answered at once, refreshed in the background  // after a failed refresh, the last good snapshot is used up to 5 minutes
 const EMPTY: LiveProps = { script: {}, user: {} };
 
 /** No bridge configured (local development, tests without live data): Phase 2 behaviour — nothing stored. */
@@ -68,11 +69,16 @@ export class AppsScriptLiveSource implements LiveSource {
   async get(): Promise<LiveProps> {
     const t = this.now();
     if (this.last && !this.stale && t - this.last.at < LIVE_TTL_MS) return copy(this.last);
+    // v0.48.0 (performance): a snapshot a little past its 20 s is answered AT ONCE while a fresh one is fetched in the background —
+    // every screen used to wait 3–6 s for Apps Script whenever the snapshot had just expired. Not after a save (`stale`): the person
+    // who saved still waits for the fresh snapshot, so they always see their own change.
+    if (this.last && this.last.ok && !this.stale && !this.fromMirror && t - this.last.at < LIVE_SWR_MAX_MS) {
+      if (!this.inflight) { this.inflight = this.fetchOnce().finally(() => { this.inflight = null; }); this.inflight.then((s) => this.gotSnapshot(s), (e) => this.failed(e, t)); }
+      return copy(this.last);
+    }
     if (!this.inflight) this.inflight = this.fetchOnce().finally(() => { this.inflight = null; });
     try {
-      this.last = await this.inflight; this.lastError = ''; this.stale = false; this.fromMirror = false;
-      if (this.mirror && this.last.at - this.lastSaved >= 60_000) { this.lastSaved = this.last.at; const m = this.mirror, snap = { script: this.last.script, user: this.last.user }; m.save(snap, this.last.at).catch((e) => console.warn('[Live] settings copy not saved in Azure SQL: ' + String((e as Error).message).slice(0, 80))); }
-      return copy(this.last);
+      return copy(this.gotSnapshot(await this.inflight));
     }
     catch (e) {
       if (!this.last && this.mirror && !this.triedMirror) { // restarted while Apps Script does not answer: start from the copy in Azure SQL
@@ -80,11 +86,22 @@ export class AppsScriptLiveSource implements LiveSource {
         try { const c = await this.mirror.load(); if (c && t - c.at <= 30 * 60_000) { this.last = { script: { ...c.props.script }, user: { ...c.props.user }, at: c.at, ok: true }; this.fromMirror = true; console.warn('[Live] Apps Script bridge failed after a restart — using the settings copy from Azure SQL (' + Math.round((t - c.at) / 60000) + ' min old).'); } }
         catch { /* no copy */ }
       }
-      this.lastError = String((e as Error).message || e).slice(0, 120);
-      if (t - this.lastLogged > 60_000) { this.lastLogged = t; console.warn('[Live] Apps Script bridge failed: ' + this.lastError + (this.last && t - this.last.at < LIVE_STALE_MAX_MS ? ' — using the last snapshot' : ' — live data empty')); }
+      this.failed(e, t);
       if (this.last && t - this.last.at < (this.fromMirror ? 30 * 60_000 : LIVE_STALE_MAX_MS)) return copy(this.last);
       return { script: {}, user: {} };
     }
+  }
+
+  /** A fresh snapshot arrived (awaited or in the background): keep it, clear the error, save the Azure SQL copy at most once a minute. */
+  private gotSnapshot(s: LiveSnapshot): LiveSnapshot {
+    this.last = s; this.lastError = ''; this.stale = false; this.fromMirror = false;
+    if (this.mirror && s.at - this.lastSaved >= 60_000) { this.lastSaved = s.at; const m = this.mirror, snap = { script: s.script, user: s.user }; m.save(snap, s.at).catch((e) => console.warn('[Live] settings copy not saved in Azure SQL: ' + String((e as Error).message).slice(0, 80))); }
+    return s;
+  }
+  /** A fetch failed: short code only (never the body), logged at most once a minute. */
+  private failed(e: unknown, t: number): void {
+    this.lastError = String((e as Error).message || e).slice(0, 120);
+    if (t - this.lastLogged > 60_000) { this.lastLogged = t; console.warn('[Live] Apps Script bridge failed: ' + this.lastError + (this.last && t - this.last.at < LIVE_STALE_MAX_MS ? ' — using the last snapshot' : ' — live data empty')); }
   }
 
   /** One signed request. Errors carry a short code only — never the secret, the body or Google's page. */

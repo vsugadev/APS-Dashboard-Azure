@@ -169,3 +169,37 @@ a.aps-gate-btn, a.header-link-btn { text-decoration: none; }
   .view-tab { flex: 0 0 auto; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* =====================================================================================================================
+   v0.48.0 — polish (visual only; same layout, ids and behaviour)
+   ===================================================================================================================== */
+/* Classes: the class cards use the full width when the student calendar column is not shown (staff) */
+.classes-content-layout:has(> #studentCalendarPanel[style*="display: none"]),
+.classes-content-layout:has(> #studentCalendarPanel[style*="display:none"]) { grid-template-columns: minmax(0, 1fr); }
+/* Live Tech Support in the APS colours (was a bright blue that did not match the theme) — still the strongest header action */
+.zoom-btn { background: var(--aps-primary) !important; border: 1px solid var(--aps-primary) !important; color: #fff !important; box-shadow: var(--aps-shadow); }
+.zoom-btn:hover { background: var(--aps-primary-hover) !important; }
+/* numbers line up in counters and tables */
+.stat-pill, .cls-stats, table td { font-variant-numeric: tabular-nums; }
+/* clearer keyboard focus everywhere (mouse clicks unchanged) */
+button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible, [role="tab"]:focus-visible { outline: 3px solid color-mix(in srgb, var(--aps-primary) 55%, #fff); outline-offset: 2px; }
+/* softer, consistent inputs */
+input[type="text"], input[type="search"], input[type="email"], select, textarea { border-radius: var(--aps-radius-sm); }
+input[type="text"]:focus, input[type="search"]:focus, input[type="email"]:focus, select:focus, textarea:focus { border-color: var(--aps-primary-border); box-shadow: 0 0 0 3px var(--aps-primary-light); outline: none; }
+/* long pages: smoother scrolling, no sideways page scroll on phones */
+html { scroll-behavior: smooth; }
+html, body { overflow-x: hidden; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+/* ---------- phones: compact header and section tabs (one swipeable row each instead of tall stacks) ---------- */
+@media (max-width: 640px) {
+  body .header-actions { display: flex !important; flex-wrap: nowrap; overflow-x: auto; gap: 6px; padding-bottom: 4px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  body .header-actions::-webkit-scrollbar { display: none; }
+  body .header-actions > a, body .header-actions > button { flex: 0 0 auto; width: auto !important; white-space: nowrap; padding: 7px 11px; font-size: 13px; }
+  .view-tabs { padding-top: 8px !important; }
+  .view-tabs::before { display: none; }
+  .cls-subtabs { display: flex; flex-wrap: nowrap !important; overflow-x: auto; gap: 6px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .cls-subtabs::-webkit-scrollbar { display: none; }
+  .cls-subtabs > * { flex: 0 0 auto; white-space: nowrap; }
+  #dashboardTitle { line-height: 1.25; }
+}
