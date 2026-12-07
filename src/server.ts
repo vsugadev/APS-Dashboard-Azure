@@ -14,7 +14,9 @@ import { registerAttendanceInsights } from './api/endpoints/attendanceInsights';
 import { registerTranscript } from './api/endpoints/transcript';
 import { registerCommunity } from './api/endpoints/community';
 import { MssqlCommunityStore, MemoryCommunityStore } from './community/store';
-import { COMMUNITY_ART } from './community/art';
+import { COMMUNITY_ART, AVVAIYAR_PORTRAIT_JPEG } from './community/art';
+import { renderErrorPage, errorRef, kindForStatus, sanitizeForLog, ERRORS, type ErrorKind } from './web/errorPage';
+import { BrandLogo } from './web/brand';
 import { registerSmoke } from './api/endpoints/smoke';
 import { MssqlTranscriptStore, MemoryTranscriptStore } from './transcript/store';
 import { zohoParentFinder } from './transcript/parentEmail';
@@ -181,11 +183,40 @@ export function createApp(ctx: AppContext, page: DashboardPage | null, reg: Regi
   app.get('/healthz', (_req, res) => { res.setHeader('Cache-Control', 'no-store'); res.json({ ok: true, phase: 1, version: APP_VERSION }); });
   // v0.49.1: Community & Culture pictures served from the code (src/community/art.ts) — before the static folder, so an old
   // public/community/*.svg copy is never used. Fixed names only; plain SVG; the browser may keep them a day.
+  const avvaiyarJpeg = Buffer.from(AVVAIYAR_PORTRAIT_JPEG, 'base64'); // v0.51.1: the APS-supplied Avvaiyar portrait
+  app.get('/community/avvaiyar.jpg', (_req, res) => { res.setHeader('Content-Type', 'image/jpeg'); res.setHeader('Cache-Control', 'public, max-age=86400'); res.send(avvaiyarJpeg); });
   app.get('/community/:name.svg', (req: Request, res: Response, next: NextFunction) => {
     const svg = Object.prototype.hasOwnProperty.call(COMMUNITY_ART, req.params.name) ? COMMUNITY_ART[req.params.name] : '';
     if (!svg) return next();
     res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8'); res.setHeader('Cache-Control', 'public, max-age=86400');
     res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox"); res.send(svg);
+  });
+  // v0.51.0 branded error pages: the official logo, /error/<code> (preview + the page Azure's own error pages point to)
+  const publicDir = path.join(__dirname, '..', '..', 'public');
+  const brand = new BrandLogo(publicDir, ctx.cfg.transcriptLogoUrl);
+  app.get('/brand/aps-logo', async (_req, res) => {
+    const l = await brand.get();
+    if (!l) { res.status(404).end(); return; }
+    res.setHeader('Content-Type', l.type); res.setHeader('Cache-Control', 'public, max-age=86400'); res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
+    res.send(l.body);
+  });
+  const errorPage = (kind: ErrorKind, ref?: string) => renderErrorPage(kind, { ref, supportEmail: ctx.cfg.supportEmail, supportUrl: ctx.cfg.supportUrl });
+  app.get('/error/:code', (req, res) => {
+    const k = (Object.prototype.hasOwnProperty.call(ERRORS, req.params.code) ? req.params.code : '404') as ErrorKind;
+    res.setHeader('Cache-Control', 'no-store'); res.status(ERRORS[k].status || 200).type('html').send(errorPage(k));
+  });
+  // v0.51.0 ErrorLoggingService (server side): the dashboard reports a failure with its reference ID; logged sanitized, rate-limited
+  const clientErrHits = new Map<string, { n: number; at: number }>();
+  app.post('/api/client-error', express.json({ limit: '8kb' }), (req, res) => {
+    const ip = String(req.ip || ''), t = Date.now(), h = clientErrHits.get(ip);
+    if (h && t - h.at < 60_000 && h.n >= 30) { res.status(429).end(); return; }
+    clientErrHits.set(ip, h && t - h.at < 60_000 ? { n: h.n + 1, at: h.at } : { n: 1, at: t });
+    if (clientErrHits.size > 5000) clientErrHits.clear();
+    const b: any = req.body && typeof req.body === 'object' ? req.body : {};
+    const ref = /^APS-ERR-\d{8}-[A-Z0-9]{6,10}$/.test(String(b.ref || '')) ? String(b.ref) : errorRef();
+    console.warn('[ClientError] ref=' + ref + ' kind=' + sanitizeForLog(b.kind).slice(0, 20) + ' status=' + (Number(b.status) || 0) + ' call=' + sanitizeForLog(b.fn).replace(/[^A-Za-z0-9_]/g, '').slice(0, 60)
+      + ' page=' + sanitizeForLog(b.page).slice(0, 60) + ' msg=' + sanitizeForLog(b.message).slice(0, 200));
+    res.status(204).end();
   });
   app.use(express.static(path.join(__dirname, '..', '..', 'public'), { index: false, maxAge: '1h', etag: true })); // v0.24.0 (performance #4)
 
@@ -199,7 +230,7 @@ export function createApp(ctx: AppContext, page: DashboardPage | null, reg: Regi
     res.setHeader('Cache-Control', 'no-store');
     const parallel = ctx.cfg.parallelRunOn ? { officialUrl: ctx.cfg.parallelRunOfficialUrl || ctx.cfg.appsScriptBridgeUrl }
       : ctx.cfg.reportProblems ? { officialUrl: '', mode: 'live' as const } : null; // v0.25.2: live "Report a problem"
-    res.type('html').send(page.render({ authUrl, ...boot, ticket, parallel, suga: sugaReady(ctx), attSql: !!ctx.attSql, transcript: !!ctx.transcript, community: !!ctx.community, smoke: ctx.cfg.smokeAccounts.length > 0 })); // v0.38.0: chat panel script; v0.40.0: attendance SQL panel
+    res.type('html').send(page.render({ authUrl, ...boot, ticket, parallel, suga: sugaReady(ctx), attSql: !!ctx.attSql, transcript: !!ctx.transcript, community: !!ctx.community, processing: ctx.cfg.globalProcessing ? { portrait: ctx.cfg.processingPortraitUrl } : null, errors: ctx.cfg.errorNotices, smoke: ctx.cfg.smokeAccounts.length > 0 })); // v0.38.0: chat panel script; v0.40.0: attendance SQL panel
   };
 
   app.get('/', async (req, res) => {
@@ -245,10 +276,19 @@ export function createApp(ctx: AppContext, page: DashboardPage | null, reg: Regi
   mountReverseBridge(app, ctx); // v0.13.0: Apps Script → Azure (Special Classes owned by Azure SQL)
   mountAgentApi(app, ctx, reg); // v0.37.0: Agent Suga reads (AGENT_SUGA_SECRET; off when not set)
 
-  app.post('/api/run/:fn', express.json({ limit: '25mb' }) /* v0.14.0: uploads go through */, async (req, res) => {
-    const out = await reg.call(ctx, req.params.fn, req.body && req.body.args);
-    res.setHeader('Cache-Control', 'no-store');
-    res.json(out);
+  app.post('/api/run/:fn', express.json({ limit: '25mb' }) /* v0.14.0: uploads go through */, async (req, res, next) => {
+    try {
+      const out = await reg.call(ctx, req.params.fn, req.body && req.body.args);
+      res.setHeader('Cache-Control', 'no-store');
+      res.json(out);
+    } catch (e) { next(e); } // v0.51.0: never an unhandled rejection — the GlobalErrorHandler answers with a reference ID
+  });
+
+  // v0.51.0 NotFoundPageComponent: unknown addresses get the branded 404 page (API callers get JSON)
+  app.use((req: Request, res: Response) => {
+    if (req.path.startsWith('/api/')) { res.status(404).json({ err: 'Not found.' }); return; }
+    if (req.method === 'GET' && req.accepts(['html', 'json']) === 'html') { res.setHeader('Cache-Control', 'no-store'); res.status(404).type('html').send(errorPage('404')); return; }
+    res.status(404).type('text').send('Not found.');
   });
 
   app.use((err: Error, req: Request, res: Response, _next: NextFunction) => {
@@ -258,8 +298,18 @@ export function createApp(ctx: AppContext, page: DashboardPage | null, reg: Regi
       if (!res.headersSent) res.status(400).end();
       return;
     }
-    console.error('[Server] ' + String(err && err.message).slice(0, 200));
-    res.status(400).json({ err: 'Bad request.' });
+    // v0.51.0 GlobalErrorHandler: one reference ID, a sanitized log line (never the stack, tokens or settings), a branded page
+    // for page requests and the same JSON shape as before for API calls (4xx: 'Bad request.' as before).
+    const raw = Number((err as { status?: number; statusCode?: number }).status || (err as { statusCode?: number }).statusCode || 0);
+    const status = raw >= 400 && raw < 600 ? raw : (err as { type?: string }).type ? 400 : 500;
+    const ref = errorRef();
+    console.error('[Error] ref=' + ref + ' status=' + status + ' ' + req.method + ' ' + sanitizeForLog(req.path).slice(0, 80) + ' — ' + sanitizeForLog(err && err.message));
+    if (res.headersSent) return;
+    if (req.path.startsWith('/api/') || req.accepts(['json', 'html']) !== 'html') {
+      res.status(status).json(status < 500 ? { err: status === 413 ? 'The upload is too large.' : 'Bad request.' } /* same answer as before; the ref is in the log */ : { err: 'Something went wrong on the server. Please try again. (Reference ' + ref + ')', ref });
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store'); res.status(status).type('html').send(errorPage(kindForStatus(status), ref));
   });
   return app;
 }

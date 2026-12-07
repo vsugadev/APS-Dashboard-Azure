@@ -225,6 +225,17 @@ Signed in as Admin → **Settings** on the card: enter the Facebook / Instagram 
 that network's own site), switch sections on/off, pin a kural, or switch the card off for everyone except administrators.
 v0.49.1: the pictures are served from the code (`src/community/art.ts`) at `/community/<name>.svg`; the folder `public/community/` is no longer used — delete it (`git rm -r public/community`).
 
+**"Please wait" overlay (v0.50.0, optional).** App setting `GLOBAL_PROCESSING` = `on` → Apply (remove it to switch off). When something a
+person clicked takes longer than 5 s, one overlay shows (Tamil message, Avvaiyar portrait, progress, "Continue in background"); it
+hides when every such request has finished. Background refreshes never show it. Optional `PROCESSING_PORTRAIT_URL` = an https address
+of an Avvaiyar image APS owns or has permission to use (default since v0.51.1: the Avvaiyar painting supplied by APS, `/community/avvaiyar.jpg`; the APS illustration is the fallback).
+
+**Branded error pages (v0.51.0).** Always on: unknown addresses show the Avvaiyarpadasalai 404 page; server errors show a branded page
+with a reference ID (search the Azure log for it: `[Error] ref=APS-ERR-…`). Previews: `/error/404`, `/error/500`, `/error/503`, …
+Optional: `ERROR_NOTICES` = `on` (a notice with a reference ID in the dashboard when there is no connection or a server error, and the
+report in the log as `[ClientError] ref=…`), `SUPPORT_EMAIL`, `SUPPORT_URL` (shown on the pages). Azure's own error pages (before the app
+answers): Web App → Error pages → upload `infra/error-pages/403.html`, `502.html`, `503.html` (if your App Service plan offers it).
+
 ## 4b. Azure as the primary dashboard (v0.34.0 + Apps Script r152)
 
 Do these in order. Each step can be undone, and Apps Script stays deployed and working as the backup the whole time.
