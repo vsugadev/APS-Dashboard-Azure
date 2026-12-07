@@ -11,20 +11,34 @@
   function call(name, args, onOk, onErr, userObject, hasUser) {
     var done = false;
     if (args && typeof args[0] === 'string' && args[0].length >= 20 && name !== 'azureReportDifference') lastToken = args[0];
-    function fail(msg) { if (done) return; done = true; if (typeof onErr === 'function') onErr(new Error(msg), hasUser ? userObject : undefined); }
+    // v0.50.0 Global Processing Service (public/aps-processing.js, only with GLOBAL_PROCESSING=on): one operation per call a person
+    // started; it is ended BEFORE the page's own handler runs, on every path, so the overlay can never stay on.
+    var op = null;
+    try { if (window.APSProcessing && typeof window.APSProcessing.fromCall === 'function') op = window.APSProcessing.fromCall(name); } catch (e) { op = null; }
+    function finish(status) { if (op === null) return; var id = op; op = null; try { window.APSProcessing.endOperation(id, status); } catch (e) { /* never breaks the call */ } }
+    var httpStatus = 0;
+    function fail(msg) {
+      finish('failed'); if (done) return; done = true;
+      // v0.51.0 GlobalErrorHandler (public/aps-errors.js, only with ERROR_NOTICES=on): a notice + reference ID for no connection / server errors
+      try { if (window.APSErrors && typeof window.APSErrors.callFailed === 'function') window.APSErrors.callFailed(name, msg, httpStatus); } catch (e) { /* never breaks the call */ }
+      if (typeof onErr === 'function') onErr(new Error(msg), hasUser ? userObject : undefined);
+    }
+    var body;
+    try { body = JSON.stringify({ args: args }); } catch (e) { finish('failed'); throw e; }
     fetch('/api/run/' + encodeURIComponent(name), {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', 'X-APS-Client': 'dashboard' },
-      body: JSON.stringify({ args: args })
+      body: body
     }).then(function (res) {
+      httpStatus = res.status;
       return res.json().catch(function () { return { err: 'Server error (' + res.status + ').' }; });
     }).then(function (r) {
       if (done) return;
       if (r && Object.prototype.hasOwnProperty.call(r, 'err')) { fail(String(r.err)); return; }
-      done = true;
+      done = true; finish('done');
       if (typeof onOk === 'function') onOk(r ? r.ok : null, hasUser ? userObject : undefined);
-    }).catch(function () { fail('Network error — please check your connection and try again.'); });
+    }).catch(function () { if (!done) httpStatus = 0; fail('Network error — please check your connection and try again.'); });
   }
   function runner(onOk, onErr, userObject, hasUser) {
     return new Proxy({}, {

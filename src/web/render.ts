@@ -13,7 +13,7 @@ import * as fs from 'fs';
 import * as nodePath from 'path';
 import { createHash } from 'crypto';
 
-export interface BootValues { authUrl: string; token: string | null; user: unknown; error: unknown; ticket?: string | null; parallel?: { officialUrl: string; mode?: 'test' | 'live' } | null; suga?: boolean; attSql?: boolean; transcript?: boolean; community?: boolean; smoke?: boolean }
+export interface BootValues { authUrl: string; token: string | null; user: unknown; error: unknown; ticket?: string | null; parallel?: { officialUrl: string; mode?: 'test' | 'live' } | null; suga?: boolean; attSql?: boolean; transcript?: boolean; community?: boolean; smoke?: boolean; processing?: { portrait: string } | null; errors?: boolean }
 const KNOWN = new Set([
   '<?= APS_OAUTH_AUTH_URL ?>',
   '<?!= JSON.stringify(APS_BOOT_SESSION_TOKEN) ?>',
@@ -102,7 +102,10 @@ export class DashboardPage {
     const tr = v.transcript ? '<script src="/aps-transcript.js" defer></script>' : ''; // v0.46.0: Student Transcript tab (transcriptStatus decides who sees it)
     const sm = v.smoke ? '<script src="/aps-smoke.js" defer></script>' : ''; // v0.47.0: go-live smoke test button (Admin / Super Admin — smokeTestStatus decides)
     const cm = v.community ? '<script src="/aps-community.js" defer></script>' : ''; // v0.49.0: Community & Culture card (communityCard decides)
-    const head = '<meta name="viewport" content="width=device-width, initial-scale=1"><script src="/aps-gas-shim.js"></script>' + pr + sg + as + tr + sm + cm;
+    // v0.50.0: the ONE Global Processing Service + overlay for the whole page (GLOBAL_PROCESSING=on); the shim reports every call to it
+    const gp = v.processing ? '<script src="/aps-processing.js" defer' + (v.processing.portrait && /^https:\/\/[^\s"'<>]+$/.test(v.processing.portrait) ? ' data-portrait="' + escHtml(v.processing.portrait) + '"' : '') + '></script>' : '';
+    const er = v.errors ? '<script src="/aps-errors.js" defer></script>' : ''; // v0.51.0: branded error notices (GlobalErrorHandler)
+    const head = '<meta name="viewport" content="width=device-width, initial-scale=1"><script src="/aps-gas-shim.js"></script>' + gp + er + pr + sg + as + tr + sm + cm;
     out = out.replace(/<head>/i, '<head>' + head + (/<title>/i.test(out) ? '' : `<title>${PAGE_TITLE}</title>`));
     return out;
   }

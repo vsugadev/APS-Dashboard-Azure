@@ -81,6 +81,11 @@ export interface AppConfig {
   shadowDailyCap: number;              // SHADOW_DAILY_CAP — at most this many comparisons per day (default 400)
   shadowIgnore: string;                // SHADOW_IGNORE — regular expression of result paths not compared (expected differences)
   smokeAccounts: string[];             // SMOKE_TEST_ACCOUNTS — v0.47.0 go-live smoke test: one APS test account per role (comma list)
+  errorNotices: boolean;               // ERROR_NOTICES=on — v0.51.0 branded error notices + client error log in the dashboard
+  supportEmail: string;                // SUPPORT_EMAIL — shown on error pages (optional)
+  supportUrl: string;                  // SUPPORT_URL — https link shown on error pages (optional)
+  globalProcessing: boolean;           // GLOBAL_PROCESSING=on — v0.50.0 one 'please wait' overlay for long requests (Azure only)
+  processingPortraitUrl: string;       // PROCESSING_PORTRAIT_URL — optional https image for that overlay (default: the APS Avvaiyar illustration)
   community: boolean;                  // COMMUNITY_ENABLED=on — v0.49.0 APS Community & Culture card (Azure only)
   transcript: boolean;                 // TRANSCRIPT_ENABLED=on — v0.46.0 Student Transcript tab (Azure only)
   transcriptLogoUrl: string;           // TRANSCRIPT_LOGO_URL — the logo on the transcript (https)
@@ -231,6 +236,11 @@ export function loadConfig(envIn: NodeJS.ProcessEnv = process.env): AppConfig {
     shadowDailyCap: Math.min(5000, Math.max(1, Math.floor(Number(env.SHADOW_DAILY_CAP) || 400))),
     shadowIgnore: String(env.SHADOW_IGNORE || '').trim(),
     smokeAccounts: String(env.SMOKE_TEST_ACCOUNTS || '').split(/[\s,;]+/).map((x) => x.trim().toLowerCase()).filter((x) => /^[^@\s]+@[^@\s]+$/.test(x)).slice(0, 12),
+    errorNotices: /^(on|true|1|yes)$/i.test(String(env.ERROR_NOTICES || '').trim()),
+    supportEmail: /^[^\s@<>"']+@[^\s@<>"']+\.[A-Za-z]{2,}$/.test(String(env.SUPPORT_EMAIL || '').trim()) ? String(env.SUPPORT_EMAIL).trim() : '',
+    supportUrl: /^https:\/\/[^\s"'<>]{1,300}$/.test(String(env.SUPPORT_URL || '').trim()) ? String(env.SUPPORT_URL).trim() : '',
+    globalProcessing: /^(on|true|1|yes)$/i.test(String(env.GLOBAL_PROCESSING || '').trim()),
+    processingPortraitUrl: /^https:\/\/[^\s"'<>]{1,400}$/.test(String(env.PROCESSING_PORTRAIT_URL || '').trim()) ? String(env.PROCESSING_PORTRAIT_URL).trim() : '',
     community: /^(on|true|1|yes)$/i.test(String(env.COMMUNITY_ENABLED || '').trim()),
     transcript: /^(on|true|1|yes)$/i.test(String(env.TRANSCRIPT_ENABLED || '').trim()),
     transcriptLogoUrl: /^https:\/\/[^\s"'<>]+$/.test(String(env.TRANSCRIPT_LOGO_URL || '').trim()) ? String(env.TRANSCRIPT_LOGO_URL).trim() : 'https://www.avvaiyarpadasalai.org/media/aps-logo.jpg',
