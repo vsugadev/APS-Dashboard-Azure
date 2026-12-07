@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { buildRegistry } from '../src/server';
+import { buildRegistry, createApp } from '../src/server';
+import { COMMUNITY_ART } from '../src/community/art';
 import { kural, kuralOfDay, etDayNumber, artOfDay, HERITAGE_ART, KURAL_COUNT, ARAM_PORUL_LAST } from '../src/community/kural';
 import { safeLink, clearCommunityCache, DEFAULT_REVIEW_URL } from '../src/api/endpoints/community';
 import { MemoryCommunityStore } from '../src/community/store';
@@ -42,13 +43,20 @@ test('daily kural: same all day in New York, changes at midnight ET, never Inbam
   assert.ok(inbam, 'Inbam appears only when switched on');
 });
 
-test('heritage art: original APS SVGs exist, no scripts, no outside links; one a day', () => {
-  for (const a of HERITAGE_ART) {
-    const f = path.join(__dirname, '..', '..', 'public', 'community', a.id + '.svg'); const s = fs.readFileSync(f, 'utf8');
-    assert.match(s, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/); assert.ok(!/<script|on[a-z]+=|href=|https?:\/\/(?!www\.w3\.org)/i.test(s), a.id + ' is a plain picture');
-    assert.ok(a.ta && a.en && a.caption);
+test('heritage art: original APS SVGs (in the code, v0.49.1) with a real viewBox, no scripts, no outside links; served at /community/<name>.svg; one a day', async () => {
+  for (const id of [...HERITAGE_ART.map((a) => a.id), 'thoranam']) {
+    const s = COMMUNITY_ART[id]; assert.ok(s, id + ' exists');
+    assert.match(s, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 \d+ \d+"/, id + ' viewBox');
+    assert.ok(!/<script|\son[a-z]+=|href=|https?:\/\/(?!www\.w3\.org\/2000\/svg")/i.test(s), id + ' is a plain picture');
   }
-  assert.ok(fs.existsSync(path.join(__dirname, '..', '..', 'public', 'community', 'thoranam.svg')));
+  for (const a of HERITAGE_ART) assert.ok(a.ta && a.en && a.caption);
+  const app = createApp(testContext(), null); const srv = app.listen(0); await new Promise((r) => srv.once('listening', r));
+  try {
+    const base = 'http://127.0.0.1:' + (srv.address() as any).port;
+    const r = await fetch(base + '/community/kolam.svg'); assert.equal(r.status, 200); assert.match(r.headers.get('content-type') || '', /image\/svg\+xml/);
+    assert.equal(await r.text(), COMMUNITY_ART.kolam);
+    assert.equal((await fetch(base + '/community/__proto__.svg')).status, 404); assert.equal((await fetch(base + '/community/nope.svg')).status, 404);
+  } finally { srv.close(); }
   assert.equal(artOfDay(new Date('2026-12-07T15:00:00Z')).id, artOfDay(new Date('2026-12-08T04:00:00Z')).id);
 });
 

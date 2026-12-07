@@ -14,6 +14,7 @@ import { registerAttendanceInsights } from './api/endpoints/attendanceInsights';
 import { registerTranscript } from './api/endpoints/transcript';
 import { registerCommunity } from './api/endpoints/community';
 import { MssqlCommunityStore, MemoryCommunityStore } from './community/store';
+import { COMMUNITY_ART } from './community/art';
 import { registerSmoke } from './api/endpoints/smoke';
 import { MssqlTranscriptStore, MemoryTranscriptStore } from './transcript/store';
 import { zohoParentFinder } from './transcript/parentEmail';
@@ -178,6 +179,14 @@ export function createApp(ctx: AppContext, page: DashboardPage | null, reg: Regi
 
   // v0.17.1: the running version, so a wrong deployment is seen at once (https://<app>/healthz)
   app.get('/healthz', (_req, res) => { res.setHeader('Cache-Control', 'no-store'); res.json({ ok: true, phase: 1, version: APP_VERSION }); });
+  // v0.49.1: Community & Culture pictures served from the code (src/community/art.ts) — before the static folder, so an old
+  // public/community/*.svg copy is never used. Fixed names only; plain SVG; the browser may keep them a day.
+  app.get('/community/:name.svg', (req: Request, res: Response, next: NextFunction) => {
+    const svg = Object.prototype.hasOwnProperty.call(COMMUNITY_ART, req.params.name) ? COMMUNITY_ART[req.params.name] : '';
+    if (!svg) return next();
+    res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8'); res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox"); res.send(svg);
+  });
   app.use(express.static(path.join(__dirname, '..', '..', 'public'), { index: false, maxAge: '1h', etag: true })); // v0.24.0 (performance #4)
 
   const TICKET_RE = /^APS-\d{8}-\d{4,6}$/;

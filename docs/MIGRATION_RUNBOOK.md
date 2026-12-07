@@ -223,6 +223,7 @@ verse and meaning; same for everyone, changes at midnight New York time; Aram + 
 Tamil heritage picture (kuthuvilakku, kolam, gopuram, olaichuvadi, veenai, Pongal), Connect With APS links and the Google review button.
 Signed in as Admin → **Settings** on the card: enter the Facebook / Instagram / YouTube / X / LinkedIn / WhatsApp links (https only, on
 that network's own site), switch sections on/off, pin a kural, or switch the card off for everyone except administrators.
+v0.49.1: the pictures are served from the code (`src/community/art.ts`) at `/community/<name>.svg`; the folder `public/community/` is no longer used — delete it (`git rm -r public/community`).
 
 ## 4b. Azure as the primary dashboard (v0.34.0 + Apps Script r152)
 
