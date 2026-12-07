@@ -159,7 +159,7 @@ test('Tickets owned by Azure SQL: create / reply (with attachment) / status / as
     const log = console.log; console.log = () => {};
     let gview: any; try { gview = J(G.getTicket(F.tok(admin, 'admin'), ticketIds.gas)); } finally { console.log = log; }
     const aview = await view(admin, 'admin');
-    const ids = (o: any) => JSON.parse(JSON.stringify(o).replace(/"(T|M|A)[0-9A-Z]{10,16}"/g, '"ID"').replace(/"(AZ\d+|FILE\d+)"/g, '"FILE"').replace(/\d{4}-\d{2}-\d{2}T[\d:.]+Z/g, 'TS').replace(/"Email \((AZURE|SERVICE_ACCOUNT)\)"/g, '"Email (sender)"')); // the audit says who sent it
+    const ids = (o: any) => JSON.parse(JSON.stringify(o).replace(/"(T|M|A)[0-9A-Z]{6,20}"/g, '"ID"') /* v0.49.2: Code.gs tkId_ = letter + 16 characters of getUuid(); the test stand-in for getUuid sometimes gives fewer (seen: 9) — a flaky mismatch, not a difference */.replace(/"(AZ\d+|FILE\d+)"/g, '"FILE"').replace(/\d{4}-\d{2}-\d{2}T[\d:.]+Z/g, 'TS').replace(/"Email \((AZURE|SERVICE_ACCOUNT)\)"/g, '"Email (sender)"')); // the audit says who sent it
     assert.ok(aview && aview.messages && aview.messages.length >= 2, 'Azure shows the ticket with its messages: ' + JSON.stringify(aview).slice(0, 200));
     assert.deepEqual(ids(aview), ids(gview), 'getTicket on Azure = Code.gs');
     const list: any = await reg.call(ctx, 'listTickets', [await tok(admin, 'admin'), { scope: 'all' }]);
