@@ -757,3 +757,8 @@ header is longer, or Code.gs fails quietly in the mock.
   roster job may also write New_Student_Email_Log (r160 AZURE_JOB_WRITES_) and its Mail (TICKETS) e-mails (RecordedWrite.mail = the
   whole Code.gs message) are SENT BY AZURE (GmailSender, AZURE_MAIL) only AFTER the apply landed; no mail sender → hand-off; stale → no
   e-mail. classes.parity: the seeded school leave covers today ±1 day, so the refusal is asserted only when Code.gs refuses too.
+- v0.47.0: GO-LIVE SMOKE TEST. App setting SMOKE_TEST_ACCOUNTS (APS e-mails, one per role, ≤ 12). Admin / Super Admin: button "🧪 Go-live
+  smoke test" (public/aps-smoke.js; window.apsSmoke in the shim) → smokeTestRun: for each account the role comes from resolveRole (as at
+  sign-in), a one-call session per screen (removed right after), SMOKE_PLAN[role] = screens that must work + screens that must be refused
+  (security); reads only (never a WRITE_THROUGH name; transcriptSettingsSave only as a BOD must-refuse); { allowed:false } / { enabled:false }
+  answers count as refused; "not switched on" → SKIPPED. Answer = account (partly hidden), role, screen, PASS/FAIL/SKIPPED, ms, note — no data.

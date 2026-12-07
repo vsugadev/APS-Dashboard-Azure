@@ -207,6 +207,11 @@ loaded … try again in a minute" — it is never answered from the Google mirro
 3. Check with one account per role: a student sees only their own; a teacher only their classes; a limited HM / VP only their class groups;
    BOD / Admin / Super Admin everyone (BOD cannot change settings). Download → one US Letter page.
 
+**Go-live smoke test (v0.47.0).** App setting `SMOKE_TEST_ACCOUNTS` = one APS test account per role, comma separated (student, teacher,
+Head Master / VP, BOD, admin, super admin) → Apply. Signed in as Admin, press **🧪 Go-live smoke test** (bottom left): Azure opens the main
+screens as each account and shows PASS / FAIL / time per screen. "must refuse" rows that FAIL are security problems — fix before go-live.
+Only reads are made; nothing is changed; no screen data is shown or logged. Remove the setting after go-live to hide the button.
+
 ## 4b. Azure as the primary dashboard (v0.34.0 + Apps Script r152)
 
 Do these in order. Each step can be undone, and Apps Script stays deployed and working as the backup the whole time.

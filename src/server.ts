@@ -12,6 +12,7 @@ import { PerfMonitor } from './api/perf';
 import { READS2 } from './api/endpoints/reads';
 import { registerAttendanceInsights } from './api/endpoints/attendanceInsights';
 import { registerTranscript } from './api/endpoints/transcript';
+import { registerSmoke } from './api/endpoints/smoke';
 import { MssqlTranscriptStore, MemoryTranscriptStore } from './transcript/store';
 import { zohoParentFinder } from './transcript/parentEmail';
 import { ATTENDANCE_READS, MAIN_SHEETS, ATTENDANCE_SHEETS } from './api/endpoints/classes';
@@ -82,6 +83,7 @@ export function buildRegistry(fetchImpl?: FetchLike): Registry {
   registerParallelRun(reg); // v0.21.0: azureReportDifference (parallel run)
   registerAttendanceInsights(reg); // v0.45.0: Ask Suga operational answers
   registerTranscript(reg); // v0.46.0: Student Transcript
+  registerSmoke(reg); // v0.47.0: go-live smoke test (Admin)
   registerSuga(reg, fetchImpl); // v0.38.0: Agent Suga chat panel (sugaChat / sugaChatStatus)
   registerAttendanceSql(reg); // v0.40.0: attendance week sheets in Azure SQL (attendanceSqlStatus / attendanceSqlCheckNow, Admin only)
   return reg;
@@ -185,7 +187,7 @@ export function createApp(ctx: AppContext, page: DashboardPage | null, reg: Regi
     res.setHeader('Cache-Control', 'no-store');
     const parallel = ctx.cfg.parallelRunOn ? { officialUrl: ctx.cfg.parallelRunOfficialUrl || ctx.cfg.appsScriptBridgeUrl }
       : ctx.cfg.reportProblems ? { officialUrl: '', mode: 'live' as const } : null; // v0.25.2: live "Report a problem"
-    res.type('html').send(page.render({ authUrl, ...boot, ticket, parallel, suga: sugaReady(ctx), attSql: !!ctx.attSql, transcript: !!ctx.transcript })); // v0.38.0: chat panel script; v0.40.0: attendance SQL panel
+    res.type('html').send(page.render({ authUrl, ...boot, ticket, parallel, suga: sugaReady(ctx), attSql: !!ctx.attSql, transcript: !!ctx.transcript, smoke: ctx.cfg.smokeAccounts.length > 0 })); // v0.38.0: chat panel script; v0.40.0: attendance SQL panel
   };
 
   app.get('/', async (req, res) => {

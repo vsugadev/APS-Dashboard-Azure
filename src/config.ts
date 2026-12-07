@@ -80,6 +80,7 @@ export interface AppConfig {
   shadowSample: number;                // SHADOW_SAMPLE — v0.22.0: percent of read-screen calls also run in Apps Script and compared (0 = off)
   shadowDailyCap: number;              // SHADOW_DAILY_CAP — at most this many comparisons per day (default 400)
   shadowIgnore: string;                // SHADOW_IGNORE — regular expression of result paths not compared (expected differences)
+  smokeAccounts: string[];             // SMOKE_TEST_ACCOUNTS — v0.47.0 go-live smoke test: one APS test account per role (comma list)
   transcript: boolean;                 // TRANSCRIPT_ENABLED=on — v0.46.0 Student Transcript tab (Azure only)
   transcriptLogoUrl: string;           // TRANSCRIPT_LOGO_URL — the logo on the transcript (https)
   attReadsSql: boolean;                // ATT_READS_SQL=on — v0.44.0: attendance reads only from Azure SQL (wait, never the Google mirror) while TABLES_OWNER has attendance
@@ -228,6 +229,7 @@ export function loadConfig(envIn: NodeJS.ProcessEnv = process.env): AppConfig {
     shadowSample: Math.min(100, Math.max(0, Math.floor(Number(env.SHADOW_SAMPLE) || 0))),
     shadowDailyCap: Math.min(5000, Math.max(1, Math.floor(Number(env.SHADOW_DAILY_CAP) || 400))),
     shadowIgnore: String(env.SHADOW_IGNORE || '').trim(),
+    smokeAccounts: String(env.SMOKE_TEST_ACCOUNTS || '').split(/[\s,;]+/).map((x) => x.trim().toLowerCase()).filter((x) => /^[^@\s]+@[^@\s]+$/.test(x)).slice(0, 12),
     transcript: /^(on|true|1|yes)$/i.test(String(env.TRANSCRIPT_ENABLED || '').trim()),
     transcriptLogoUrl: /^https:\/\/[^\s"'<>]+$/.test(String(env.TRANSCRIPT_LOGO_URL || '').trim()) ? String(env.TRANSCRIPT_LOGO_URL).trim() : 'https://www.avvaiyarpadasalai.org/media/aps-logo.jpg',
     attReadsSql: /^(on|true|1|yes)$/i.test(String(env.ATT_READS_SQL || '').trim()),

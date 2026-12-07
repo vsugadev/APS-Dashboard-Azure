@@ -64,6 +64,11 @@
     status: function (onOk, onErr) { if (!lastToken) { onErr(new Error('not signed in')); return; } call('attendanceSqlStatus', [lastToken], onOk, onErr, undefined, false); },
     checkNow: function (onOk, onErr) { if (!lastToken) { onErr(new Error('not signed in')); return; } call('attendanceSqlCheckNow', [lastToken], onOk, onErr, undefined, false); }
   };
+  /** v0.47.0 go-live smoke test (public/aps-smoke.js): Admin / Super Admin — the server checks the role. */
+  window.apsSmoke = {
+    status: function (onOk, onErr) { if (!lastToken) { onErr(new Error('not signed in')); return; } call('smokeTestStatus', [lastToken], onOk, onErr, undefined, false); },
+    run: function (onOk, onErr) { if (!lastToken) { onErr(new Error('not signed in')); return; } call('smokeTestRun', [lastToken], onOk, onErr, undefined, false); }
+  };
   /** v0.46.0 Student Transcript tab (public/aps-transcript.js): only the transcript* calls, with the page's own session. */
   window.apsTranscript = {
     call: function (fn, args, onOk, onErr) { if (!/^transcript[A-Za-z]+$/.test(String(fn))) { onErr(new Error('not allowed')); return; } if (!lastToken) { onErr(new Error('Please sign in first.')); return; } call(fn, [lastToken].concat(args || []), onOk, onErr, undefined, false); }
