@@ -243,6 +243,10 @@ Also `getContinuousAbsence` (the Wednesday absence rule, the asker's classes), t
 and `getDailySummaryReport` (the saved Daily / Monthly Class Summary & Review report — management only; needs the Script Property
 `DAILY_SUMMARY_SPREADSHEET_ID` so Azure may read that spreadsheet). Deploy Azure v0.52.0 BEFORE Agent Suga v0.6.0.
 
+**Slow screens open at once (v0.53.0).** No setting needed. Exam paper monitoring, Grading, Assignment Monitoring and the
+Assignment Health card show the person's own last answer at once (up to 5 minutes old) while a fresh one is fetched in the background;
+any save clears it. `PERF_SWR_SECONDS` = maximum age in seconds (default 300); `0` switches it off. Live class status is never cached this way.
+
 ## 4b. Azure as the primary dashboard (v0.34.0 + Apps Script r152)
 
 Do these in order. Each step can be undone, and Apps Script stays deployed and working as the backup the whole time.

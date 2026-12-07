@@ -76,6 +76,9 @@ import { MailJobRunner, MssqlMailJobStore, liveMailJobDeps, parseMailJobList } f
 
 /** v0.24.0 (performance #2): read screens Azure answers itself whose answers may be reused for PERF_CACHE_SECONDS.
  *  Not: the class cards (they also record "online now"), the realtime check, chat, anything passed through to Apps Script. */
+/** v0.53.0 (performance): the slow read screens (measured: exam paper monitoring ~38 s, a teacher's grades ~10 s) shown at once from
+ *  the person's last answer (≤ PERF_SWR_SECONDS old) while a fresh one is fetched. Never live class status (that stays live). */
+export const SWR_NAMES = ['getExamQuestionPaperMonitoring', 'getGradingData', 'getAssignmentMonitoring', 'getAssignmentHealthCard'];
 export function cacheableNames(): string[] {
   return Array.from(new Set((Object.values(READS2).flat() as string[]).concat(ATTENDANCE_READS, ['getDirectoryIndex', 'getClassTeacherAvailabilityView', 'getAccessControl', 'getMyCountryPreference'])));
 }
@@ -333,6 +336,8 @@ if (require.main === module) {
   { // v0.24.0: performance — reused answers (#2) + measurement (#7)
     responseCache.ttlMs = cfg.perfCacheSeconds * 1000;
     if (cfg.perfCacheSeconds > 0) { reg.cache = responseCache; for (const n of cacheableNames()) reg.cacheable.add(n); }
+    responseCache.swrMaxMs = cfg.perfSwrSeconds * 1000; // v0.53.0
+    if (cfg.perfSwrSeconds > 0) { reg.cache = responseCache; for (const n of SWR_NAMES) if (reg.has(n)) reg.swrNames.add(n); }
     const perf = new PerfMonitor(); perf.start();
     { // v0.24.1: the hourly line also says how many Google Sheets calls were made for people vs background, and how long people waited
       const inner = ctx.data instanceof DbBackedDataSource ? ctx.data.innerSource() : ctx.data;
@@ -344,7 +349,7 @@ if (require.main === module) {
       let kb = 0; try { kb = Math.round(JSON.stringify(out).length / 1024); } catch { /* size unknown */ }
       return 'waiting for data ' + ((info ? info.dataMs : 0) / 1000).toFixed(1) + ' s, ' + (info ? info.runs : 0) + ' run(s), answer ' + kb + ' KB';
     }));
-    console.log('[Perf] measuring every screen ([Perf] hourly summary); answers reused ' + (cfg.perfCacheSeconds > 0 ? cfg.perfCacheSeconds + ' s for ' + reg.cacheable.size + ' read screens' : 'OFF (PERF_CACHE_SECONDS=0)') + '; responses compressed.');
+    console.log('[Perf] measuring every screen ([Perf] hourly summary); answers reused ' + (cfg.perfCacheSeconds > 0 ? cfg.perfCacheSeconds + ' s for ' + reg.cacheable.size + ' read screens' : 'OFF (PERF_CACHE_SECONDS=0)') + '; slow screens shown at once and refreshed in the background ' + (cfg.perfSwrSeconds > 0 ? '(≤ ' + cfg.perfSwrSeconds + ' s old, ' + reg.swrNames.size + ' screens)' : 'OFF (PERF_SWR_SECONDS=0)') + '; responses compressed.');
   }
   if (cfg.shadowSample > 0 && bridgeUsable(cfg) && ctx.data instanceof DbBackedDataSource) { // v0.22.0: shadow comparison (parallel run)
     const db = ctx.data; let ignore: RegExp | null = null;

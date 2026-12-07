@@ -27,7 +27,39 @@ export class ResponseCache {
     if (this.map.size >= this.max) { const first = this.map.keys().next().value; if (first !== undefined) this.map.delete(first); }
     this.map.set(k, { at: this.now(), out });
   }
-  clear(): void { this.map.clear(); }
+  clear(): void { this.map.clear(); this.swr.clear(); this.gen++; }
+
+  /* v0.53.0 (performance) — the SLOW read screens (exam paper monitoring, grades, assignment monitoring): the last answer FOR THIS PERSON
+   * (e-mail + role + arguments — never another person's) is shown AT ONCE, and refreshed in the background when it is older than
+   * `swrFreshMs` (60 s); older than `swrMaxMs` (PERF_SWR_SECONDS, default 300 s) → the person waits for a fresh one, as before.
+   * Any save clears it (clear() above — the same places that clear the 30-s cache). `gen` stops a refresh that started before a save
+   * from storing its now-old answer. 0 = off. */
+  swrFreshMs = 60_000; swrMaxMs = 300_000; swrHits = 0; swrStale = 0;
+  private swr = new Map<string, { at: number; out: { ok: unknown }; refreshing?: boolean }>();
+  private gen = 0;
+  generation(): number { return this.gen; }
+  swrKey(name: string, who: { email: string; role: string }, args: unknown[]): string | null {
+    let rest = ''; try { rest = JSON.stringify(args.slice(1)); } catch { return null; }
+    return rest.length > 4000 ? null : name + '\u0000' + who.email + '\u0000' + who.role + '\u0000' + rest;
+  }
+  /** fresh: use it; stale: use it AND refresh (the caller starts the refresh when `refresh` is true — once per key); null: wait. */
+  swrGet(k: string): { out: { ok: unknown }; refresh: boolean } | null {
+    if (this.swrMaxMs <= 0) return null;
+    const e = this.swr.get(k); if (!e) return null;
+    const age = this.now() - e.at;
+    if (age > this.swrMaxMs) { this.swr.delete(k); return null; }
+    if (age <= this.swrFreshMs) { this.swrHits++; return { out: e.out, refresh: false }; }
+    this.swrStale++;
+    const refresh = !e.refreshing; e.refreshing = true;
+    return { out: e.out, refresh };
+  }
+  swrSet(k: string, out: { ok: unknown }, gen: number): void {
+    if (this.swrMaxMs <= 0 || gen !== this.gen) return; // a save happened meanwhile: never store the older answer
+    if (this.swr.size >= this.max) { const first = this.swr.keys().next().value; if (first !== undefined) this.swr.delete(first); }
+    this.swr.delete(k); this.swr.set(k, { at: this.now(), out });
+  }
+  swrDrop(k: string): void { this.swr.delete(k); }
+  swrSize(): number { return this.swr.size; }
   size(): number { return this.map.size; }
 }
 /** One per process; writes.ts clears it after every save. */
