@@ -26,7 +26,7 @@
     maxAgeMs: 10 * 60 * 1000,   // an operation still open after 10 min is closed as "timeout" (the request itself is not touched)
     slowAfterMs: 60 * 1000,     // after a minute the overlay says it is taking longer than usual
     // never tracked: background polls, heartbeats, panels with their own progress (Ask Suga chat), status checks
-    exclude: /^(getRealtimeStatusSnapshot|getChatMessages|recordHeartbeat|recordDashboardSignOff|recordDashboardHeartbeat|getPresence\w*|azureReportDifference|sugaChat\w*|community\w*|transcriptStatus|smokeTestStatus|attendanceSqlStatus|getMyCountryPreference|ping\w*|keepAlive\w*)$/,
+    exclude: /^(getRealtimeStatusSnapshot|getChatMessages|recordHeartbeat|recordDashboardSignOff|recordDashboardHeartbeat|getPresence\w*|azureReportDifference|sugaChat\w*|community\w*|getOnlineNow|transcriptStatus|smokeTestStatus|attendanceSqlStatus|getMyCountryPreference|ping\w*|keepAlive\w*)$/,
     thresholds: {}              // per-function display threshold in ms, e.g. { generateAppreciationCertificate: 2000 }
   };
   var TERMINAL = { done: 1, failed: 1, cancelled: 1, timeout: 1 };

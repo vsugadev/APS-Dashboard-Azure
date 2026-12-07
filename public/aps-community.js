@@ -1,5 +1,5 @@
 /*
- * APS Community & Culture card for the APS Dashboard on Azure (v0.49.0). Added by the Azure page only (render.ts, COMMUNITY_ENABLED=on);
+ * APS "Dhinam Oru Thirukural / தினம் ஒரு திருக்குறள்" card (v0.49.0 "Community & Culture", renamed v0.54.0) for the APS Dashboard on Azure. Added by the Azure page only (render.ts, COMMUNITY_ENABLED=on);
  * the Apps Script dashboard is unchanged. The server (communityCard) decides whether it shows and who may change settings; every save is
  * checked again on the server (Admin / Super Admin). Everything is shown as text (never HTML from the server); links are https only.
  * Pictures are original APS illustrations served from /community/ — no third-party scripts, frames or trackers.
@@ -79,10 +79,10 @@
 
   function render() {
     var c = card; root.textContent = '';
-    root.className = 'apsc' + (getPref() ? ' apsc-collapsed' : '');
-    if (c.art) root.appendChild(el('div', 'apsc-thoranam'));
+    root.className = 'apsc' + (getPref() ? ' apsc-collapsed' : '') + (heroHeader() ? ' in-hero' : '');
+    if (c.art && !heroHeader()) root.appendChild(el('div', 'apsc-thoranam')); // the merged header has its own thoranam
     var head = el('div', 'apsc-head');
-    var h = el('h2', 'apsc-title', 'சமூகமும் பண்பாடும் · Community & Culture'); h.appendChild(el('small', null, c.date)); head.appendChild(h);
+    var h = el('h2', 'apsc-title', 'தினம் ஒரு திருக்குறள் · Dhinam Oru Thirukural'); h.appendChild(el('small', null, c.date)); head.appendChild(h);
     var tg = el('button', 'apsc-btn', getPref() ? 'Show' : 'Hide'); tg.type = 'button'; tg.setAttribute('aria-expanded', getPref() ? 'false' : 'true');
     tg.onclick = function () { setPref(!getPref()); render(); };
     head.appendChild(tg);
@@ -121,7 +121,7 @@
   function settings() {
     var ov = el('div', 'apsc-modal'), d = el('div', 'apsc-dlg'); ov.appendChild(d); document.body.appendChild(ov);
     ov.addEventListener('click', function (e) { if (e.target === ov) ov.remove(); });
-    d.appendChild(el('h3', null, 'Community & Culture settings')); var m = el('div', 'apsc-msg', 'Loading…'); d.appendChild(m);
+    d.appendChild(el('h3', null, 'Dhinam Oru Thirukural settings')); var m = el('div', 'apsc-msg', 'Loading…'); d.appendChild(m);
     call('communitySettingsGet').then(function (s) {
       m.textContent = '';
       var f = el('div'); d.insertBefore(f, m);
@@ -150,16 +150,21 @@
     }, function (e) { m.style.color = '#c62828'; m.textContent = e.message || 'Could not load the settings.'; });
   }
 
+  /** v0.54.0: with the merged header (HEADER_V2 — .app-header.aps-hero) the card sits at the bottom of the header, on every tab;
+   *  otherwise at the top of the Classes view as before. */
+  function heroHeader() { return document.querySelector('.app-header.aps-hero'); }
   function place() {
-    var view = document.getElementById('classesView'); if (!view) return false;
-    if (!root) { css(); root = el('section'); root.id = 'apsCommunityCard'; root.setAttribute('aria-label', 'Community and Culture'); }
-    if (root.parentNode !== view) view.insertBefore(root, view.firstChild);
+    var hero = heroHeader(), view = hero || document.getElementById('classesView'); if (!view) return false;
+    if (!root) { css(); root = el('section'); root.id = 'apsCommunityCard'; root.setAttribute('aria-label', 'Dhinam Oru Thirukural'); }
+    if (root.parentNode !== view) { if (hero) view.appendChild(root); else view.insertBefore(root, view.firstChild); }
     return true;
   }
   function load() {
     return call('communityCard').then(function (c) {
       if (!c || !c.enabled) { if (root && root.parentNode) root.parentNode.removeChild(root); return true; }
-      card = c; if (place()) render(); return true;
+      card = c; if (place()) render();
+      if (document.querySelector('script[src="/aps-header.js"][data-hero]') && !heroHeader()) { var n = 0, m = setInterval(function () { if (heroHeader()) { clearInterval(m); place(); render(); } else if (++n > 40) clearInterval(m); }, 250); }
+      return true;
     });
   }
   var tries = 0, t = setInterval(function () {

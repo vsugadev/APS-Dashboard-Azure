@@ -82,6 +82,8 @@ export interface AppConfig {
   shadowDailyCap: number;              // SHADOW_DAILY_CAP — at most this many comparisons per day (default 400)
   shadowIgnore: string;                // SHADOW_IGNORE — regular expression of result paths not compared (expected differences)
   smokeAccounts: string[];             // SMOKE_TEST_ACCOUNTS — v0.47.0 go-live smoke test: one APS test account per role (comma list)
+  onlineNow: boolean;                  // ONLINE_NOW=on — v0.54.0 "online now" count by role in the header (Admin / Super Admin only)
+  headerV2: boolean;                   // HEADER_V2=on — v0.54.0 one merged, redesigned header (Community & Culture inside it)
   errorNotices: boolean;               // ERROR_NOTICES=on — v0.51.0 branded error notices + client error log in the dashboard
   supportEmail: string;                // SUPPORT_EMAIL — shown on error pages (optional)
   supportUrl: string;                  // SUPPORT_URL — https link shown on error pages (optional)
@@ -238,6 +240,8 @@ export function loadConfig(envIn: NodeJS.ProcessEnv = process.env): AppConfig {
     shadowDailyCap: Math.min(5000, Math.max(1, Math.floor(Number(env.SHADOW_DAILY_CAP) || 400))),
     shadowIgnore: String(env.SHADOW_IGNORE || '').trim(),
     smokeAccounts: String(env.SMOKE_TEST_ACCOUNTS || '').split(/[\s,;]+/).map((x) => x.trim().toLowerCase()).filter((x) => /^[^@\s]+@[^@\s]+$/.test(x)).slice(0, 12),
+    onlineNow: /^(on|true|1|yes)$/i.test(String(env.ONLINE_NOW || '').trim()),
+    headerV2: /^(on|true|1|yes)$/i.test(String(env.HEADER_V2 || '').trim()),
     errorNotices: /^(on|true|1|yes)$/i.test(String(env.ERROR_NOTICES || '').trim()),
     supportEmail: /^[^\s@<>"']+@[^\s@<>"']+\.[A-Za-z]{2,}$/.test(String(env.SUPPORT_EMAIL || '').trim()) ? String(env.SUPPORT_EMAIL).trim() : '',
     supportUrl: /^https:\/\/[^\s"'<>]{1,300}$/.test(String(env.SUPPORT_URL || '').trim()) ? String(env.SUPPORT_URL).trim() : '',

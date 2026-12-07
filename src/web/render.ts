@@ -13,7 +13,7 @@ import * as fs from 'fs';
 import * as nodePath from 'path';
 import { createHash } from 'crypto';
 
-export interface BootValues { authUrl: string; token: string | null; user: unknown; error: unknown; ticket?: string | null; parallel?: { officialUrl: string; mode?: 'test' | 'live' } | null; suga?: boolean; attSql?: boolean; transcript?: boolean; community?: boolean; smoke?: boolean; processing?: { portrait: string } | null; errors?: boolean }
+export interface BootValues { authUrl: string; token: string | null; user: unknown; error: unknown; ticket?: string | null; parallel?: { officialUrl: string; mode?: 'test' | 'live' } | null; suga?: boolean; attSql?: boolean; transcript?: boolean; community?: boolean; smoke?: boolean; processing?: { portrait: string } | null; errors?: boolean; header?: { hero: boolean; online: boolean } | null }
 const KNOWN = new Set([
   '<?= APS_OAUTH_AUTH_URL ?>',
   '<?!= JSON.stringify(APS_BOOT_SESSION_TOKEN) ?>',
@@ -104,8 +104,10 @@ export class DashboardPage {
     const cm = v.community ? '<script src="/aps-community.js" defer></script>' : ''; // v0.49.0: Community & Culture card (communityCard decides)
     // v0.50.0: the ONE Global Processing Service + overlay for the whole page (GLOBAL_PROCESSING=on); the shim reports every call to it
     const gp = v.processing ? '<script src="/aps-processing.js" defer' + (v.processing.portrait && /^https:\/\/[^\s"'<>]+$/.test(v.processing.portrait) ? ' data-portrait="' + escHtml(v.processing.portrait) + '"' : '') + '></script>' : '';
+    // v0.54.0: merged header (HEADER_V2) and / or online-now badge (ONLINE_NOW; the server decides who sees it)
+    const hd = v.header ? '<script src="/aps-header.js" defer' + (v.header.hero ? ' data-hero="1"' : '') + (v.header.online ? ' data-online="1"' : '') + '></script>' : '';
     const er = v.errors ? '<script src="/aps-errors.js" defer></script>' : ''; // v0.51.0: branded error notices (GlobalErrorHandler)
-    const head = '<meta name="viewport" content="width=device-width, initial-scale=1"><script src="/aps-gas-shim.js"></script>' + gp + er + pr + sg + as + tr + sm + cm;
+    const head = '<meta name="viewport" content="width=device-width, initial-scale=1"><script src="/aps-gas-shim.js"></script>' + gp + er + hd + pr + sg + as + tr + sm + cm;
     out = out.replace(/<head>/i, '<head>' + head + (/<title>/i.test(out) ? '' : `<title>${PAGE_TITLE}</title>`));
     return out;
   }

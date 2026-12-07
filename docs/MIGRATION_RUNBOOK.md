@@ -247,6 +247,11 @@ and `getDailySummaryReport` (the saved Daily / Monthly Class Summary & Review re
 Assignment Health card show the person's own last answer at once (up to 5 minutes old) while a fresh one is fetched in the background;
 any save clears it. `PERF_SWR_SECONDS` = maximum age in seconds (default 300); `0` switches it off. Live class status is never cached this way.
 
+**Merged header + Online now (v0.54.0, optional).** `HEADER_V2` = `on`: one redesigned maroon header (thoranam, kolam, Tamil line) with
+every existing button, badge and status kept, and the card — now called **Dhinam Oru Thirukural / தினம் ஒரு திருக்குறள்** — inside it on
+every tab (all its features kept). `ONLINE_NOW` = `on`: an "online now" badge in the header for **Admin and Super Admin only** — hover for the
+count by role (Super Admin, Admin, HM, VP, BOD, Teacher, Student), click for the trend and the list. Remove a setting to switch it off.
+
 ## 4b. Azure as the primary dashboard (v0.34.0 + Apps Script r152)
 
 Do these in order. Each step can be undone, and Apps Script stays deployed and working as the backup the whole time.

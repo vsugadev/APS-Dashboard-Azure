@@ -15,6 +15,7 @@ import { registerTranscript } from './api/endpoints/transcript';
 import { registerCommunity } from './api/endpoints/community';
 import { registerStudentSummary } from './api/endpoints/studentSummary';
 import { registerManagementReports } from './api/endpoints/managementReports';
+import { registerOnlineNow } from './api/endpoints/onlineNow';
 import { MssqlCommunityStore, MemoryCommunityStore } from './community/store';
 import { COMMUNITY_ART, AVVAIYAR_PORTRAIT_JPEG } from './community/art';
 import { renderErrorPage, errorRef, kindForStatus, sanitizeForLog, ERRORS, type ErrorKind } from './web/errorPage';
@@ -97,6 +98,7 @@ export function buildRegistry(fetchImpl?: FetchLike): Registry {
   registerCommunity(reg); // v0.49.0: Community & Culture card
   registerStudentSummary(reg); // v0.52.0: one student's grades + attendance for Ask Suga (staff)
   registerManagementReports(reg); // v0.52.0: continuous absence + Daily Class Summary report for Ask Suga
+  registerOnlineNow(reg); // v0.54.0: online now by role (Admin / Super Admin)
   registerSuga(reg, fetchImpl); // v0.38.0: Agent Suga chat panel (sugaChat / sugaChatStatus)
   registerAttendanceSql(reg); // v0.40.0: attendance week sheets in Azure SQL (attendanceSqlStatus / attendanceSqlCheckNow, Admin only)
   return reg;
@@ -237,7 +239,7 @@ export function createApp(ctx: AppContext, page: DashboardPage | null, reg: Regi
     res.setHeader('Cache-Control', 'no-store');
     const parallel = ctx.cfg.parallelRunOn ? { officialUrl: ctx.cfg.parallelRunOfficialUrl || ctx.cfg.appsScriptBridgeUrl }
       : ctx.cfg.reportProblems ? { officialUrl: '', mode: 'live' as const } : null; // v0.25.2: live "Report a problem"
-    res.type('html').send(page.render({ authUrl, ...boot, ticket, parallel, suga: sugaReady(ctx), attSql: !!ctx.attSql, transcript: !!ctx.transcript, community: !!ctx.community, processing: ctx.cfg.globalProcessing ? { portrait: ctx.cfg.processingPortraitUrl } : null, errors: ctx.cfg.errorNotices, smoke: ctx.cfg.smokeAccounts.length > 0 })); // v0.38.0: chat panel script; v0.40.0: attendance SQL panel
+    res.type('html').send(page.render({ authUrl, ...boot, ticket, parallel, suga: sugaReady(ctx), attSql: !!ctx.attSql, transcript: !!ctx.transcript, community: !!ctx.community, processing: ctx.cfg.globalProcessing ? { portrait: ctx.cfg.processingPortraitUrl } : null, errors: ctx.cfg.errorNotices, header: (ctx.cfg.headerV2 || ctx.cfg.onlineNow) ? { hero: ctx.cfg.headerV2, online: ctx.cfg.onlineNow } : null, smoke: ctx.cfg.smokeAccounts.length > 0 })); // v0.38.0: chat panel script; v0.40.0: attendance SQL panel
   };
 
   app.get('/', async (req, res) => {

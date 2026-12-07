@@ -1,5 +1,5 @@
 /**
- * v0.49.0 — APS Community & Culture card (Azure only; the Apps Script dashboard is unchanged). Off until app setting COMMUNITY_ENABLED=on.
+ * v0.49.0 — APS Community & Culture card (shown as "Dhinam Oru Thirukural / தினம் ஒரு திருக்குறள்" since v0.54.0) (Azure only; the Apps Script dashboard is unchanged). Off until app setting COMMUNITY_ENABLED=on.
  *   communityCard(token)                 → any signed-in role: today's Thirukkural, today's heritage picture, Connect With APS links,
  *                                          the Google review link, share text. Read-only; nothing personal in it.
  *   communitySettingsGet(token)          → Admin / Super Admin only (checked here, from the session — never from the browser)
@@ -47,7 +47,7 @@ async function settingsOf(s: CommunityService, now: number): Promise<Record<stri
   cache = { at: now, v }; return v;
 }
 function svc(ctx: AppContext): CommunityService {
-  if (!ctx.community) throw new Error('Community & Culture is not switched on.');
+  if (!ctx.community) throw new Error('Dhinam Oru Thirukural is not switched on.');
   return ctx.community;
 }
 const on = (st: Record<string, string>, k: string, dflt = true) => (st[k] === undefined ? dflt : st[k] === 'on');
@@ -85,7 +85,7 @@ export function registerCommunity(reg: Registry): void {
   });
   reg.register('communitySettingsGet', async (ctx, [token]) => {
     const sess = await requireSession(ctx, token), s = svc(ctx);
-    if (COMMUNITY_SETTINGS_ROLES.indexOf(sess.role) < 0) throw new Error('Only APS administrators can change Community & Culture settings.');
+    if (COMMUNITY_SETTINGS_ROLES.indexOf(sess.role) < 0) throw new Error('Only APS administrators can change Dhinam Oru Thirukural settings.');
     const st = await s.store.getSettings();
     const out: Record<string, unknown> = { enabled: st.enabled !== 'off', includeInbam: on(st, 'includeInbam', false), pinnedKural: Number(st.pinnedKural || 0) || 0,
       reviewUrl: st.reviewUrl || DEFAULT_REVIEW_URL, social: Object.fromEntries(SOCIAL.map((x) => [x.id, st['social.' + x.id] || (x.id === 'website' ? DEFAULT_WEBSITE : '')])),
@@ -95,7 +95,7 @@ export function registerCommunity(reg: Registry): void {
   });
   reg.register('communitySettingsSave', async (ctx, [token, values]) => {
     const sess = await requireSession(ctx, token), s = svc(ctx);
-    if (COMMUNITY_SETTINGS_ROLES.indexOf(sess.role) < 0) throw new Error('Only APS administrators can change Community & Culture settings.');
+    if (COMMUNITY_SETTINGS_ROLES.indexOf(sess.role) < 0) throw new Error('Only APS administrators can change Dhinam Oru Thirukural settings.');
     const x: any = values && typeof values === 'object' ? values : {};
     const out: Record<string, string | null> = {};
     if (typeof x.enabled === 'boolean') out.enabled = x.enabled ? 'on' : 'off';

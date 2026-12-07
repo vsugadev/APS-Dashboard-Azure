@@ -102,6 +102,7 @@
   var handler = {
     /** from aps-gas-shim.js: a server call failed (after its processing operation was ended). status: HTTP status, 0 = no answer. */
     callFailed: function (fn, msg, status) {
+      if (fn === 'getOnlineNow') return null; // a 30-s background poll: never a notice
       var k = kindOf(String(msg || ''), Number(status)); if (!k) return null;
       if (k === 'network' && root.navigator && root.navigator.onLine === false) return null; // the offline banner already says it
       var r = ref(); log({ ref: r, kind: k, status: status, fn: fn, message: msg }); notify(k, { ref: r, fn: fn }); return r;
