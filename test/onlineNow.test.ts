@@ -54,3 +54,14 @@ test('page: aps-header.js only with HEADER_V2 / ONLINE_NOW, once, with the right
   const html = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'Dashboard.html'), 'utf8');
   for (const id of ['dashboardTitle', 'syncInfo', 'viewerBadge', 'apsSignOutBtn', 'zoomBtn', 'shareIdeaBtn', 'googleReviewBtn', 'apsSchoolLeaveBanner']) assert.ok(html.includes('id="' + id + '"'), id + ' still in the page');
 });
+
+test('v0.55.0 layout: two-column banner (existing block moved, not removed), small kural card on the right, Review after Share Your Idea, Connect With APS in the footer', () => {
+  const hj = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'aps-header.js'), 'utf8'), cj = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'aps-community.js'), 'utf8');
+  assert.match(hj, /aps-hero-grid/); assert.match(hj, /grid\.appendChild\(top\)/, 'the header block is moved into the grid'); assert.match(hj, /apsHeroSide/); assert.match(hj, /aps-hero-footer/);
+  assert.ok(!/removeChild\(|replaceWith|innerHTML/.test(hj), 'the header script never removes or rewrites an element');
+  assert.match(cj, /function renderCompact\(\)/); assert.match(cj, /insertBefore\(r, idea\.nextSibling\)/, 'Review APS on Google right after Share Your Idea');
+  assert.match(cj, /apsConnectFooter/); assert.match(cj, /querySelector\('footer\.app-footer'\)/); assert.ok(!/innerHTML/.test(cj), 'text only');
+  const html = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'Dashboard.html'), 'utf8');
+  assert.match(html, /<footer class="app-footer">© Avvaiyar Padasalai \| World's First Online Tamil School<\/footer>/, 'the footer the links go into');
+});
+

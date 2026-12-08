@@ -58,6 +58,26 @@
       '.apsc-dlg .hint{font-size:12px;color:#6b6b6b;font-weight:400}',
       '.apsc-dlg table{border-collapse:collapse;font-size:12px;margin-top:6px}',
       '.apsc-dlg td{padding:3px 8px;border-bottom:1px solid #f0f0f0}',
+      /* v0.55.0 small card in the merged header (HEADER_V2) */
+      '.apsc.apsc-compact{margin:0!important;background:rgba(255,250,241,.97)!important;color:#2b1b0e;border-radius:16px!important;padding:10px 12px;border:1px solid rgba(232,190,90,.6)!important;box-shadow:0 8px 20px rgba(0,0,0,.25)!important;display:grid;grid-template-columns:62px minmax(0,1fr);gap:10px;align-items:start}',
+      '.apsc-compact.no-art{grid-template-columns:minmax(0,1fr)}.apsc-compact .apsc-pic{width:62px;height:62px;border-radius:12px;background:#fff;border:2px solid #fff;box-shadow:0 2px 6px rgba(64,0,0,.15);display:block}',
+      '.apsc-compact .apsc-kh{display:flex;align-items:center;gap:6px;margin-bottom:2px}.apsc-compact .apsc-kt{font-size:11.5px;font-weight:800;color:var(--aps-primary,#400000);flex:1;margin:0}',
+      '.apsc-ico{width:24px;height:24px;border-radius:7px;border:1px solid #e3cfa9;background:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:12px;color:var(--aps-primary,#400000);cursor:pointer;padding:0;line-height:1;flex:none}',
+      '.apsc-ico:hover{background:#fbf0dc}.apsc-ico:focus-visible,.apsc-more:focus-visible{outline:3px solid #c8962e;outline-offset:2px}',
+      '.apsc-compact .apsc-ct{font-size:14.5px;font-weight:700;line-height:1.5;margin:0;font-family:"Noto Sans Tamil","Latha","Nirmala UI",sans-serif}',
+      '.apsc-compact .apsc-ce{font-size:11.5px;color:#4a3626;line-height:1.4;margin:2px 0 0}',
+      '.apsc-compact .apsc-cm{font-size:10.5px;color:#8a6018;margin-top:4px;display:flex;justify-content:space-between;align-items:center;gap:8px}',
+      '.apsc-more{background:none;border:0;color:var(--aps-primary,#400000);font-weight:700;font-size:11px;cursor:pointer;padding:0;white-space:nowrap}',
+      '.apsc-compact .apsc-cd{grid-column:1/-1;border-top:1px dashed #e5d3b3;margin-top:6px;padding-top:6px;font-size:12px;color:#4a3626}.apsc-compact .apsc-cd p{margin:3px 0}',
+      '.apsc-compact.apsc-collapsed .apsc-ct,.apsc-compact.apsc-collapsed .apsc-ce,.apsc-compact.apsc-collapsed .apsc-cm,.apsc-compact.apsc-collapsed .apsc-cd{display:none}',
+      '.apsc-compact.apsc-collapsed{grid-template-columns:minmax(0,1fr)}.apsc-compact.apsc-collapsed .apsc-pic{display:none}',
+      '.apsc-compact .apsc-note{padding:0;margin:2px 0;font-size:11px}',
+      '.header-actions .aps-review-btn{background:#fff7e0!important;border:1px solid #e8be5a!important}.aps-review-btn .s{color:#e0a800;letter-spacing:1px;margin-right:4px}',
+      '.aps-connect{position:relative;display:flex;flex-direction:column;align-items:flex-end;gap:6px}.aps-connect .lab{font-size:11px;font-weight:800;letter-spacing:.07em;color:#e8be5a;text-transform:uppercase}',
+      '.aps-connect .links{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}',
+      '.aps-connect a{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:6px 12px 6px 6px;font-size:13px;font-weight:600;color:#fff;text-decoration:none}',
+      '.aps-connect a:hover{background:rgba(255,255,255,.16)}.aps-connect .ic{width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px;font-weight:800}',
+      '@media (max-width:760px){.aps-connect{align-items:flex-start}.aps-connect .links{justify-content:flex-start}}',
       '@media (max-width:720px){.apsc-head{padding:2px 12px 6px}.apsc-title{flex-basis:100%;font-size:16px}.apsc-head .apsc-btn{padding:4px 10px;font-size:12px}.apsc-body{padding:6px 12px 10px}.apsc-prose{display:none}.apsc-foot{padding:10px 12px 12px}.apsc-body{grid-template-columns:1fr}.apsc-art{display:flex;gap:12px;align-items:center;text-align:left}.apsc-art img{width:96px;margin:0}.apsc-ta{font-size:17px}}'
     ].join('\n');
     document.head.appendChild(s);
@@ -77,7 +97,61 @@
     m.appendChild(c); m.appendChild(w); m.appendChild(e); box.insertBefore(m, msg);
   }
 
+  /* ---- v0.55.0: with the merged header — a SMALL card in the banner, Review next to Share Your Idea, Connect With APS in the footer ---- */
+  var NET = { website: ['🌐', '#7a1a12'], facebook: ['f', '#1877f2'], instagram: ['◎', '#e1306c'], youtube: ['▶', '#ff0000'], x: ['𝕏', '#111111'], linkedin: ['in', '#0a66c2'], whatsapp: ['✆', '#25d366'] };
+  function ico(label, title, fn) { var b = el('button', 'apsc-ico', label); b.type = 'button'; b.title = title; b.setAttribute('aria-label', title); b.onclick = fn; return b; }
+  function placeExtras(c) {
+    // Review APS on Google — right after Share Your Idea (ours: created and removed only by this file)
+    var old = document.getElementById('apsReviewBtn'); if (old) old.parentNode.removeChild(old);
+    var idea = document.getElementById('shareIdeaBtn');
+    if (c.review && https(c.review.url) && idea && idea.parentNode) {
+      var r = el('a', 'header-link-btn aps-review-btn'); r.id = 'apsReviewBtn'; r.href = https(c.review.url); r.target = '_blank'; r.rel = 'noopener noreferrer';
+      r.appendChild(el('span', 's', '★★★★★')); r.appendChild(document.createTextNode('Review APS on Google'));
+      idea.parentNode.insertBefore(r, idea.nextSibling);
+    }
+    // Connect With APS — in the page footer
+    var oldC = document.getElementById('apsConnectFooter'); if (oldC) oldC.parentNode.removeChild(oldC);
+    var f = document.querySelector('footer.app-footer'), links = (c.social || []).filter(function (x) { return https(x.url); });
+    if (f && links.length) {
+      var box = el('div', 'aps-connect'); box.id = 'apsConnectFooter'; box.appendChild(el('div', 'lab', 'Connect With APS'));
+      var row = el('div', 'links');
+      links.forEach(function (x) { var a = el('a'); a.href = https(x.url); a.target = '_blank'; a.rel = 'noopener noreferrer'; var n = NET[x.id] || ['↗', '#7a1a12']; var i = el('span', 'ic', n[0]); i.style.background = n[1]; a.appendChild(i); a.appendChild(document.createTextNode(x.label)); row.appendChild(a); });
+      box.appendChild(row); f.appendChild(box);
+    }
+  }
+  function renderCompact() {
+    var c = card, k = c.kural; root.textContent = '';
+    root.className = 'apsc apsc-compact' + (getPref() ? ' apsc-collapsed' : '') + (c.art ? '' : ' no-art');
+    if (c.art) { var img = el('img', 'apsc-pic'); img.src = c.art.src; img.alt = c.art.en + ' — Tamil heritage illustration'; img.width = 62; img.height = 62; img.decoding = 'async'; img.title = c.art.ta + ' · ' + c.art.en; root.appendChild(img); }
+    var b = el('div');
+    var kh = el('div', 'apsc-kh'); kh.appendChild(el('h2', 'apsc-kt', 'தினம் ஒரு திருக்குறள் · Dhinam Oru Thirukural'));
+    var details = el('div', 'apsc-cd'); details.hidden = true;
+    if (k) kh.appendChild(ico('↗', 'Share this kural', function () { details.hidden = false; shareMenu(details, c.share); }));
+    kh.appendChild(ico(getPref() ? '+' : '–', getPref() ? 'Show' : 'Hide', function () { setPref(!getPref()); render(); }));
+    if (c.canSettings) kh.appendChild(ico('⚙', 'Settings (Admin)', settings));
+    b.appendChild(kh);
+    if (c.switchedOff) b.appendChild(el('div', 'apsc-note', 'Switched off for other users — only administrators see this card.'));
+    if (k) {
+      var ta = el('p', 'apsc-ct'); ta.lang = 'ta'; ta.appendChild(document.createTextNode(k.line1)); ta.appendChild(el('br')); ta.appendChild(document.createTextNode(k.line2)); b.appendChild(ta);
+      if (k.popeVerse) b.appendChild(el('p', 'apsc-ce', k.popeVerse));
+      var cm = el('div', 'apsc-cm'); cm.appendChild(el('span', null, 'குறள் ' + k.n + ' · ' + k.chapter.ta + ' (' + k.chapter.en + ') · ' + String(c.date || '').replace(/,\s*\d{4}$/, '')));
+      var more = el('button', 'apsc-more', 'More ›'); more.type = 'button'; more.setAttribute('aria-expanded', 'false');
+      more.onclick = function () { details.hidden = !details.hidden; more.textContent = details.hidden ? 'More ›' : 'Less ‹'; more.setAttribute('aria-expanded', details.hidden ? 'false' : 'true'); };
+      cm.appendChild(more); b.appendChild(cm);
+      // the full view (everything the large card shows)
+      details.appendChild(el('p', 'apsc-tr', k.transliteration));
+      if (k.prose) details.appendChild(el('p', null, 'Meaning: ' + k.prose));
+      details.appendChild(el('p', 'apsc-meta', k.paal.ta + ' (' + k.paal.en + ')' + (k.pinned ? ' · chosen by APS' : '') + (k.popeVerse ? ' · English verse: G. U. Pope' : '')));
+      if (c.art && c.art.caption) details.appendChild(el('p', null, c.art.ta + ' · ' + c.art.en + ' — ' + c.art.caption));
+      var shb = el('button', 'apsc-btn primary', 'Share this kural'); shb.type = 'button'; shb.onclick = function () { shareMenu(details, c.share); };
+      var act = el('div', 'apsc-actions'); act.appendChild(shb); details.appendChild(act); details.appendChild(el('div', 'apsc-msg'));
+    }
+    root.appendChild(b); root.appendChild(details);
+    placeExtras(c);
+  }
+
   function render() {
+    if (heroHeader()) { renderCompact(); return; }
     var c = card; root.textContent = '';
     root.className = 'apsc' + (getPref() ? ' apsc-collapsed' : '') + (heroHeader() ? ' in-hero' : '');
     if (c.art && !heroHeader()) root.appendChild(el('div', 'apsc-thoranam')); // the merged header has its own thoranam
@@ -154,14 +228,14 @@
    *  otherwise at the top of the Classes view as before. */
   function heroHeader() { return document.querySelector('.app-header.aps-hero'); }
   function place() {
-    var hero = heroHeader(), view = hero || document.getElementById('classesView'); if (!view) return false;
+    var hero = heroHeader(), view = hero ? (hero.querySelector('.aps-hero-side') || hero) : document.getElementById('classesView'); if (!view) return false; // v0.55.0: the right-hand space of the banner
     if (!root) { css(); root = el('section'); root.id = 'apsCommunityCard'; root.setAttribute('aria-label', 'Dhinam Oru Thirukural'); }
     if (root.parentNode !== view) { if (hero) view.appendChild(root); else view.insertBefore(root, view.firstChild); }
     return true;
   }
   function load() {
     return call('communityCard').then(function (c) {
-      if (!c || !c.enabled) { if (root && root.parentNode) root.parentNode.removeChild(root); return true; }
+      if (!c || !c.enabled) { if (root && root.parentNode) root.parentNode.removeChild(root); ['apsReviewBtn', 'apsConnectFooter'].forEach(function (id) { var x = document.getElementById(id); if (x) x.parentNode.removeChild(x); }); return true; }
       card = c; if (place()) render();
       if (document.querySelector('script[src="/aps-header.js"][data-hero]') && !heroHeader()) { var n = 0, m = setInterval(function () { if (heroHeader()) { clearInterval(m); place(); render(); } else if (++n > 40) clearInterval(m); }, 250); }
       return true;

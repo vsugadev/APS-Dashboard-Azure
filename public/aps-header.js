@@ -4,6 +4,9 @@
  * sync / live status, role badge, Sign Out, School Leave banner, the five buttons, Google Review) keeps its id, link and click handler —
  * this file only adds a class, the decorations (thoranam, kolam, Tamil line) and CSS. The Community & Culture card (aps-community.js) moves
  * into the header when this is on, with all its features (Hide / Show, Settings, kural, share, links, review, picture).
+ * v0.55.0 layout: two columns — the existing header block on the left (title, Tamil line, status, then Online now · role · Sign Out on one
+ * row), a SMALL "Dhinam Oru Thirukural" card in the right-hand space; "Review APS on Google" next to Share Your Idea; Connect With APS in the
+ * page footer (restyled). Elements are only moved / wrapped (ids, links and handlers unchanged), never removed.
  * Online now: getOnlineNow every 30 s; the SERVER answers { allowed: false } to every role but Admin / Super Admin — then nothing is shown
  * and polling stops. Text only (never HTML from the server).
  */
@@ -20,7 +23,15 @@
       '.app-header.aps-hero{position:relative;overflow:hidden;border-radius:20px!important;border:0!important;padding:0 0 0!important;background:linear-gradient(135deg,#400000 0%,#5c0a0a 45%,#7a1a12 100%)!important;color:#fff;box-shadow:0 10px 30px rgba(64,0,0,.25)!important}',
       '.aps-hero .aps-thoranam{height:34px;background:url(/community/thoranam.svg) repeat-x center top/auto 34px;filter:drop-shadow(0 2px 2px rgba(0,0,0,.25))}',
       '.aps-hero .aps-kolam{position:absolute;right:-60px;top:-40px;width:340px;height:340px;border-radius:50%;background:radial-gradient(circle,rgba(232,190,90,.18) 2px,transparent 3px) 0 0/22px 22px;opacity:.7;pointer-events:none}',
-      '.aps-hero .app-header-top{position:relative;padding:4px 24px 0;gap:14px;flex-wrap:wrap}',
+      '.aps-hero-grid{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,430px);gap:20px;padding:4px 24px 0;align-items:start}',
+      '.aps-hero-grid:has(> .aps-hero-side:empty){grid-template-columns:minmax(0,1fr)}.aps-hero-side:empty{display:none}',
+      '.aps-hero .app-header-top{position:relative;padding:0!important;display:flex!important;flex-wrap:wrap;align-items:center;gap:8px 10px;justify-content:flex-start!important}',
+      '.aps-hero .app-header-top > div:first-child{flex:1 1 100%}',
+      '.aps-hero .aps-online{margin-left:0}',
+      /* footer (Connect With APS lives here) */
+      '.app-footer.aps-hero-footer{background:linear-gradient(135deg,#2b0a0a,#400000)!important;color:#f6e7da!important;border-radius:18px;padding:18px 24px!important;margin:14px 0 8px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:14px;text-align:left!important;position:relative;overflow:hidden;border:0!important}',
+      '.app-footer.aps-hero-footer:before{content:"";position:absolute;inset:0;background:radial-gradient(circle,rgba(232,190,90,.12) 2px,transparent 3px) 0 0/22px 22px;pointer-events:none}',
+      '.aps-foot-left{position:relative;font-weight:700;color:#fff;font-size:15px}.aps-foot-left small{display:block;font-weight:400;font-size:12px;color:#e0c9b9;margin-top:2px}',
       '.aps-hero .brand-logo{height:64px!important;width:64px!important;object-fit:contain!important;background:#fff;border-radius:50%!important;border:3px solid #e8be5a;padding:3px;box-shadow:0 4px 12px rgba(0,0,0,.25)}',
       '.aps-hero #dashboardTitle{color:#fff!important;font-size:23px!important}',
       '.aps-hero .aps-hero-ta{font-size:14px;color:#f3dfb7;margin:2px 0 0}',
@@ -35,7 +46,8 @@
       '.aps-hero .aps-school-leave-banner{margin:10px 24px 0}',
       /* Community & Culture inside the header */
       '.aps-hero .apsc.in-hero{margin:0!important;border:0!important;border-top:4px solid #c8962e!important;border-radius:0!important;box-shadow:none!important;background:#fdf4e3!important;color:#2b1b0e}',
-      '@media (max-width:640px){.aps-hero .app-header-top{padding:4px 14px 0}.aps-hero .brand-logo{height:48px!important;width:48px!important}.aps-hero #dashboardTitle{font-size:17px!important}.aps-hero .header-actions{padding:10px 14px 12px}}',
+      '@media (max-width:760px){.aps-hero-grid{grid-template-columns:1fr;padding:4px 14px 0;gap:12px}.app-footer.aps-hero-footer{padding:16px!important}}',
+      '@media (max-width:640px){.aps-hero .app-header-top{padding:0!important}.aps-hero .brand-logo{height:48px!important;width:48px!important}.aps-hero #dashboardTitle{font-size:17px!important}.aps-hero .header-actions{padding:10px 14px 12px}}',
       /* ---- online now (Admin / Super Admin) ---- */
       '.aps-online{position:relative;display:flex;align-items:center;gap:10px;background:#fff;color:#2b1b0e;border-radius:14px;padding:8px 12px;box-shadow:0 6px 18px rgba(0,0,0,.18);cursor:pointer;border:1px solid #ead9bd;font-family:inherit;margin-left:auto}',
       '.aps-online:focus-visible{outline:3px solid #c8962e;outline-offset:2px}',
@@ -73,6 +85,15 @@
     h.insertBefore(el('div', 'aps-thoranam'), h.firstChild);
     var row = h.querySelector('.brand-row');
     if (row && row.parentNode) { var ta = el('div', 'aps-hero-ta', 'ஔவையார் பாடசாலை · உலகின் முதல் இணையவழித் தமிழ்ப் பள்ளி'); ta.lang = 'ta'; row.parentNode.insertBefore(ta, row.nextSibling); }
+    // v0.55.0: two columns — the existing header block (moved, unchanged) on the left, the small kural card (aps-community.js) on the right
+    var top = h.querySelector('.app-header-top');
+    if (top && !h.querySelector('.aps-hero-grid')) { var grid = el('div', 'aps-hero-grid'); h.insertBefore(grid, top); grid.appendChild(top); var side = el('div', 'aps-hero-side'); side.id = 'apsHeroSide'; grid.appendChild(side); }
+    // the page footer becomes the maroon footer where Connect With APS is shown (its text is kept, only wrapped)
+    var f = document.querySelector('footer.app-footer');
+    if (f && !f.classList.contains('aps-hero-footer')) {
+      f.classList.add('aps-hero-footer');
+      var left = el('div', 'aps-foot-left'); while (f.firstChild) left.appendChild(f.firstChild); left.appendChild(el('small', null, 'APS Dashboard on Microsoft Azure')); f.appendChild(left);
+    }
     return true;
   }
 

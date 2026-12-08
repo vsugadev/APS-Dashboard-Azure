@@ -251,6 +251,9 @@ any save clears it. `PERF_SWR_SECONDS` = maximum age in seconds (default 300); `
 every existing button, badge and status kept, and the card — now called **Dhinam Oru Thirukural / தினம் ஒரு திருக்குறள்** — inside it on
 every tab (all its features kept). `ONLINE_NOW` = `on`: an "online now" badge in the header for **Admin and Super Admin only** — hover for the
 count by role (Super Admin, Admin, HM, VP, BOD, Teacher, Student), click for the trend and the list. Remove a setting to switch it off.
+v0.55.0 layout (same `HEADER_V2`): the banner has two columns — school block on the left (Online now · role · Sign Out on one row), a small
+Dhinam Oru Thirukural card on the right (Share / Hide / Settings icons, More › for the full view); Review APS on Google sits next to Share
+Your Idea; Connect With APS is in the page footer.
 
 ## 4b. Azure as the primary dashboard (v0.34.0 + Apps Script r152)
 
