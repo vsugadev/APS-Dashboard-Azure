@@ -348,3 +348,5 @@ These steps happen only after §3–5:
   triggers or Classroom calls (grading export / data, maintenance, Meet preview, exam course options / previews, add-student context,
   ticket attachments, Zoho screens).
 - **Next speed-ups:** send me the hourly `[Perf] last hour:` line from the log stream (names and times only). It lists the slowest screens, so the next release targets them.
+
+**Go-live status (2026-12-08, v0.55.0).** The APS admin confirmed: links → Azure + `AZURE_PRIMARY=redirect`; `AZURE_TIMED_JOBS` / `APS_JOBS_ON_AZURE` (12 jobs); Monday report trigger removed + `MAIL_JOBS_PREVIEW_TO` removed; §2 security checks (SQL firewall, backups ≥ 7 days, Zoho key rotated, personal Gmail refused) + rollback rehearsal; Apps Script kept deployed until at least 2026-12-23. Still open for the 12/10 go-live: push v0.52–v0.55, `DAILY_SUMMARY_SPREADSHEET_ID`, feature switches (`HEADER_V2`, `COMMUNITY_ENABLED`, `ONLINE_NOW`, `GLOBAL_PROCESSING`, `ERROR_NOTICES`), smoke test with an enrolled student account, Agent Suga OTP check, first-class-start watch. `NATIVE_WRITE` stays `apsDailyMeetLinkAutoMap` only.

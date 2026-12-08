@@ -202,12 +202,14 @@ The `[ParallelRun]` readiness block now shows two expected CHECK lines: "Test gr
 
 | Item | Owner | Notes |
 |---|---|---|
-| namaps.org/dashboard and the APS Gate page → `https://aps-dashboard-ap.azurewebsites.net` | APS admin | rollback: point back to the Apps Script /exec. v0.34.0 / r152: also set Apps Script `AZURE_PRIMARY=redirect` so old /exec links land on Azure (`?stay=1` = backup) — MIGRATION_RUNBOOK §4b |
-| `AZURE_TIMED_JOBS` (12 fixed-time jobs) + the same names in Apps Script `APS_JOBS_ON_AZURE` | APS admin | §4 AZURE_PRIMARY |
-| Monday report: `removeMultipleClassroomReportTrigger`, then remove `MAIL_JOBS_PREVIEW_TO` | APS admin | only after a matching preview |
-| §9 security (personal Gmail refused, SQL networking, Zoho key rotation) and rollback rehearsal | APS admin | not in checks 1–7 |
+| **DONE (confirmed 2026-12-08)** — namaps.org/dashboard and the APS Gate page → `https://aps-dashboard-ap.azurewebsites.net` | APS admin | rollback: point back to the Apps Script /exec. v0.34.0 / r152: also set Apps Script `AZURE_PRIMARY=redirect` so old /exec links land on Azure (`?stay=1` = backup) — MIGRATION_RUNBOOK §4b |
+| **DONE (confirmed 2026-12-08)** — `AZURE_TIMED_JOBS` (12 fixed-time jobs) + the same names in Apps Script `APS_JOBS_ON_AZURE` | APS admin | §4 AZURE_PRIMARY |
+| **DONE (confirmed 2026-12-08)** — Monday report: `removeMultipleClassroomReportTrigger`, then remove `MAIL_JOBS_PREVIEW_TO` | APS admin | only after a matching preview |
+| **DONE (confirmed 2026-12-08)** — §9 security (personal Gmail refused, SQL networking, Zoho key rotation) and rollback rehearsal | APS admin | not in checks 1–7 |
 | First class start on Azure: watch `[Perf]`, `[Perf] slow:` and App Service CPU; B1 → B2 (+$12/month) only if CPU stays above ~70% | APS admin + Claude | rule B0 |
-| Apps Script kept deployed with its triggers, as the fallback, for 30 days (until 2026-12-23) | APS admin | never undeploy; saves, job bodies and live Meet status still run there |
+| **IN PLACE (confirmed 2026-12-08)** — Apps Script kept deployed with its triggers, as the fallback, for 30 days (until 2026-12-23) | APS admin | never undeploy; saves, job bodies and live Meet status still run there |
+
+**2026-12-08:** the APS admin confirmed all five items above. The links point to Azure and `AZURE_PRIMARY=redirect` is set. The 12 fixed-time jobs are on Azure. The Monday report trigger has been removed and the preview setting deleted. The §9 security checks are done: personal Gmail is refused, SQL networking is cleaned up, the Zoho key is rotated, backup retention is 7 days or more, and the rollback was rehearsed. Apps Script stays deployed with its triggers until at least 2026-12-23; never undeploy it.
 
 Rollback stays as in §6, by area.
 
