@@ -65,3 +65,24 @@ test('v0.55.0 layout: two-column banner (existing block moved, not removed), sma
   assert.match(html, /<footer class="app-footer">© Avvaiyar Padasalai \| World's First Online Tamil School<\/footer>/, 'the footer the links go into');
 });
 
+test('v0.55.1: presence is read from Apps Script User Properties (where apsBigStore_ keeps presenceMap) and the old Script Property copy, newer lastSeen wins', async () => {
+  const { presenceOf } = await import('../src/api/endpoints/onlineNow');
+  const cfg = testConfig({ onlineNow: true } as any), ctx = testContext({ cfg }); const reg = buildRegistry();
+  ctx.live = new FixtureLiveSource({ script: {}, user: { presenceMap: JSON.stringify({ ['admin' + D]: { lastSeen: ago(20_000) }, ['meena_aps5555' + D]: { lastSeen: ago(40_000) } }) } });
+  const r: any = (await reg.call(ctx, 'getOnlineNow', [await ctx.sessions.create({ email: 'admin' + D, role: 'admin' })]) as any).ok;
+  assert.equal(r.allowed, true); assert.equal(r.total, 2, 'User Properties presenceMap counted (was 0 on live)');
+  const m = presenceOf({ script: { presenceMap: JSON.stringify({ a: { lastSeen: '2026-12-08T10:00:00Z' }, b: { lastSeen: '2026-12-08T09:00:00Z' } }) },
+    user: { presenceMap: JSON.stringify({ a: { lastSeen: '2026-12-08T09:00:00Z' }, b: { lastSeen: '2026-12-08T11:00:00Z' }, c: { lastSeen: '2026-12-08T08:00:00Z' } }) } });
+  assert.equal(m.a.lastSeen, '2026-12-08T10:00:00Z'); assert.equal(m.b.lastSeen, '2026-12-08T11:00:00Z'); assert.ok(m.c);
+  assert.deepEqual(presenceOf({ script: { presenceMap: 'not json' }, user: { presenceMap: '[1]' } }), {});
+});
+
+test('v0.55.2: kural card shown on every visit (Hide lasts this visit only), one Google review button for students, Online now tooltip not clipped', () => {
+  const hj = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'aps-header.js'), 'utf8'), cj = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'aps-community.js'), 'utf8');
+  assert.match(cj, /sessionStorage\.getItem\(HKEY\)/, 'banner card hide state is per visit'); assert.ok(!/renderCompact[\s\S]*getPref\(\)[\s\S]*function render\(\)/.test(cj), 'banner card does not use the remembered (localStorage) hide');
+  assert.match(cj, /apsc-rib/); assert.match(cj, /'தினம் ஒரு திருக்குறள்'/); assert.match(cj, /'Dhinam Oru Thirukural'/);
+  assert.match(cj, /function oneReview\(\)/); assert.match(cj, /getElementById\('googleReviewBtn'\)/); assert.match(cj, /r\.style\.display = gOn \? 'none' : ''/, 'ours hidden while the Dashboard one shows');
+  assert.ok(!/googleReviewBtn[^\n]*\.remove\(|removeChild\(g\)/.test(cj), 'the Dashboard review button is never removed');
+  assert.match(hj, /\.aps-on-tip\{position:fixed/); assert.match(hj, /\.aps-on-pop\{position:fixed/); assert.match(hj, /function place\(\)/);
+  assert.ok(!/x\.title = t\[2\]/.test(hj), 'no native title bubble over the tooltip');
+});
