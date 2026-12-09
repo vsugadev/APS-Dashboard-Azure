@@ -48,6 +48,14 @@
     '.aps-suga-review{background:#fff3dc;border-color:#f0c27a}.aps-suga-review a{display:inline-block;margin-top:8px;padding:6px 12px;border-radius:16px;background:#7a0019;color:#fff;font-weight:600;text-decoration:none}',
     '.aps-suga-foot{padding:4px 12px 8px;background:#fff;color:#5f6368;font-size:11.5px}',
     '@media (max-width:600px){.aps-suga-btn{right:14px;bottom:84px;height:44px;font-size:14px;padding:0 15px 0 4px}.aps-suga-ava{width:36px;height:36px}body.aps-chat-open .aps-suga-btn{display:none}.aps-suga-panel,body.aps-chat-open .aps-suga-panel{right:0;left:0;bottom:0;width:100%;max-width:100%;height:86vh;border-radius:14px 14px 0 0}}',
+    /* v0.55.3: while any dialog is open (Override Attendance, tickets, leave, notices…), the floating buttons step aside so every button in
+       the dialog (Save, Cancel…) can be tapped — Ask Suga, the chat bubble, "Found a problem?" and the smoke-test button come back when it closes.
+       On phones the page also gets room at the bottom, so nothing on the page itself is ever hidden behind them. */
+    'body:has(.modal-overlay.open) .aps-suga-btn,body:has(.tk-modal-ov.open) .aps-suga-btn,body:has(.aps-notice-overlay[style*="flex"]) .aps-suga-btn,body:has(.apsc-modal) .aps-suga-btn,body:has(#apsParallelDlg) .aps-suga-btn,body:has(#apsProcessingOverlay.on) .aps-suga-btn{display:none!important}',
+    'body:has(.modal-overlay.open) .chat-toggle-btn,body:has(.tk-modal-ov.open) .chat-toggle-btn,body:has(.aps-notice-overlay[style*="flex"]) .chat-toggle-btn,body:has(.apsc-modal) .chat-toggle-btn{display:none!important}',
+    'body:has(.modal-overlay.open) #apsParallelBar,body:has(.tk-modal-ov.open) #apsParallelBar,body:has(.aps-notice-overlay[style*="flex"]) #apsParallelBar,body:has(.apsc-modal) #apsParallelBar{display:none!important}',
+    'body:has(.modal-overlay.open) #apsSmokeBtn,body:has(.tk-modal-ov.open) #apsSmokeBtn{display:none!important}',
+    '@media (max-width:600px){body::after{content:"";display:block;height:150px}}',
     '@media (prefers-reduced-motion:reduce){.aps-suga-btn::after,.aps-suga-ava{animation:none!important}.aps-suga-btn,.aps-suga-panel{transition:none}}'
   ].join('\n');
   // the avatar: Sugadev's animated GIF (vanakkam, thumbs-up), cropped round; a still picture for people who ask for reduced motion

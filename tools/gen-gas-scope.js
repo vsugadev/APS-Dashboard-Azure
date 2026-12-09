@@ -74,6 +74,8 @@ const FEATURES = {
     'slLong_', 'slRange_',
     'ABSENCE_CONFIG', 'slCell_', 'slHtml_', 'slInvalidate_', 'slSubject_', 'slText_',
     'TA_CONFIG_AUDIT_HEADER_', 'slFind_', 'slLocked_', 'slNewId_', 'slNotify_', 'slNow_', 'slOverlaps_', 'slValidate_', 'slWrite_', 'taCellText_', 'taSheet_', 'taUpsert_',
+    // v0.55.3: attendance overrides when TABLES_OWNER includes attendance (v0.41.0 table) — were missing, so Save failed with "S[fn] is not a function"
+    'editAttendanceRecordStatus', 'bulkOverrideAttendance', 'attScheduledMinutesFromLabels_', 'attRecordWeight_', 'getOrCreateAttendanceSummarySheet_', 'attValidateOverrideReason_', 'attApplyOverrideToSummary_', 'appendAttendanceAuditLogEntry_', 'attWriteTextRows_', 'attRecordToRow_', 'appendAttendanceAuditLogEntries_', 'rebuildAttendanceSummary_', 'logAttendanceSyncDiagnostic_',
     // v0.33.0 (Phase 5 step 4): Leave
     'submitLeaveRequest', 'retryLeaveNotification',
     'ttmList_',
@@ -97,7 +99,7 @@ const VARS = (process.env.GEN_VARS || '').split(',').filter(Boolean).concat(['CL
   'ADS_TYPES_', 'ADS_SPECIAL_NAME_RE_', // v0.20.0 mailJobs
   'HMVP_SHEET_', 'HMVP_HEADER_', 'HMVP_AUDIT_SHEET_', 'HMVP_AUDIT_HEADER_', 'HMVP_CACHE_KEY_', 'HMVP_CACHE_SECONDS_', 'HMVP_ROLE_LABELS_', 'HMVP_ALL_',
   'HMVP_MSG_', 'HMVP_DEFAULTS_', 'HMVP_MEMO_', 'HMVP_EMAILS_MEMO_', // v0.26.0 hmvp
-  'AC_OPEN_ROLES_', 'USER_COUNTRY_PROP_KEY', 'UC_AUDIT_SHEET_', 'UC_AUDIT_HEADER_', 'CLASS_ACCESS_AUDIT_SHEET_', 'CLASS_ACCESS_AUDIT_HEADER_', // v0.27.0 tables owned by Azure SQL
+  'AC_OPEN_ROLES_', 'USER_COUNTRY_PROP_KEY', 'UC_AUDIT_SHEET_', 'UC_AUDIT_HEADER_', 'CLASS_ACCESS_AUDIT_SHEET_', 'CLASS_ACCESS_AUDIT_HEADER_', 'ATTENDANCE_CLEAR_OVERRIDE', 'ATTENDANCE_OVERRIDE_STATUSES', 'ATTENDANCE_REASON_MIN_WORDS', 'ATTENDANCE_REASON_MAX_WORDS', 'ATTENDANCE_OVERRIDE_REASON_MAX', // v0.27.0 tables owned by Azure SQL
 ]);
 // Supplied by src/gas/runtime.ts (Apps Script services, workbooks, Azure-side ports).
 /** v0.18.0: Code.gs functions ALSO copied under another name, for a runtime function that must fall back to the original

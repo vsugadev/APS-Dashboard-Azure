@@ -31,7 +31,7 @@
     window.apsSmoke.status(function (s) {
       clearInterval(t); if (!s || !s.allowed || !s.accounts) return;
       var b = el('button', 'position:fixed;left:12px;bottom:56px;z-index:8999;padding:7px 12px;border-radius:18px;border:1px solid #7a0019;background:#fff;color:#7a0019;font:700 12.5px Arial,sans-serif;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.15);', '🧪 Go-live smoke test');
-      b.type = 'button'; b.onclick = open; document.body.appendChild(b);
+      b.id = 'apsSmokeBtn'; b.type = 'button'; b.onclick = open; document.body.appendChild(b);
     }, function () { /* not signed in yet */ });
   }, 2000);
 })();
