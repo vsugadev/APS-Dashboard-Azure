@@ -1,14 +1,14 @@
 {
-  "copiedAt": "2026-12-05T00:00:00.000Z",
-  "from": "APS-Classroom-Dashboard (release r160 = r159 + New_Student_Email_Log in the roster job write list; AzureBridge.gs only, Code.gs unchanged)",
+  "copiedAt": "2026-12-10T00:00:00.000Z",
+  "from": "APS-Classroom-Dashboard (release r161 = r160 + Temp Teacher schedule-conflict check and Added / Removed notice recipients / subjects; Code.gs and Dashboard.html)",
   "files": {
     "Code.gs": {
-      "bytes": 2070347,
-      "md5": "9455838391407a36779b99bff4b3f7ce"
+      "bytes": 2074900,
+      "md5": "e7ac688fcd038e993f651320a12d2e47"
     },
     "Dashboard.html": {
-      "bytes": 1471429,
-      "md5": "1395f93fb8067aaf1e1ff50f8b9c7d9d"
+      "bytes": 1473970,
+      "md5": "78a38f6a4d130c7ac0d84e15801036eb"
     },
     "PdfLib.gs": {
       "bytes": 527280,

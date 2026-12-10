@@ -3,7 +3,7 @@ const assert = require('assert');
 let pass = 0; const t = (n, f) => { try { f(); pass++; console.log('ok  ' + n); } catch (e) { console.error('FAIL ' + n + '\n' + (e.stack || e)); process.exitCode = 1; } };
 const J = x => JSON.parse(JSON.stringify(x));
 const { ID } = require('./coveragefixture');
-const { prep, at, addDays, TODAY, TCS, SEN, AYANA, VP, HM, ADMIN, REASON } = require('./ttfixture');
+const { prep, at, addDays, TODAY, TCS, SEN, AYANA, VP, HM, ADMIN, INFO, SUPRITHA, REASON } = require('./ttfixture');
 
 t('1: Admin assigns today → added as TEACHER (Teachers.create), status Active, Primary Teacher unchanged', () => {
   const F = prep(), r = F.mk(F.tk.admin);
@@ -13,17 +13,18 @@ t('1: Admin assigns today → added as TEACHER (Teachers.create), status Active,
   const row = F.rows()[0]; assert.strictEqual(row.Primary_Teacher_Email, AYANA); assert.strictEqual(row.Temp_Teacher_APSID, 'APS9001'); assert.strictEqual(row.Created_By_Role, 'Admin');
   assert.strictEqual(row.Status, 'ACTIVE'); assert.ok(row.Added_Timestamp);
 });
-t('2: Added email From donotreply@ To the temp teacher, CC Primary / HM / VP / admin@ with the required sentences', () => {
+t('2: Added email From donotreply@ To the temp teacher, CC Primary / HM / VP / info@ (r161: not admin@), subject "APS Dashboard – Temporary Teacher Added"', () => {
   const F = prep(); F.mk(F.tk.admin);
   const m = F.mails(/Temporary Teacher Added/); assert.strictEqual(m.length, 1);
   assert.ok(/donotreply@avvaiyarpadasalai\.org/.test(m[0].from), m[0].from); assert.strictEqual(m[0].to, TCS);
-  [AYANA, HM, VP, ADMIN].forEach(e => assert.ok(m[0].cc.includes(e), e));
+  [AYANA, HM, VP, INFO].forEach(e => assert.ok(m[0].cc.includes(e), e)); assert.ok(!m[0].cc.includes(ADMIN), 'r161: admin@ is not copied');
+  assert.strictEqual(m[0].subject, 'APS Dashboard – Temporary Teacher Added');
   ['You have been temporarily assigned as a Teacher for this Google Classroom.', 'You will be automatically removed from this Google Classroom on the specified Removal Date'].forEach(s => assert.ok(m[0].htmlBody.includes(s) || m[0].body.includes(s), s));
   assert.strictEqual(F.rows()[0].Add_Email_Sent, 'SENT');
 });
 t('3: HM and Super Admin can assign for any class', () => {
   const F = prep(); assert.strictEqual(F.mk(F.tk.hm).assignment.status, 'ACTIVE');
-  assert.strictEqual(F.mk(F.tk.sa, { courseId: ID.EB }).assignment.status, 'ACTIVE');
+  assert.strictEqual(F.mk(F.tk.sa, { courseId: ID.EB, teacherEmail: SUPRITHA }).assignment.status, 'ACTIVE'); // r161: another teacher (TCS now covers EA at the same FRI time)
   assert.strictEqual(F.rows().find(r => r.Classroom_ID === ID.EB).Created_By_Role, 'Super Admin');
 });
 t('4: class VP / Teacher only for their own classes (server-side); others refused', () => {
@@ -33,7 +34,7 @@ t('4: class VP / Teacher only for their own classes (server-side); others refuse
   assert.throws(() => F.mk(F.tk.vp, { courseId: ID.EB }), /do not have permission/);
   assert.deepStrictEqual(J(G.getTempTeacherData(F.tk.sen)).classes.map(c => c.courseId), [ID.EB]);
   assert.throws(() => F.mk(F.tk.sen, { courseId: ID.ED }), /do not have permission/);
-  assert.strictEqual(F.mk(F.tk.sen, { courseId: ID.EB }).assignment.status, 'ACTIVE');
+  assert.strictEqual(F.mk(F.tk.sen, { courseId: ID.EB, teacherEmail: SUPRITHA }).assignment.status, 'ACTIVE'); // r161: TCS already covers EA at the same FRI time
 });
 t('5: Student and BOD refused on every endpoint', () => {
   const F = prep(), G = F.G; F.mk(F.tk.admin); const id = F.rows()[0].Assignment_ID;
@@ -70,8 +71,9 @@ t('8: already a Teacher (class list, Primary Teacher, live Classroom) → friend
 t('9: overlapping assignment for the same classroom blocked with the existing details; later dates allowed', () => {
   const F = prep(); F.mk(F.tk.admin);
   assert.throws(() => F.mk(F.tk.admin, { teacherEmail: SEN, startDate: addDays(TODAY, 2), removalDate: addDays(TODAY, 6) }), e => /overlaps the selected dates\. Existing: Tamil Cover Sakthi \(tcs_aps9001@/.test(e.message) && /ACTIVE, TT-/.test(e.message));
-  assert.strictEqual(F.mk(F.tk.admin, { teacherEmail: SEN, startDate: addDays(TODAY, 4), removalDate: addDays(TODAY, 6) }).assignment.status, 'SCHEDULED');
-  assert.strictEqual(F.mk(F.tk.admin, { courseId: ID.EB, teacherEmail: TCS, startDate: addDays(TODAY, 1), removalDate: addDays(TODAY, 2) }).ok, true, 'other classroom unaffected (same temp teacher may cover two classes)');
+  assert.strictEqual(F.mk(F.tk.admin, { teacherEmail: SUPRITHA, startDate: addDays(TODAY, 4), removalDate: addDays(TODAY, 6) }).assignment.status, 'SCHEDULED'); // r161: SEN teaches EB at the same FRI time → another teacher
+  assert.throws(() => F.mk(F.tk.admin, { courseId: ID.EB, teacherEmail: TCS, startDate: addDays(TODAY, 1), removalDate: addDays(TODAY, 2) }), /Teacher Schedule Conflict[\s\S]*MUNMAZHALAI - EA[\s\S]*Temporary Teacher/, 'r161: same FRI 6:30 slot while covering EA');
+  assert.strictEqual(F.mk(F.tk.admin, { courseId: ID.EB, teacherEmail: TCS, startDate: addDays(TODAY, 4), removalDate: addDays(TODAY, 5) }).ok, true, 'other classroom after the EA cover ends: allowed');
 });
 t('10: double submit (same requestId) creates one record and one Classroom call', () => {
   const F = prep(); const a = F.mk(F.tk.admin, { requestId: 'SAME1' }), b = F.mk(F.tk.admin, { requestId: 'SAME1' });
@@ -90,7 +92,8 @@ t('12: automatic removal on the Removal Date (from 11 PM ET) → Removed by SYST
   assert.strictEqual(J(F.G.getTempTeacherData(F.tk.admin)).summary.ACTIVE, 1);
   const o = F.proc(at(rd, 23)); assert.strictEqual(o.removed, 1);
   const row = F.rows()[0]; assert.strictEqual(row.Status, 'REMOVED'); assert.strictEqual(row.Removed_By, 'SYSTEM'); assert.deepStrictEqual(F.api.remove, [[ID.EA, TCS]]);
-  const m = F.mails(/Temporary Teacher Removed/); assert.strictEqual(m.length, 1); assert.strictEqual(m[0].to, TCS); [AYANA, HM, VP, ADMIN].forEach(e => assert.ok(m[0].cc.includes(e), e));
+  const m = F.mails(/Temporary Teacher Removed/); assert.strictEqual(m.length, 1); assert.strictEqual(m[0].to, TCS); [AYANA, HM, VP, INFO].forEach(e => assert.ok(m[0].cc.includes(e), e));
+  assert.ok(!m[0].cc.includes(ADMIN), 'r161: admin@ is not copied'); assert.strictEqual(m[0].subject, 'APS Dashboard – Temporary Teacher Removed');
   assert.ok(F.cls.teachers[ID.EA].some(x => x.profile.emailAddress === AYANA), 'Primary Teacher still in the class');
   assert.strictEqual(F.trig(), 0, 'no open assignment → scheduler removed');
 });
@@ -122,7 +125,7 @@ t('16: Remove Temp Teacher Now needs confirmation; removes; Removed_By is the us
   assert.strictEqual(F.api.remove.length, 1);
 });
 t('17: Cancel before the start keeps the record; an active assignment cannot be cancelled', () => {
-  const F = prep(), G = F.G; F.mk(F.tk.admin, { startDate: addDays(TODAY, 2), removalDate: addDays(TODAY, 3) }); F.mk(F.tk.admin, { courseId: ID.EB, teacherEmail: TCS });
+  const F = prep(), G = F.G; F.mk(F.tk.admin, { startDate: addDays(TODAY, 2), removalDate: addDays(TODAY, 3) }); F.mk(F.tk.admin, { courseId: ID.EB, teacherEmail: SUPRITHA }); // r161: not TCS (same FRI time)
   const [s, a] = [F.rows()[0].Assignment_ID, F.rows()[1].Assignment_ID];
   assert.strictEqual(J(G.cancelTempTeacherAssignment(F.tk.hm, { assignmentId: s })).assignment.status, 'CANCELLED');
   assert.strictEqual(F.rows().length, 2, 'record kept'); assert.strictEqual(F.rows()[0].Cancelled_By, 'hm@aps.org');
@@ -145,7 +148,7 @@ t('19: Primary Teacher protection — never removed even if they became the Prim
   F.proc(at(TODAY, 23)); assert.strictEqual(F.api.remove.length, 0); assert.strictEqual(F.rows()[0].Status, 'FAILED');
 });
 t('20: full audit trail + structured log events', () => {
-  const F = prep(), G = F.G, rd = addDays(TODAY, 1); F.mk(F.tk.admin, { removalDate: rd }); F.mk(F.tk.admin, { courseId: ID.EB, startDate: addDays(TODAY, 1), removalDate: rd });
+  const F = prep(), G = F.G, rd = addDays(TODAY, 1); F.mk(F.tk.admin, { removalDate: rd }); F.mk(F.tk.admin, { courseId: ID.EB, teacherEmail: SUPRITHA, startDate: addDays(TODAY, 1), removalDate: rd }); // r161: not TCS (same FRI time)
   G.cancelTempTeacherAssignment(F.tk.admin, { assignmentId: F.rows()[1].Assignment_ID }); F.api.failRemove = 'boom'; F.proc(at(rd, 23)); F.api.failRemove = null; F.proc(at(rd, 23));
   const ev = F.audit();
   ['TEMP_TEACHER_ASSIGNMENT_CREATED', 'TEMP_TEACHER_ADDED', 'TEMP_TEACHER_EMAIL_SENT', 'TEMP_TEACHER_CANCELLED', 'TEMP_TEACHER_REMOVAL_STARTED', 'TEMP_TEACHER_REMOVAL_FAILED', 'TEMP_TEACHER_REMOVED'].forEach(e => assert.ok(ev.includes(e), e));
@@ -268,5 +271,47 @@ t('25 (r98): Admin / HM / VP / On-Call Coordinator may assign ANY valid APS emai
   assert.throws(() => G.getTempTeacherData(F.tk.bod), /permission/);
   G.saveAccessControl(F.tok('admin@aps.org', 'admin'), [{ role: 'vcfo_amchsts_bod', key: 'classes.tempTeacher', visible: false }]);
   assert.throws(() => G.getTempTeacherData(coord), /permission|ACCESS_OFF|turned off/i); assert.strictEqual(J(G.getDashboardData(coord)).tempTeacherAccess, false);
+});
+
+// ---------- r161: Teacher Schedule Conflict (Primary / On-Call / open Temp Teacher at an overlapping day + time) ----------
+const OTHER = 'other_aps8140@avvaiyarpadasalai.org';
+const rename = (F, id, sched) => { const c = F.cls.courses.find(x => x.id === id); c.name = c.name.replace(/\|[^|]*\|/, '| ' + sched + ' |'); F.G.syncClassroomData(); };
+t('27 (r161): overlap rule — same day and start < other end and end > other start; back-to-back and other days are free', () => {
+  const F = prep(), G = F.G, S = n => G.tccSchedule_({ name: 'MUNMAZHALAI - ZZ | ' + n + ' | AY26-27' });
+  [['FRI 6:30 - 8:00 PM EST', 'FRI 6:30 - 8:00 PM EST', true], ['FRI 6:30 - 8:00 PM EST', 'FRI 7:30 - 9:00 PM EST', true], ['FRI 7:30 - 9:00 PM EST', 'FRI 6:30 - 8:00 PM EST', true],
+   ['FRI 7:30 - 9:00 PM EST', 'FRI 7:30 - 9:00 PM EST', true], ['FRI 7:00 - 8:00 PM EST', 'FRI 6:30 - 9:00 PM EST', true], ['FRI 6:30 - 9:00 PM EST', 'FRI 7:00 - 8:00 PM EST', true],
+   ['FRI 7:30 - 9:00 PM EST', 'FRI 9:00 - 10:30 PM EST', false], ['FRI 6:30 - 8:00 PM EST', 'FRI 9:00 - 10:30 PM EST', false], ['FRI 7:30 - 9:00 PM EST', 'SAT 12:00 - 1:30 PM EST', false]]
+    .forEach(([a, b, want]) => { assert.ok(S(a).ok && S(b).ok, a + ' / ' + b + ' readable'); assert.strictEqual(G.ttmTimesOverlap_(S(a), S(b)), want, a + ' vs ' + b); });
+});
+t('28 (r161): Primary Teacher conflict blocks with the class, day/time and role; non-overlapping times and other days allowed', () => {
+  const F = prep(); // OTHER = Primary Teacher of EC / N2 (FRI 6:30-8:00), EE (FRI 7:30-9:00), EF (SAT 6:30-8:00)
+  assert.throws(() => F.mk(F.tk.admin, { teacherEmail: OTHER }), e => /Teacher Schedule Conflict/.test(e.message) && /Day\/Time: FRI (6|7):30 - (8|9):00 PM EST/.test(e.message) && /Role: Primary Teacher/.test(e.message) && /Please select another teacher/.test(e.message));
+  assert.strictEqual(F.rows().length, 0, 'nothing written'); assert.strictEqual(F.api.create.length, 0, 'never added in Classroom');
+  rename(F, ID.EA, 'FRI 9:00 - 10:30 PM EST'); assert.strictEqual(F.mk(F.tk.admin, { teacherEmail: OTHER }).ok, true, 'FRI 9:00 right after EE 7:30-9:00 → allowed');
+  const G2 = prep(); rename(G2, ID.EA, 'SAT 12:00 - 1:30 PM EST'); assert.strictEqual(G2.mk(G2.tk.admin, { teacherEmail: OTHER }).ok, true, 'SAT 12:00 (OTHER teaches SAT 6:30 PM) → allowed');
+  const H = prep(); rename(H, ID.EA, 'SAT 7:00 - 8:00 PM EST');
+  assert.throws(() => H.mk(H.tk.admin, { teacherEmail: OTHER }), /Existing Class: MUNMAZHALAI - EF[\s\S]*SAT 6:30 - 8:00 PM EST[\s\S]*Primary Teacher/, 'contained in EF → blocked');
+});
+t('29 (r161): On-Call Teacher conflict is the same rule; the page gets busy slots and the class slot for the pre-check', () => {
+  const F = prep(), G = F.G; rename(F, ID.EA, 'SAT 7:30 - 9:00 PM EST'); // TCS is On-Call in EF (SAT 6:30-8:00)
+  assert.throws(() => F.mk(F.tk.admin), /Existing Class: MUNMAZHALAI - EF[\s\S]*Role: On-Call Teacher/);
+  const d = J(G.getTempTeacherData(F.tk.admin)), t1 = d.teachers.find(x => x.email === TCS), ea = d.classes.find(c => c.courseId === ID.EA);
+  assert.deepStrictEqual(t1.busy.map(b => [b.id, b.role, b.day, b.s, b.e]), [[ID.EF_SAT, 'On-Call Teacher', 6, 18 * 60 + 30, 20 * 60]]);
+  assert.deepStrictEqual(ea.slot, { day: 6, s: 19 * 60 + 30, e: 21 * 60 });
+  assert.deepStrictEqual(d.teachers.find(x => x.email === OTHER).busy.map(b => b.role), ['Primary Teacher', 'Primary Teacher', 'Primary Teacher', 'Primary Teacher']);
+  assert.ok(!d.teachers.some(x => x.email === VP && (x.busy || []).length), 'a class VP / HM co-teacher is not "busy"');
+  rename(F, ID.EA, 'SAT 8:00 - 9:30 PM EST'); assert.strictEqual(F.mk(F.tk.admin).ok, true, 'SAT 8:00 right after EF ends → allowed');
+});
+t('30 (r161): an open Temp Teacher assignment at the same time blocks only while the dates overlap; a different teacher is free', () => {
+  const F = prep(); F.mk(F.tk.admin, { courseId: ID.EB, teacherEmail: SUPRITHA }); // SUPRITHA covers EB (FRI 6:30-8:00), today..+3
+  assert.throws(() => F.mk(F.tk.admin, { courseId: ID.ED, teacherEmail: SUPRITHA, startDate: addDays(TODAY, 2), removalDate: addDays(TODAY, 5) }), /MUNMAZHALAI - EB[\s\S]*Role: Temporary Teacher/);
+  assert.strictEqual(F.mk(F.tk.admin, { courseId: ID.ED, teacherEmail: SUPRITHA, startDate: addDays(TODAY, 4), removalDate: addDays(TODAY, 5) }).ok, true, 'after the EB cover ends');
+  assert.strictEqual(F.mk(F.tk.admin, { courseId: ID.EC, teacherEmail: TCS }).ok, true, 'TCS (On-Call only on SAT) is free on FRI');
+});
+t('31 (r161): notice CC = Script Property TEMP_TEACHER_NOTICE_CC when set; admin@ never copied; failure alert still To admin@', () => {
+  const F = prep(); F.G.PropertiesService.getScriptProperties().setProperty('TEMP_TEACHER_NOTICE_CC', 'office@avvaiyarpadasalai.org');
+  F.mk(F.tk.admin); const m = F.mails(/Temporary Teacher Added/)[0];
+  assert.ok(m.cc.includes('office@avvaiyarpadasalai.org') && !m.cc.includes(INFO) && !m.cc.includes(ADMIN), m.cc);
+  [AYANA, HM, VP].forEach(e => assert.ok(m.cc.includes(e), e));
 });
 console.log(pass + ' passed');

@@ -1,7 +1,7 @@
 // Browser test: r89 — Classes → 👩‍🏫 Temp Teacher sub-tab + class-card "On-Call Teacher Assigned" note (node test/ui_tempteacher.js)
 const fs = require('fs'); const assert = require('assert');
 const { chromium } = require(require('child_process').execSync('npm root -g').toString().trim() + '/playwright');
-const { prep, addDays, TODAY, ID, J, TCS } = require('./ttfixture');
+const { prep, addDays, TODAY, ID, J, TCS, SUPRITHA } = require('./ttfixture');
 const F = prep(); const { G } = F;
 (async () => {
   const browser = await chromium.launch();
@@ -68,7 +68,7 @@ const F = prep(); const { G } = F;
   });
 
   await t('Class cards: every role (student too) sees "On-Call Teacher Assigned" with name + APSID; upcoming shown in advance', async () => {
-    F.mk(F.tk.admin, { courseId: ID.EB, startDate: addDays(TODAY, 2), removalDate: addDays(TODAY, 5) });
+    F.mk(F.tk.admin, { courseId: ID.EB, teacherEmail: SUPRITHA, startDate: addDays(TODAY, 2), removalDate: addDays(TODAY, 5) }); // r161: TCS covers EA at the same FRI time → another teacher
     const S = await open(F.tk.student); const p = S.page;
     const note = await p.textContent('.course-card[data-course-id="' + ID.EA + '"] .ttm-card-note, [data-course-id="' + ID.EA + '"] .ttm-card-note');
     assert.ok(/On-Call Teacher Assigned: Tamil Cover Sakthi \(APS9001\)/.test(note), note); assert.ok(!/@/.test(note));
@@ -129,6 +129,31 @@ const F = prep(); const { G } = F;
     await C.page.click('#subTabTempTeacher'); await C.page.waitForFunction(() => /On-Call Coordinator/.test(document.getElementById('ttmScope').textContent));
     assert.deepStrictEqual(C.errors, []); await C.ctx.close();
     const B = await open(F.tk.bod); assert.strictEqual(await B.page.isVisible('#subTabTempTeacher'), false); await B.ctx.close();
+  });
+
+  await t('r161: Teacher Schedule Conflict — busy teachers marked in the list, conflict box under the teacher, Assign blocked before any server call; laptop + phone', async () => {
+    const OTHER = 'other_aps8140@avvaiyarpadasalai.org';
+    for (const vp of [null, { width: 390, height: 844 }]) {
+      const A = await open(F.tk.admin, { vp }); const p = A.page;
+      await p.click('#subTabTempTeacher'); await p.waitForFunction(() => !!(ttm.data)); await p.click('#ttmNew');
+      await p.selectOption('#ttmClass', ID.ED); // FRI 6:30 - 8:00 PM
+      const opt = await p.$eval('#ttmTeacher option[value="' + OTHER + '"]', o => o.textContent);
+      assert.ok(/busy: MUNMAZHALAI - E[CE] FRI/.test(opt), opt);
+      await p.selectOption('#ttmTeacher', OTHER);
+      const info = await p.textContent('#ttmTeacherInfo');
+      ['Teacher Schedule Conflict', 'This teacher is already assigned to another class during an overlapping time.', 'Role: Primary Teacher', 'Please select another teacher or a non-overlapping class time.'].forEach(x => assert.ok(info.includes(x), x));
+      await p.fill('#ttmRemoval', addDays(TODAY, 2)); await p.dispatchEvent('#ttmRemoval', 'change');
+      await p.fill('#ttmReason', 'Primary teacher is unwell and needs cover this week.');
+      const before = calls.filter(c => c === 'createTempTeacherAssignment').length;
+      await p.click('#ttmSubmit'); assert.ok(/^Teacher Schedule Conflict/.test(await p.textContent('#ttmErr')));
+      assert.strictEqual(calls.filter(c => c === 'createTempTeacherAssignment').length, before, 'blocked in the page');
+      await p.evaluate(() => document.getElementById('ttmTeacherInfo').scrollIntoView({ block: 'center' }));
+      await clean(p); await p.screenshot({ path: __dirname + '/r161_tt_conflict' + (vp ? '_phone' : '') + '.png' });
+      if (vp) assert.ok(await noHScroll(p), 'phone: no side scroll');
+      // a teacher with no class at that time (SAT On-Call only) is fine; the server still checks on Assign
+      await p.selectOption('#ttmTeacher', TCS); assert.ok(!/Teacher Schedule Conflict/.test(await p.textContent('#ttmTeacherInfo')) || /Temporary Teacher/.test(await p.textContent('#ttmTeacherInfo')));
+      assert.deepStrictEqual(A.errors, []); await A.ctx.close();
+    }
   });
 
   await browser.close();

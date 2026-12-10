@@ -5,7 +5,7 @@ const NY = d => d.toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
 const TODAY = NY(new Date()), addDays = (ymd, n) => NY(new Date(Date.parse(ymd + 'T16:00:00Z') + n * 86400000));
 /** A Date whose New York wall time is `ymd` at `hour`:30. */
 const at = (ymd, hour) => { for (const off of [4, 5]) { const d = new Date(Date.parse(ymd + 'T' + String(hour).padStart(2, '0') + ':30:00Z') + off * 3600000); const p = d.toLocaleString('en-US', { timeZone: 'America/New_York', hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit' }); if (NY(d) === ymd && Number(p.split(', ')[1]) % 24 === hour) return d; } throw new Error('no time'); };
-const TCS = 'tcs_aps9001' + D, SEN = 'senthil_aps8131' + D, AYANA = 'ayana_aps8123' + D, VP = 'priya_aps702' + D, HM = 'karuna_aps774' + D, ADMIN = 'admin@avvaiyarpadasalai.org';
+const TCS = 'tcs_aps9001' + D, SEN = 'senthil_aps8131' + D, AYANA = 'ayana_aps8123' + D, VP = 'priya_aps702' + D, HM = 'karuna_aps774' + D, ADMIN = 'admin@avvaiyarpadasalai.org', INFO = 'info@avvaiyarpadasalai.org';
 const SUPRITHA = 'tcs_supritha_aps8093' + D;
 const REASON = 'Primary teacher is travelling for two weeks this month.';
 
@@ -36,4 +36,4 @@ function prep() {
   return F;
 }
 
-module.exports = { SUPRITHA, prep, at, addDays, TODAY, ID, D, J, TCS, SEN, AYANA, VP, HM, ADMIN, REASON };
+module.exports = { SUPRITHA, INFO, prep, at, addDays, TODAY, ID, D, J, TCS, SEN, AYANA, VP, HM, ADMIN, REASON };

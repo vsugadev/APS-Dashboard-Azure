@@ -24283,7 +24283,8 @@ function ttmClassInfo_(c, courses) {
   var p = srmClassTeacher_(c, courses), chain = tkClassChain_(c, courses);
   return { courseId: String(c.id), name: String(c.name || ''), section: c.section || '', primary: p ? { name: p.name, email: p.email } : null,
     hm: chain.hm.map(function (x) { return x.name || x.email; }), vp: chain.vp.map(function (x) { return x.name || x.email; }), students: (c.students || []).length, status: 'ACTIVE',
-    schedule: adsSchedule_(c.name), link: /^https:\/\/classroom\.google\.com\//.test(String(c.link || '')) ? c.link : '' };
+    schedule: adsSchedule_(c.name), link: /^https:\/\/classroom\.google\.com\//.test(String(c.link || '')) ? c.link : '',
+    slot: (function (sc) { return sc.ok ? { day: sc.dayIndex, s: sc.startMin, e: sc.endMin } : null; })(tccSchedule_(c)) }; // r161: for the schedule-conflict pre-check
 }
 /** r97: TCS / TTS on-call teachers to invite — column E (APS email) of the TCS_ONCALL_TEACHER_LIST tab in the main workbook,
  * row 1 = header (a header containing "name" supplies the display name). Sheet order kept; cached 5 min (Refresh picks up edits). */
@@ -24346,6 +24347,7 @@ function ttmTeachers_(courses) {
     if (p && p.email && !isRosterHiddenStaffEmail_(p.email)) add(p.email, p.name, { primary: true });
   });
   Object.keys(by).forEach(function (k) { if (!by[k].name) by[k].name = attNameFromEmail_(k); });
+  var busy = ttmBusy_(courses); Object.keys(by).forEach(function (k) { by[k].busy = busy[k] || []; }); // r161: Primary / On-Call classes with day + time (schedule-conflict pre-check)
   return by;
 }
 /** The account must exist and not be suspended (Admin Directory; Classroom profile as the fallback).
@@ -24363,6 +24365,40 @@ function ttmIsTeacher_(courseId, email) {
   catch (e) { if (adsIsNotFound_(e)) return false; throw e; }
 }
 function ttmOverlaps_(a1, a2, b1, b2) { return a1 <= b2 && b1 <= a2; }
+/** r161: same day and the times overlap (end == start is back-to-back, not a clash). a / b = tccSchedule_() results. */
+function ttmTimesOverlap_(a, b) { return !!(a && b && a.ok && b.ok && a.dayIndex === b.dayIndex && a.startMin < b.endMin && b.startMin < a.endMin); }
+/** r161: the classes each person teaches at a fixed time this AY — Primary Teacher (Course Description) or On-Call Teacher of the class.
+ * email → [{ id, name, schedule, role, day, s, e }]. Co-teachers such as HM / VP are not counted. Course cache only (no Classroom call). */
+function ttmBusy_(courses) {
+  var out = {};
+  courses.forEach(function (c) {
+    if (!courseNameMatches_(c.name)) return;
+    var sc = tccSchedule_(c); if (!sc.ok) return;
+    var slot = function (e, role) { e = normalizeEmail_(e); if (!e) return; var l = out[e] || (out[e] = []); if (l.some(function (x) { return x.id === String(c.id); })) return;
+      l.push({ id: String(c.id), name: String(c.name || '').split(' |')[0], schedule: adsSchedule_(c.name), role: role, day: sc.dayIndex, s: sc.startMin, e: sc.endMin }); };
+    var p = srmClassTeacher_(c, courses); if (p && p.email) slot(p.email, 'Primary Teacher');
+    (c.onCallRoster || []).forEach(function (t) { slot(t.email, 'On-Call Teacher'); });
+  });
+  return out;
+}
+/** r161: Teacher Schedule Conflict — the candidate already teaches (Primary / On-Call) or covers (open Temp Teacher assignment with
+ * overlapping dates) another class at an overlapping day / time. null = free. A target class without a readable time is not checked. */
+function ttmScheduleConflict_(email, course, courses, rows, start, removal, busy) {
+  var target = tccSchedule_(course); if (!target.ok) return null;
+  email = normalizeEmail_(email);
+  var mine = ((busy || ttmBusy_(courses))[email] || []).filter(function (x) { return x.id !== String(course.id); });
+  for (var i = 0; i < mine.length; i++) { var m = mine[i]; if (ttmTimesOverlap_({ ok: true, dayIndex: m.day, startMin: m.s, endMin: m.e }, target)) return { name: m.name, schedule: m.schedule, role: m.role }; }
+  var open = (rows || []).filter(function (r) { return normalizeEmail_(r.Temp_Teacher_Email) === email && TTM_OPEN_[r.Status] && String(r.Classroom_ID) !== String(course.id) && ttmOverlaps_(start, removal, r.Start_Date, r.Removal_Date); });
+  for (var k = 0; k < open.length; k++) {
+    var r = open[k], c = findCourseById_(courses, r.Classroom_ID) || { name: r.Classroom_Name };
+    if (ttmTimesOverlap_(tccSchedule_(c), target)) return { name: String(c.name || r.Classroom_Name).split(' |')[0], schedule: adsSchedule_(c.name || r.Classroom_Name), role: 'Temporary Teacher (' + ttmFmtDate_(r.Start_Date) + ' – ' + ttmFmtDate_(r.Removal_Date) + ')' };
+  }
+  return null;
+}
+function ttmConflictMsg_(x) {
+  return 'Teacher Schedule Conflict: This teacher is already assigned to another class during an overlapping time.\nExisting Class: ' + x.name +
+    '\nDay/Time: ' + (x.schedule || '—') + '\nRole: ' + x.role + '\nPlease select another teacher or a non-overlapping class time.';
+}
 /** r98: On-Call Coordinator = BOD role + ON_CALL_COORDINATOR_EMAILS (other BOD members stay view-only / no Temp Teacher). */
 function ttmIsCoordinator_(role, email) { return role === VCFO_AMCHSTS_BOD_ROLE && isOnCallCoordinatorEmail_(email); }
 /** r98: a typed APS email that is not in the Temp Teacher list (Admin / HM / On-Call Coordinator / VP). Never a student account.
@@ -24454,6 +24490,10 @@ function createTempTeacherAssignment(sessionToken, req) {
     var isT;
     try { isT = ttmIsTeacher_(courseId, email); } catch (eT) { ttmLog_('TEACHER_CHECK_FAILED', { courseId: courseId, error: srmSafeErr_(eT) }); throw new Error(TTM_MSG_.classroom); }
     if (isT) throw new Error(TTM_MSG_.already);
+    // r161: Teacher Schedule Conflict — checked here, under the lock with the rows just read, so two Admins cannot both assign the same
+    // teacher to overlapping classes; after the "already a Teacher here" checks so that message still wins for the same class
+    var conflict = ttmScheduleConflict_(email, course, v.courses, rows, start, removal);
+    if (conflict) { ttmLog_('SCHEDULE_CONFLICT', { courseId: courseId, teacher: email, existing: conflict.name, role: conflict.role }); throw new Error(ttmConflictMsg_(conflict)); }
     var dirName = ttmVerifyAccount_(email, !!t.typed);
     if (dirName && (!t.name || t.name === localPartOfEmail_(email))) t.name = dirName; // real name when the dashboard only knows the email
     if (!t.name) t.name = attNameFromEmail_(email); // r98: typed email with no Directory name
@@ -24628,16 +24668,20 @@ function ttmEmailHtml_(title, intro, rows, notes, rec, link, accent) {
     '<p style="margin:16px 0 0;font-size:14px;line-height:1.5;">Nandri,<br>APS Tech Support Team<br>Avvaiyar Padasalai</p>';
   return apsEmailShell_(title, body, link ? { buttonUrl: link, buttonLabel: 'OPEN GOOGLE CLASSROOM', preheader: title + ' – ' + rec.Classroom_Name.split(' |')[0] } : { preheader: title + ' – ' + rec.Classroom_Name.split(' |')[0] });
 }
-/** Added / Removed: To the temp teacher, CC Primary Teacher + HM + VP + admin@. */
+/** r161: CC address for the Added / Removed notices — Script Property TEMP_TEACHER_NOTICE_CC (default info@). It replaces the
+ * shared admin@ CC (ATTENDANCE_MAIL_ADMIN_CC) on these two notices only; attendance mails and the Temp Teacher failure alert keep admin@. */
+var TTM_NOTICE_CC_DEFAULT_ = 'info@avvaiyarpadasalai.org';
+function ttmNoticeCc_() { var e = normalizeEmail_(rosterProp_('TEMP_TEACHER_NOTICE_CC', TTM_NOTICE_CC_DEFAULT_)); return isSyntacticallyValidEmail_(e) ? e : TTM_NOTICE_CC_DEFAULT_; }
+/** Added / Removed: To the temp teacher, CC Primary Teacher + HM + VP + info@ (r161: info@ replaces admin@; admin@ is never copied). */
 function ttmSendNotice_(rec, kind, actor) {
-  var p = ttmPeople_(rec), admin = attMailAdminCc_(), esc = htmlEscape_, added = kind === 'ADDED';
-  var cc = ttmList_([p.primary].concat(p.hm, p.vp, [admin]), [rec.Temp_Teacher_Email]);
+  var p = ttmPeople_(rec), admin = attMailAdminCc_(), notice = ttmNoticeCc_(), esc = htmlEscape_, added = kind === 'ADDED';
+  var cc = ttmList_([p.primary].concat(p.hm, p.vp, [notice]), [rec.Temp_Teacher_Email].concat(admin !== notice ? [admin] : []));
   var period = ttmFmtDate_(rec.Start_Date) + ' – ' + ttmFmtDate_(rec.Removal_Date);
   var rows = [['Google Classroom', rec.Classroom_Name], ['Primary Teacher', (p.primaryName || rec.Primary_Teacher_Name || '—') + (p.primary ? ' (' + p.primary + ')' : '')], ['Temporary Teacher', rec.Temp_Teacher_Name + ' · ' + rec.Temp_Teacher_APSID + ' · ' + rec.Temp_Teacher_Email],
     ['Start Date', ttmFmtDate_(rec.Start_Date)], ['Removal Date', ttmFmtDate_(rec.Removal_Date)], ['Reason', rec.Reason], ['Assigned By', rec.Created_By + ' (' + rec.Created_By_Email + ', ' + rec.Created_By_Role + ')']];
   if (!added) rows.push(['Removed', ttmFmtTs_(rec.Removed_Timestamp) + ' · by ' + (rec.Removed_By === 'SYSTEM' ? 'the APS Dashboard (scheduled)' : rec.Removed_By)]);
   var title = added ? 'Temporary Teacher Assignment' : 'Temporary Teacher Assignment Ended';
-  var subject = 'APS Dashboard – ' + (added ? 'Temporary Teacher Added' : 'Temporary Teacher Removed') + ' – ' + rec.Classroom_Name.split(' |')[0] + ' – ' + rec.Temp_Teacher_Name;
+  var subject = 'APS Dashboard – ' + (added ? 'Temporary Teacher Added' : 'Temporary Teacher Removed'); // r161: fixed subject (class and teacher are in the email)
   var intro = ['Vanakkam ' + esc(rec.Temp_Teacher_Name) + ',', added ? '<b>You have been temporarily assigned as a Teacher for this Google Classroom.</b>'
     : 'Your temporary teacher assignment for this Google Classroom has ended, and your Teacher access has been removed ' + (rec.Removed_By === 'SYSTEM' ? 'automatically according to the scheduled removal date.' : 'by ' + esc(rec.Removed_By) + '.')];
   var notes = added ? ['<b>You will be automatically removed from this Google Classroom on the specified Removal Date (' + esc(ttmFmtDate_(rec.Removal_Date)) + ').</b>', 'The Primary Teacher\'s assignment is not changed. Please coordinate with the Primary Teacher / HM / VP for lesson plans and class materials.']

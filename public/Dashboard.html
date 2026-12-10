@@ -5596,7 +5596,7 @@ NO</textarea>
       ttmEl_('ttmSummary').addEventListener('click', function (e) { var b = e.target.closest('[data-ttm-f]'); if (!b) return; var v = b.getAttribute('data-ttm-f'); ttm.f = ttm.f === v ? '' : v; ttmEl_('ttmFStatus').value = ttm.f; ttmRender_(); });
       ttmEl_('ttmClassQ').addEventListener('input', debounceSearch(ttmFillClasses_, 150));
       ttmEl_('ttmTeacherQ').addEventListener('input', debounceSearch(ttmFillTeachers_, 150));
-      ttmEl_('ttmClass').addEventListener('change', function () { ttm.cls = this.value; ttmClassInfo_(); ttmFillTeachers_(); });
+      ttmEl_('ttmClass').addEventListener('change', function () { ttm.cls = this.value; ttmClassInfo_(); ttmFillTeachers_(); ttmTeacherInfo_(); }); // r161: re-check the schedule conflict for the new class
       ttmEl_('ttmTeacher').addEventListener('change', function () { ttm.tch = this.value; ttmTeacherInfo_(); });
       ['ttmStart', 'ttmRemoval'].forEach(function (id) { ttmEl_(id).addEventListener('change', function () { ttmPeriod_(); ttmTeacherInfo_(); }); });
       ttmEl_('ttmReason').addEventListener('input', function () { var n = ttmWords_(this.value), w = ttmEl_('ttmWords'); w.textContent = n; w.classList.toggle('bad', n > 0 && (n < 5 || n > 200)); });
@@ -5651,6 +5651,25 @@ NO</textarea>
       if (ttm.data && ttm.typed && ttm.tch === ttm.typed) return { email: ttm.typed, name: ttm.typed, apsId: '', classes: [], typed: true }; // r98: typed email
       return ttm.data && ttm.data.teachers.filter(function (t) { return t.email === ttm.tch; })[0];
     }
+    // r161: Teacher Schedule Conflict pre-check (the server checks again on Assign). Same day + overlapping time; end == start is fine.
+    function ttmClash_(a, b) { return !!(a && b && a.day === b.day && a.s < b.e && b.s < a.e); }
+    function ttmConflict_(t, c, s, r) {
+      if (!t || !c || !c.slot) return null;
+      var hit = (t.busy || []).filter(function (x) { return x.id !== c.courseId && ttmClash_(x, c.slot); })[0];
+      if (hit) return { name: hit.name, schedule: hit.schedule, role: hit.role };
+      var a = (ttm.data.assignments || []).filter(function (x) {
+        if (x.teacherEmail !== t.email || x.courseId === c.courseId || !(x.status === 'SCHEDULED' || x.status === 'ACTIVE' || x.status === 'REMOVAL_DUE' || x.status === 'FAILED')) return false;
+        if (s && r && !(x.start <= r && s <= x.removal)) return false;
+        var oc = ttm.data.classes.filter(function (k) { return k.courseId === x.courseId; })[0];
+        return oc && ttmClash_(oc.slot, c.slot);
+      })[0];
+      if (a) { var ac = ttm.data.classes.filter(function (k) { return k.courseId === a.courseId; })[0]; return { name: String(a.classroom).split(' |')[0], schedule: ac ? ac.schedule : '', role: 'Temporary Teacher (' + a.startLabel + ' – ' + a.removalLabel + ')' }; }
+      return null;
+    }
+    function ttmConflictHtml_(x) {
+      return '<div class="tcc-msg err" style="margin-top:6px;white-space:normal;"><b>Teacher Schedule Conflict</b><br>This teacher is already assigned to another class during an overlapping time.<br>Existing Class: <b>' + escapeHtml(x.name) +
+        '</b><br>Day/Time: ' + escapeHtml(x.schedule || '—') + '<br>Role: ' + escapeHtml(x.role) + '<br>Please select another teacher or a non-overlapping class time.</div>';
+    }
     function ttmClassInfo_() {
       var c = ttmCurClass_(), el = ttmEl_('ttmClassInfo');
       if (!c) { el.innerHTML = 'Pick the classroom that needs a temporary teacher.'; return; }
@@ -5667,7 +5686,8 @@ NO</textarea>
       }); // r97: server order — TCS on-call list first (sheet order), then Primary Teachers A-Z
       var opt = function (t) {
         var inClass = c && t.classes.some(function (x) { return x.id === c.courseId; });
-        return '<option value="' + escapeHtml(t.email) + '"' + (t.email === ttm.tch ? ' selected' : '') + (inClass ? ' disabled' : '') + '>' + escapeHtml(t.name + ' · ' + t.apsId + ' · ' + t.email + (t.tcsList ? ' · TCS On-Call' : t.onCall ? ' · On-Call' : '') + (inClass ? ' · already a Teacher here' : '')) + '</option>';
+        var busy = !inClass && c && c.slot && (t.busy || []).filter(function (x) { return x.id !== c.courseId && ttmClash_(x, c.slot); })[0]; // r161
+        return '<option value="' + escapeHtml(t.email) + '"' + (t.email === ttm.tch ? ' selected' : '') + (inClass ? ' disabled' : '') + '>' + escapeHtml(t.name + ' · ' + t.apsId + ' · ' + t.email + (t.tcsList ? ' · TCS On-Call' : t.onCall ? ' · On-Call' : '') + (inClass ? ' · already a Teacher here' : busy ? ' · busy: ' + busy.name + ' ' + busy.schedule : '')) + '</option>';
       };
       var tcs = list.filter(function (t) { return t.tcsList; }), rest = list.filter(function (t) { return !t.tcsList; });
       // r98: Admin / HM / On-Call Coordinator / VP may type any valid APS email that is not in the list
@@ -5691,6 +5711,7 @@ NO</textarea>
       el.innerHTML = '<b>' + escapeHtml(t.name) + '</b> · ' + escapeHtml(t.apsId) + ' · ' + escapeHtml(t.email) + (t.onCall ? ' ' + ttmBadge_('ACTIVE').replace('Active', 'On-Call') : '') +
         '<br>Availability: ' + (t.classes.length ? 'teaches ' + escapeHtml(t.classes.map(function (x) { return x.name + (x.schedule ? ' (' + x.schedule + ')' : ''); }).join('; ')) : 'no regular class') +
         (other.length ? '<br><span class="tcc-b tcc-warn">Also covering</span> ' + escapeHtml(other.map(function (a) { return String(a.classroom).split(' |')[0] + ' ' + a.startLabel + '–' + a.removalLabel; }).join('; ')) : '');
+      var x = ttmConflict_(t, ttmCurClass_(), s, r); if (x) el.innerHTML += ttmConflictHtml_(x); // r161
     }
     function ttmPeriod_() {
       var s = ttmEl_('ttmStart').value, r = ttmEl_('ttmRemoval').value, el = ttmEl_('ttmPeriod');
@@ -5700,7 +5721,7 @@ NO</textarea>
       var days = Math.round((Date.parse(r + 'T12:00:00Z') - Date.parse(s + 'T12:00:00Z')) / 86400000) + 1;
       el.textContent = 'Effective period: ' + ttmFmt_(s) + ' → ' + ttmFmt_(r) + ' (' + days + ' day' + (days === 1 ? '' : 's') + '). Added ' + (s === (ttm.data && ttm.data.today) ? 'right away' : 'on ' + ttmFmt_(s)) + '; removed automatically on ' + ttmFmt_(r) + ' at ' + (ttm.data ? ttm.data.removalHourLabel : '11 PM') + ' ET.';
     }
-    function ttmErr_(m) { var e = ttmEl_('ttmErr'); e.style.display = m ? '' : 'none'; e.textContent = m || ''; }
+    function ttmErr_(m) { var e = ttmEl_('ttmErr'); e.style.display = m ? '' : 'none'; e.style.whiteSpace = 'pre-line'; e.textContent = m || ''; } // r161: the server's conflict message has one fact per line
     function ttmSubmit_() {
       if (ttm.busy) return;
       var s = ttmEl_('ttmStart').value, r = ttmEl_('ttmRemoval').value, reason = ttmEl_('ttmReason').value.trim(), n = ttmWords_(reason);
@@ -5711,6 +5732,8 @@ NO</textarea>
       if (r < s) return ttmErr_('Removal Date cannot be before the Start Date.');
       if (n < 5) return ttmErr_('Please provide at least 5 words explaining why this class requires a temporary teacher.');
       if (n > 200) return ttmErr_('Reason cannot exceed 200 words.');
+      var cx = ttmConflict_(ttmCurTeacher_(), ttmCurClass_(), s, r); // r161
+      if (cx) return ttmErr_('Teacher Schedule Conflict: this teacher is already assigned to ' + cx.name + ' (' + (cx.schedule || '—') + ', ' + cx.role + '). Please select another teacher or a non-overlapping class time.');
       ttmErr_('');
       ttm.busy = true; var btn = ttmEl_('ttmSubmit'); btn.disabled = true; btn.textContent = 'Assigning…';
       apsScriptRun.withSuccessHandler(function (res) {
