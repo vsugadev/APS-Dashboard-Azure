@@ -21664,6 +21664,8 @@ function searchTamilThadamStudents(sessionToken, query) {
  * ========================================================================== */
 var KG_ = { SOURCE_TAB: 'KAHOOT_GAME_APS_DASHBOARD', NAMES_TAB: 'KAHOOT_GAME_LESSON_NAMES', LESSONS_SHEET: 'KAHOOT_GAME_LESSONS',
   ATTEMPTS_SHEET: 'KAHOOT_ATTEMPTS', CACHE_KEY: 'kg_lessons_v1', CACHE_SECONDS: 600, REPEAT_MIN: 5, MAX_STARS: 3 };
+/** r162: built-in lesson names (transcribed from the Nilai PDFs 12/10). The import copies them into KAHOOT_GAME_LESSON_NAMES only where a name is still blank — typed names always win. [row, lesson no, name] */
+var KG_DEFAULT_NAMES_ = {"NILAI 1":[[1,"1","உறவுகள்"],[2,"2","காய்கறித் தோட்டம்"],[3,"3","வகுப்புக்கு வந்தேன்!"],[4,"4","நல்ல நண்பர்கள்"],[5,"5","நண்பர்களுடன் ஒரு விளையாட்டு"],[6,"6","மீள்பார்வை - 1"],[7,"7","வாகனங்கள் - 1"],[8,"7","வாகனங்கள் - 2"],[9,"8","பூக்கள் - 1"],[10,"9","வண்ணங்கள்"],[11,"10","கடற்கரைக்குப் போகலாம்"],[12,"11","யானை பார்!"],[13,"12","சுவைகள்"],[14,"13","மீள்பார்வை - 2"],[15,"14","அண்ணாமலை அண்ணாமலை"],[16,"15","மலர்விழி"],[17,"16","கடைக்குப் போகலாம்"],[18,"17","ஓடி விளையாடு பாப்பா"],[19,"18","இவர் யார் தெரியுமா?"],[20,"19","படம் பார்த்துப் பேசுவோம்"],[21,"20","மீள்பார்வை - 3"]],"NILAI 2":[[1,"1","நினைவிலிருந்து… நிலை 1 - மீள்பார்வை 1"],[2,"2","நினைவிலிருந்து… நிலை 1 - மீள்பார்வை 2"],[3,"3","நினைவிலிருந்து… நிலை 1 - மீள்பார்வை 3"],[4,"4","மணி அடிக்கிறது"],[5,"5","வீடு எங்கே?"],[6,"6","மீள்பார்வை - 1"],[7,"7","காய்கறிகள் வாங்கலாம்"],[8,"8","இது எப்படி இருக்கிறது?"],[9,"9","உண்மையான மகிழ்ச்சி"],[10,"9","உண்மையான மகிழ்ச்சி - 2"],[11,"10","என்ன செய்கிறது?"],[12,"11","வா மழையே வா"],[13,"12","உணவகத்திற்கு செல்வோம்!"],[14,"13","மீள்பார்வை - 2"],[15,"14","செடி வளர்ப்பேன்"],[16,"15","இது எங்கே இருக்கிறது?"],[17,"16","விலங்குகள் புத்தகம்"],[18,"17","சட்டை யாருக்கு?"],[19,"18","தினமும் என்ன செய்வோம்?"],[20,"19","நான் நேற்று என்ன செய்தேன் தெரியுமா?"],[21,"20","மீள்பார்வை - 3"]],"NILAI 3":[[1,"1","நினைவிலிருந்து… (நிலை 2 மீள்பார்வை)"],[2,"2","விளையாடலாம் வாருங்கள் (நிலை 2 மீள்பார்வை)"],[3,"3","அம்மாவும் கவினும்"],[4,"4","கோழி சொன்ன கதை"],[5,"5","பள்ளிப் பேருந்து"],[6,"6","மீள்பார்வை - 1"],[7,"7","விருந்து"],[8,"8","தீபாவளிப் பண்டிகை"],[9,"8","ஒலி வேறுபாடு : 2 (தீபாவளி பண்டிகை)"],[10,"9","நரியும் கொக்கும்"],[11,"10","நன்றியுள்ள நாய்"],[12,"11","சுற்றுலா (Orumai Panmai)"],[13,"12","அச்சமில்லை அச்சமில்லை"],[14,"13","மீள்பார்வை - 2"],[15,"14","காட்டிலே திருவிழா"],[16,"15","\"எண் என்ப..\""],[17,"16","அமெரிக்காவில் ஒரு பண்டிகை"],[18,"17","உதயம் உணவகம்"],[19,"18","இன்பத்தமிழ்"],[20,"19","தமிழர் திருநாள்"],[21,"20","மீள்பார்வை - 3"]],"NILAI 4":[[1,"1","என் நண்பன், பிறந்தநாள் வாழ்த்து"],[2,"2","பூமியைக் காக்க புறப்பட்ட சிறுமி, எழுத்துக்களின் வகைகள்"],[3,"3","தன் கையே தனக்கு உதவி, எழுத்துக்களின் வகைகள்"],[4,"4","கவிஞர் பாரதிதாசன், எழுத்துக்களின் பிறப்பு - 1"],[5,"5","மயிலுக்கு போர்வை தந்த பேகன், எழுத்துக்களின் பிறப்பு - 2"],[6,"6","மீள்பார்வை - 1"],[7,"7","எது மனநிறைவு?, வகுப்பறைப் பயிற்சி"],[8,"8","உலகிலேயே சிறந்த உரை எது? மாத்திரை"],[9,"9","நாட்டுப்புறப்பாடல், மயங்கொலிகள்"],[10,"10","நமக்குள் புதையல், இன எழுத்துக்கள்"],[11,"11","ஜாகில் நயீம் ஜாக்சன், சுட்டெழுத்துக்கள்"],[12,"12","நோபல் பரிசு பிறந்த கதை, வினா எழுத்துக்கள்"],[13,"13","மீள்பார்வை"],[14,"14","அருந்தமிழ் ஔவை, திணை, பால்"],[15,"15","ஒப்புரவு ஒழுகு, எண், இடம்"],[16,"16","நீதிநெறி விளக்கம், எண்"],[17,"17","இந்தியாவின் எடிசன், இடம்"],[18,"18","போர்முரசு கொட்டு, மாற்றுப்பெயர்"],[19,"19","பட்டிமன்றம் பெரிதும் மகிழ்ச்சி தருவது உறவா? நட்பா?"],[20,"20","மீள்பார்வை"]],"NILAI 5":[[1,"1","நிறைவு காண்போம்"],[2,"2","கங்கைகொண்ட சோழபுரம்"],[3,"3","ஆபிரகாம் லிங்கன், இடைச்சொல்"],[4,"4","அணுகுண்டு, எழுவாய்"],[5,"5","நயாகரா அருவி, பயனிலை"],[6,"6","மீள்பார்வை 1"],[7,"7","முகம்மது அலி, செயப்படுபொருள்"],[8,"8","தமிழர் உணவுமுறை, புணர்ச்சி"],[9,"9","சுதந்திரதேவி சிலையும் ஐயன் வள்ளுவர் சிலையும், 'ஐ' பயன்"],[10,"10","பொழுதுபோக்கு, 'ஆல்' வாக்கிய அமைப்பு"],[11,"11","தோல் பாவைக் கூத்து, 'ஓடு, உடன், கொண்டு, கூட' - வாக்கியம்"],[12,"12","யானை"],[13,"13","மீள்பார்வை 2"],[14,"14","அமெரிக்கா! அமெரிக்கா!, 'கு' - உருபு வாக்கிய அமைப்பு"],[15,"15","உடைந்த விளக்கும் உடையாத மனமும், இல், இன், இருந்து - உருபு"],[16,"16","வெற்றியின் திறவுகோல், தமிழன்பன் கவிதைகள்"],[17,"17","இழப்பு"],[18,"18","கலிவரின் பயணங்கள், 'இல், இடம்' - வாக்கிய அமைப்பு"],[19,"19","பச்சோந்தி, விளித்தல்"],[20,"20","மீள்பார்வை 3"]],"NILAI 6":[[1,"1","என் நண்பர்கள்"],[2,"2","என்னுடைய ஆசைகள்"],[3,"3","எனக்குப் பிடித்த ஆடைகள்"],[4,"4","என் செல்ல விலங்கு, திணை அறிந்து பேசுவோம், எழுதுவோம்"],[5,"5","எனக்குப் பிடித்த உணவு"],[6,"6","எனக்குப் பிடித்த இடம்"],[7,"7","மூன்றாம் பரிசு, வேற்றுமை உருபு - 'ஐ'"],[8,"8","உயிர்களிடத்து அன்பு வேண்டும், வேற்றுமை உருபு - 'ஆல்'"],[9,"9","கோபம் தவிர்ப்போம், வேற்றுமை உருபு - 'கு'"],[10,"10","பேருழைப்பு, வேற்றுமை உருபு - 'இன்' மற்றும் 'இல்'"],[11,"11","எதிர்பாராததை எதிர்பார்ப்போம், வேற்றுமை உருபு - 'அது'"],[12,"12","அன்பிற்குரிய குட்டிப்பையன், வேற்றுமை உருபு - 'இட'"],[13,"13","உலகம் பார்வையால் ஆனது, விளி வேற்றுமை"],[14,"14","பெருமைக்குரிய தமிழ்மொழி"],[15,"15","தமிழ் அமுது"],[16,"16","சித்திரைப் போற்றுவோம்"],[17,"17","தஞ்சை பெரிய கோயில்"],[18,"18","மாமல்லபுரம்"],[19,"19","கீழடி"],[20,"20","ஆதிச்சநல்லூர்"]],"NILAI 7":[[1,"1","மதுரை"],[2,"2","தஞ்சாவூர்"],[3,"3","கன்னியாகுமரி"],[4,"4","தயார்படுத்துதல்"],[5,"5","தமிழ்த்திரைப்படத்தின் வரலாறு"],[6,"6","சித்தன்னவாசல்"],[7,"7","கர்நாடக இசை"],[8,"8","நிலாத்தமிழர் மயில்சாமி அண்ணாதுரை"],[9,"9","இசைப்புயல் ஏ. ஆர். ரகுமான்"],[10,"10","சர்.சி.வி இராமன்"],[11,"11","கூட்டுவினை பயன்பாடு"]],"NILAI 8":[[1,"1","அறிமுகம், பெயரெச்சம் உரையாடல்"],[2,"2","பெயரெச்சம்"],[3,"3","கதை - உண்மையான குற்றவாளி, வினையெச்சம்"],[4,"4","வினையெச்ச பயிற்சி"],[5,"5","பேசும் செடி, வினைமுற்று"],[6,"6","வினைமுற்று பயிற்சி"],[7,"7","வெளிச்சம்"],[8,"8","பயிற்சி - தமிழ் மொழிபெயர்ப்பு"],[9,"9","கட்டுரை - உழவுத் தொழில்"],[10,"10","பயிற்சி"],[11,"11","உடல் நலம் பேணுவோம் - கட்டுரை"],[12,"12","கட்டுரை"],[13,"13","பாரதியார் பாடல்"],[14,"14","பயிற்சி"],[15,"15","இலக்கியம் - கலித்தொகை"],[16,"16","இலக்கியம்"],[17,"17","சிறுகதை"],[18,"18","பயிற்சி"],[19,"19","திரைப்படப் பாடல்கள்"],[20,"20","பயிற்சி"]],"MUNMAZHALAI":[[1,"1","பாட்டு பாட வா!"],[2,"2","என் குடும்பம்"],[3,"3","மீள்பார்வை 1"],[4,"4","விலங்குகள்"],[5,"5","சிங்கமும் எலியும்"],[6,"6","மீள்பார்வை 2"],[7,"7","வண்ணங்கள்"],[8,"8","என் வீட்டில்"],[9,"9","மீள்பார்வை 3"],[10,"10","தோசை அம்மா தோசை"],[11,"11","காகமும் நரியும்"],[12,"12","மீள்பார்வை 4"],[13,"13","எண்கள்"],[14,"14","உடல் உறுப்புகள்"],[15,"15","மீள்பார்வை 5"],[16,"16","குரங்கும் குல்லாய்க்காரரும்"],[17,"17","நிலா, மழை, நட்சத்திரம்"],[18,"18","மீள்பார்வை 6"],[19,"19","மீள்பார்வை 7"],[20,"20","மீள்பார்வை 8"]],"MAZHALAI":[[1,"1","என் வீட்டில்"],[2,"2","அம்மா இங்கே வா வா"],[3,"3","தாகம் தணிந்த காகம்"],[4,"4","என்ன பழம் வேண்டும்?"],[5,"5","எங்கள் ஊர்"],[6,"6","மீள்பார்வை - 1"],[7,"7","பள்ளிக்கூடம்"],[8,"8","ஓட்டப்பந்தயம்"],[9,"9","உடல் உறுப்புகள்"],[10,"10","நீங்கள் என்ன செய்வீர்கள்?"],[11,"11","வாரத்தின் நாட்கள்"],[12,"12","ஒன்று பட்டால் உண்டு வாழ்வு"],[13,"13","மீள்பார்வை - 2"],[14,"14","என் வீடு"],[15,"15","சின்னது பெரியது"],[16,"16","சாப்பிட வாருங்கள்"],[17,"17","புறாவும் எறும்பும்"],[18,"18","தோட்டம்"],[19,"19","பறவைகள் பலவிதம்"],[20,"20","மீள்பார்வை - 3"]]};
 var KG_LESSON_HEADER_ = ['Lesson_Key', 'Nilai', 'Row', 'Lesson_No', 'Lesson_Name', 'Image', 'Kahoot_URL', 'Status', 'Note', 'PDF_File_ID', 'PDF_Name', 'PDF_Updated', 'Imported_At', 'Imported_By'];
 var KG_ATTEMPT_HEADER_ = ['Date_Time', 'Day', 'Student_Email', 'APSID', 'Nilai', 'Class_Name', 'Lesson_Key', 'Lesson_Label', 'Attempt_No', 'Star', 'Source'];
 var KG_NAMES_HEADER_ = ['NILAI', 'ROW', 'LESSON_NO', 'LESSON_NAME', 'IMAGE', 'NOTE'];
@@ -21704,6 +21706,27 @@ function kgRead_(sh, header) {
   var vals = sh.getRange(1, 1, sh.getLastRow(), w).getValues(), head = vals[0].map(function (h) { return String(h || '').trim(); });
   var at = {}; header.forEach(function (h) { at[h] = head.indexOf(h); });
   return vals.slice(1).map(function (r) { var o = {}; header.forEach(function (h) { o[h] = at[h] > -1 ? r[at[h]] : ''; }); return o; });
+}
+
+/** r162: the built-in [row, no, name] for a Nilai row, or null. */
+function kgDefaultName_(nilai, row) { return (KG_DEFAULT_NAMES_[nilai] || []).filter(function (x) { return x[0] === Number(row); })[0] || null; }
+/** r162: fills blank LESSON_NAME cells of the names tab from KG_DEFAULT_NAMES_ (in memory + one write); typed names are never changed. Returns how many were filled. */
+function kgFillDefaultNames_(sh, rows) {
+  var n = 0;
+  rows.forEach(function (r) {
+    if (String(r.LESSON_NAME || '').trim()) return;
+    var dn = kgDefaultName_(kgNilaiKey_(r.NILAI), r.ROW); if (!dn) return;
+    r.LESSON_NAME = dn[2]; if (!String(r.LESSON_NO || '').trim()) r.LESSON_NO = dn[1];
+    if (!String(r.NOTE || '').trim()) r.NOTE = 'Built-in name (transcribed from the PDF 12/10) — please check';
+    n++;
+  });
+  if (n) {
+    var head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(function (h) { return String(h || '').trim(); });
+    var cols = KG_NAMES_HEADER_.map(function (h) { return head.indexOf(h); });
+    if (cols.every(function (c, i) { return c === i; })) sh.getRange(2, 1, rows.length, KG_NAMES_HEADER_.length).setValues(rows.map(function (r) { return KG_NAMES_HEADER_.map(function (h) { return r[h] === undefined ? '' : r[h]; }); }));
+    else cols.forEach(function (c, i) { if (c > -1 && /^(LESSON_NO|LESSON_NAME|NOTE)$/.test(KG_NAMES_HEADER_[i])) sh.getRange(2, c + 1, rows.length, 1).setValues(rows.map(function (r) { return [r[KG_NAMES_HEADER_[i]]]; })); });
+  }
+  return n;
 }
 
 /* ---------- PDF → links (pdf-lib) ---------- */
@@ -21761,7 +21784,8 @@ function importKahootGames(sessionToken, opts) {
     mv.slice(1).forEach(function (r) { var k = kgNilaiKey_(r[iN]); if (!k || seenN[k]) return; seenN[k] = 1; map.push({ nilai: k, fileId: kgDriveId_(r[iL]), pdfName: iP > -1 ? String(r[iP] || '').trim() : '' }); });
     var namesSh = src.getSheetByName(KG_.NAMES_TAB);
     if (!namesSh) { namesSh = src.insertSheet(KG_.NAMES_TAB); namesSh.getRange(1, 1, 1, KG_NAMES_HEADER_.length).setValues([KG_NAMES_HEADER_]).setFontWeight('bold'); namesSh.setFrozenRows(1); }
-    var names = {}; kgRead_(namesSh, KG_NAMES_HEADER_).forEach(function (r) { var k = kgNilaiKey_(r.NILAI), row = Number(r.ROW); if (k && row > 0) names[k + '|' + row] = r; });
+    var nameRows = kgRead_(namesSh, KG_NAMES_HEADER_), namesFilled = kgFillDefaultNames_(namesSh, nameRows);
+    var names = {}; nameRows.forEach(function (r) { var k = kgNilaiKey_(r.NILAI), row = Number(r.ROW); if (k && row > 0) names[k + '|' + row] = r; });
     var lsh = kgSheet_(KG_.LESSONS_SHEET, KG_LESSON_HEADER_), prev = kgRead_(lsh, KG_LESSON_HEADER_);
     var prevByFile = {}; prev.forEach(function (r) { (prevByFile[r.PDF_File_ID] = prevByFile[r.PDF_File_ID] || []).push(r); });
     var owner = {}; map.forEach(function (m) { if (m.fileId && !owner[m.fileId]) owner[m.fileId] = m.nilai; }); // OTHER → the Nilai that owns the same PDF
@@ -21772,7 +21796,7 @@ function importKahootGames(sessionToken, opts) {
       try {
         var file = DriveApp.getFileById(m.fileId); f.name = file.getName() || f.name; f.updated = file.getLastUpdated().toISOString();
         var old = prevByFile[m.fileId] || [];
-        if (!force && old.length && String(old[0].PDF_Updated) === f.updated && old.every(function (r) { return r.Status !== 'PDF_UNAVAILABLE'; })) {
+        if (!force && old.length && (kgIsDate_(old[0].PDF_Updated) ? old[0].PDF_Updated.toISOString() : String(old[0].PDF_Updated)) === f.updated && old.every(function (r) { return r.Status !== 'PDF_UNAVAILABLE'; })) {
           var seenRow = {}; f.links = [];
           old.forEach(function (r) { var row = Number(r.Row); if (!(row > 0) || seenRow[row] || r.Status === 'NO_LINK') return; seenRow[row] = 1; f.links.push({ row: row, url: String(r.Kahoot_URL || ''), ok: r.Status !== 'LINK_PROBLEM', problem: r.Status === 'LINK_PROBLEM' ? String(r.Note) : '' }); });
           f.links.sort(function (a, b) { return a.row - b.row; }); f.reused = true; return;
@@ -21795,7 +21819,8 @@ function importKahootGames(sessionToken, opts) {
           summary.push({ nilai: m.nilai, pdf: f ? f.name : m.pdfName, rows: keep.length, links: 0, named: 0, problems: 0, status: 'PDF_UNAVAILABLE', note: f ? f.error : 'No Drive link' });
           out = out.concat(rows); return;
         }
-        f.links.forEach(function (l) { rows.push(base(l.row, l.url, l.ok ? 'OK' : 'LINK_PROBLEM', l.problem)); if (!nm(l.row) && nameKey === m.nilai) addNames.push([m.nilai, l.row, '', '', '', '']); });
+        f.links.forEach(function (l) { rows.push(base(l.row, l.url, l.ok ? 'OK' : 'LINK_PROBLEM', l.problem)); if (!nm(l.row) && nameKey === m.nilai) { var dn = kgDefaultName_(m.nilai, l.row); addNames.push([m.nilai, l.row, dn ? dn[1] : '', dn ? dn[2] : '', '', dn ? 'Built-in name (transcribed from the PDF 12/10) — please check' : '']);
+          if (dn) names[m.nilai + '|' + l.row] = { NILAI: m.nilai, ROW: l.row, LESSON_NO: dn[1], LESSON_NAME: dn[2], IMAGE: '' }; } });
         // lessons named in the names tab beyond the PDF's last link: shown as unavailable, never given another link
         Object.keys(names).forEach(function (k) { var p = k.split('|'); if (p[0] === nameKey && Number(p[1]) > f.links.length) rows.push(base(Number(p[1]), '', 'NO_LINK', 'No link in the PDF for this row')); });
         rows.sort(function (a, b) { return a[2] - b[2]; });
@@ -21813,7 +21838,7 @@ function importKahootGames(sessionToken, opts) {
       release();
       var bad = summary.filter(function (x) { return x.status !== 'READY'; }).length;
       return { ok: true, summary: summary, addedNameRows: addNames.length,
-        message: 'Imported ' + summary.length + ' Nilai — ' + (bad ? bad + ' need attention (see the table).' : 'all ready.') + (addNames.length ? ' ' + addNames.length + ' new row(s) were added to ' + KG_.NAMES_TAB + ' for lesson names.' : '') };
+        message: 'Imported ' + summary.length + ' Nilai — ' + (bad ? bad + ' need attention (see the table).' : 'all ready.') + (addNames.length ? ' ' + addNames.length + ' new row(s) were added to ' + KG_.NAMES_TAB + ' for lesson names.' : '') + (namesFilled ? ' ' + namesFilled + ' blank lesson name(s) were filled from the built-in list.' : '') };
     }, function (e) { release(); throw e; });
   } catch (e) { release(); throw e; }
 }
@@ -21833,7 +21858,7 @@ function kgLessons_() {
       if (Number(r.Row) > 0) list.push({ key: String(r.Lesson_Key), row: Number(r.Row), no: String(r.Lesson_No || ''), name: String(r.Lesson_Name || ''), image: String(r.Image || ''),
         url: r.Status === 'OK' && KG_URL_RE_.test(String(r.Kahoot_URL)) ? String(r.Kahoot_URL) : '', status: String(r.Status), note: String(r.Note || ''), pdf: String(r.PDF_Name || '') });
       else list.pdfDown = true;
-      if (String(r.Imported_At) > out.importedAt) out.importedAt = String(r.Imported_At);
+      var at = kgTs_(r.Imported_At); if (at > out.importedAt) out.importedAt = at; // r162: a Date cell (Sheets / Azure copy) → APS time text
     });
     Object.keys(out.byNilai).forEach(function (k) { var l = out.byNilai[k]; out.byNilai[k] = { lessons: l.sort(function (a, b) { return a.row - b.row; }), pdfDown: !!l.pdfDown && !l.length }; });
   }

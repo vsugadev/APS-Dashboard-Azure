@@ -1,14 +1,14 @@
 {
   "copiedAt": "2026-12-10T00:00:00.000Z",
-  "from": "APS-Classroom-Dashboard (release r162 = r161 + 🎮 Kahoot Games tab: lessons from the Nilai PDFs, Kahoot name = APS ID, attempts + stars, Tamil Thadam points / badges; Code.gs, Dashboard.html and AzureBridge.gs)",
+  "from": "APS-Classroom-Dashboard (release r163 = r162 + Kahoot Games fixes: built-in lesson names fill blank names, newest Nilai answer wins, import time in APS time, varied pictures; Code.gs and Dashboard.html)",
   "files": {
     "Code.gs": {
-      "bytes": 2105613,
-      "md5": "db3cb4aff5188900c946f003c47e0fda"
+      "bytes": 2121305,
+      "md5": "cd0b7b9627c2509ebd7639bc83dc5cb1"
     },
     "Dashboard.html": {
-      "bytes": 1510977,
-      "md5": "a8ec69ef273ad14a4c5fd22de9d5064a"
+      "bytes": 1511657,
+      "md5": "63c87f546ad5e8581cb23fb25dee91c7"
     },
     "PdfLib.gs": {
       "bytes": 527280,

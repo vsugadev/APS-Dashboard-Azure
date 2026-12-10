@@ -150,12 +150,30 @@ t('staff: preview any Nilai, progress only for their classes; HM / Admin see the
   assert.ok(a.importStatus.find(x => x.nilai === 'NILAI 4').pdfDown);
   assert.strictEqual(get(T.bod).classes.length, 0, 'BOD: preview only');
 });
-t('Azure copy: getKahootGames and kgThadamStars_ need no Google service (sheets only)', async () => {
+t('Azure copy: getKahootGames and kgStarActivities_ need no Google service (sheets only)', async () => {
   const src = fs.readFileSync(__dirname + '/../Code.gs', 'utf8');
   const body = n => { const i = src.indexOf('function ' + n + '('); return src.slice(i, src.indexOf('\n}\n', i)); };
-  ['getKahootGames', 'kgLessons_', 'kgAttemptRows_', 'kgStatsFor_', 'kgThadamStars_', 'kgStudentNilai_', 'kgStaffCourses_'].forEach(n => assert.ok(!/DriveApp|UrlFetchApp|Classroom\./.test(body(n)), n));
+  ['getKahootGames', 'kgLessons_', 'kgAttemptRows_', 'kgStatsFor_', 'kgStarActivities_', 'kgStudentNilai_', 'kgStaffCourses_'].forEach(n => assert.ok(!/DriveApp|UrlFetchApp|Classroom\./.test(body(n)), n));
 });
 
+t('r162 fix: blank lesson names are filled from the built-in list (typed names / pictures kept); import time shown in APS time', async () => {
+  const sh = env.wb.getSheetByName('KAHOOT_GAME_LESSON_NAMES');
+  sh.data = sh.data.filter((r, i) => i === 0 || !(r[0] === 'NILAI 1' && Number(r[1]) === 3)).concat([['NILAI 1', 3, '', '', '', '']]); // a blank row, as the first import leaves it
+  sh.data = sh.data.map((r, i) => (i && r[0] === 'NILAI 1' && Number(r[1]) === 1) ? ['NILAI 1', 1, 1, 'உறவுகள் (typed)', 'family', 'teacher'] : r);
+  const r = J(await G.importKahootGames(T.admin, {}));
+  assert.ok(r.ok && /filled from the built-in list/.test(r.message), r.message);
+  const rows = sh.data.slice(1), row = (n, k) => rows.find(x => x[0] === n && Number(x[1]) === k);
+  assert.strictEqual(row('NILAI 1', 3)[3], 'வகுப்புக்கு வந்தேன்!'); assert.match(row('NILAI 1', 3)[5], /Built-in name/);
+  assert.deepStrictEqual(row('NILAI 1', 1).slice(3), ['உறவுகள் (typed)', 'family', 'teacher'], 'typed name, picture and note kept');
+  assert.strictEqual(row('NILAI 1', 2)[4], 'garden');
+  const g = J(G.getKahootGames(T.admin, { nilai: 'NILAI 1' }));
+  assert.strictEqual(g.lessons.find(l => l.row === 3).name, 'வகுப்புக்கு வந்தேன்!'); assert.strictEqual(g.lessons.find(l => l.row === 1).name, 'உறவுகள் (typed)');
+  assert.ok(g.lessons.every(l => l.name), 'every Nilai 1 lesson has a name now');
+  // Sheets turns the Imported_At text into a Date cell — the page still gets APS-time text, not "Thu Dec 10 2026 … GMT+0000"
+  const ls = env.wb.getSheetByName('KAHOOT_GAME_LESSONS'), col = G.KG_LESSON_HEADER_.indexOf('Imported_At');
+  ls.data.slice(1).forEach(x => { x[col] = new Date('2026-12-10T21:32:46Z'); }); env.ctx.CacheService.getScriptCache().remove('kg_lessons_v1');
+  assert.strictEqual(J(G.getKahootGames(T.admin, { nilai: 'NILAI 1' })).importedAt, '2026-12-10 16:32:46');
+});
 (async () => {
   let pass = 0;
   for (const [n, f] of tests) { try { await f(); pass++; console.log('ok  ' + n); } catch (e) { console.error('FAIL ' + n + '\n' + (e && e.stack || e)); process.exitCode = 1; } }

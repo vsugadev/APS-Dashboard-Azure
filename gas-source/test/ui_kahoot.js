@@ -17,7 +17,7 @@ const cs = env.wb.insertSheet('Courses'); cs.data[0] = new Array(18).fill('h');
   .forEach((c, i) => { const row = new Array(18).fill(''); row[0] = c.id; row[17] = JSON.stringify(c); cs.data[i + 1] = row; });
 const tok = (email, role) => { const k = 'tok_' + email; env.cache['aps_sess_' + k] = JSON.stringify({ email, role }); return k; };
 const T = { admin: tok('info' + DOM, 'admin'), student: tok('migali_aps3427' + DOM, 'student'), teacher: tok('tone_aps801' + DOM, 'teacher') };
-env.wb.insertSheet('KAHOOT_GAME_APS_DASHBOARD').data = [['NILAI', 'KAHOOT_LINK', 'GOOGLE_DRIVE_LINK'], ['NILAI 1', 'APS_AssignmentLink_Nilai1.pdf', 'https://drive.google.com/file/d/' + ID.N1 + '/view']];
+env.wb.insertSheet('KAHOOT_GAME_APS_DASHBOARD').data = [['NILAI', 'KAHOOT_LINK', 'GOOGLE_DRIVE_LINK'], ['NILAI 1', 'APS_AssignmentLink_Nilai1.pdf', 'https://drive.google.com/file/d/' + ID.N1 + '/view'], ['NILAI 3', 'APS_AssignmentLink_Nilai1.pdf', 'https://drive.google.com/file/d/' + ID.N1 + '/view']];
 const seed = fs.readFileSync(__dirname + '/kahoot/KAHOOT_GAME_LESSON_NAMES.csv', 'utf8').replace(/^﻿/, '').trim().split(/\r?\n/).map(l => { const out = []; let cur = '', q = false; for (const ch of l) { if (ch === '"') q = !q; else if (ch === ',' && !q) { out.push(cur); cur = ''; } else cur += ch; } out.push(cur); return out; });
 env.wb.insertSheet('KAHOOT_GAME_LESSON_NAMES').data = [seed[0]].concat(seed.slice(1).filter(r => r[0] === 'NILAI 1').map(r => [r[0], Number(r[1]), Number(r[2]), r[3], r[4], r[5]]));
 const acOn = () => { const sh = env.wb.insertSheet(G.AC_SHEET_); sh.data = [G.AC_HEADER_.slice(), ['student', 'kahootGames', 'Kahoot Games', 'TRUE', '', 'info' + DOM]]; delete env.cache[G.AC_CACHE_KEY_]; };
@@ -31,12 +31,12 @@ const acOn = () => { const sh = env.wb.insertSheet(G.AC_SHEET_); sh.data = [G.AC
     ['2026-12-06 10:20:00', '2026-12-06', 'migali_aps3427' + DOM, 'APS3427', 'NILAI 1', 'NILAI 1 - EA', 'NILAI 1|2', 'நிலை 1 : பாடம் 2 : காய்கறித் தோட்டம்', 1, 1, 'DASHBOARD']];
   const browser = await chromium.launch();
   const html = fs.readFileSync(__dirname + '/../Dashboard.html', 'utf8').replace(/<\?!?=.*?\?>/gs, 'null');
-  const calls = []; let passed = 0; const t = async (name, fn) => { await fn(); passed++; console.log('PASS', name); };
+  const calls = []; let passed = 0, slowNilai = ''; const t = async (name, fn) => { await fn(); passed++; console.log('PASS', name); };
   async function open(token, vp) {
     const ctx = await browser.newContext({ viewport: vp || { width: 1366, height: 1000 }, deviceScaleFactor: 2 }); const page = await ctx.newPage();
     const errors = []; page.on('pageerror', e => errors.push(e.message));
     await page.route(/^https:\/\/(?!aps\.test\/).*/, r => r.abort());
-    await page.exposeFunction('__gas', async (fn, args) => { calls.push(fn); try { const out = G[fn].apply(null, args); return JSON.stringify({ ok: out === undefined ? null : J(out) }); } catch (e) { return JSON.stringify({ err: e.message }); } });
+    await page.exposeFunction('__gas', async (fn, args) => { calls.push(fn); if (fn === 'getKahootGames' && slowNilai && args[1] && args[1].nilai === slowNilai) await new Promise(r => setTimeout(r, 1200)); try { const out = G[fn].apply(null, args); return JSON.stringify({ ok: out === undefined ? null : J(out) }); } catch (e) { return JSON.stringify({ err: e.message }); } });
     await page.addInitScript(() => { function runner(s, f) { return new Proxy({}, { get(_, p) { if (p === 'withSuccessHandler') return h => runner(h, f); if (p === 'withFailureHandler') return h => runner(s, h); if (p === 'withUserObject') return () => runner(s, f);
       return (...args) => { window.__gas(p, args).then(r => { r = JSON.parse(r); if ('err' in r) { f && f(new Error(r.err)); } else { s && s(r.ok); } }); }; } }); }
       window.google = { script: { run: runner(null, null), history: {}, url: { getLocation(cb) { cb({ parameter: {}, parameters: {} }); } } } };
@@ -97,6 +97,32 @@ const acOn = () => { const sh = env.wb.insertSheet(G.AC_SHEET_); sh.data = [G.AC
     await p.click('#tabKahoot'); await p.waitForSelector('#kgImportBtn');
     assert.match(await p.textContent('#kgBody'), /Ready|Names to fill/);
     await clean(p); await p.locator('#kgImportBtn').scrollIntoViewIfNeeded(); await p.screenshot({ path: out('admin_import') });
+    assert.deepStrictEqual(S.errors, []); await S.ctx.close();
+  });
+  await t('r162 fix: switching Nilai quickly shows the Nilai picked last (a slower, older answer is ignored); import time in APS time', async () => {
+    const S = await open(T.admin), p = S.page;
+    await p.click('#tabKahoot'); await p.waitForSelector('.kg-card');
+    assert.ok(!/GMT|Coordinated Universal Time/.test(await p.textContent('#kgBody')), 'no raw UTC date');
+    slowNilai = 'NILAI 3';
+    await p.selectOption('#kgNilai', 'NILAI 3'); await p.waitForTimeout(100);
+    await p.selectOption('#kgNilai', 'NILAI 1');
+    await p.waitForTimeout(1800); // the slow NILAI 3 answer has arrived by now
+    assert.strictEqual(await p.$eval('#kgNilai', s => s.value), 'NILAI 1');
+    assert.match(await p.textContent('.kg-hero'), /நிலை 1/);
+    assert.match(await p.textContent('.kg-card[data-kg-key="NILAI 1|2"]'), /நிலை 1 : பாடம் 2/);
+    await p.click('.kg-card[data-kg-key="NILAI 1|2"]'); await p.waitForSelector('#kgModal.open');
+    assert.match(await p.textContent('#kgModalSub'), /நிலை 1 : பாடம் 2/);
+    slowNilai = ''; assert.deepStrictEqual(S.errors, []); await S.ctx.close();
+  });
+  await t('r162 fix: lessons without a name still get different pictures', async () => {
+    const sh = env.wb.getSheetByName('KAHOOT_GAME_LESSONS'), col = G.KG_LESSON_HEADER_.indexOf('Lesson_Name');
+    sh.data.slice(1).forEach(x => { if (x[1] === 'NILAI 3') x[col] = ''; }); env.ctx.CacheService.getScriptCache().remove('kg_lessons_v1');
+    const S = await open(T.admin), p = S.page;
+    await p.click('#tabKahoot'); await p.waitForSelector('.kg-card'); await p.selectOption('#kgNilai', 'NILAI 3');
+    await p.waitForFunction(() => /நிலை 3/.test(document.querySelector('.kg-hero').textContent));
+    const pics = await p.$$eval('.kg-card svg', a => a.slice(0, 6).map(x => x.innerHTML));
+    assert.ok(new Set(pics).size >= 5, 'pictures differ');
+    await clean(p); await p.screenshot({ path: out('noname_pictures') });
     assert.deepStrictEqual(S.errors, []); await S.ctx.close();
   });
   await browser.close();
