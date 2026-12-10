@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="ta"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kahoot Games mockup</title>
+<style>
+:root{--maroon:#6d1b1b;--maroon2:#8e2a1e;--saffron:#f4a51c;--gold:#ffcf5a;--ink:#202124;--muted:#5f6368;--line:#e3e6ec;--bg:#f6f8fc;--card:#fff;--green:#188038;--kahoot:#46178f}
+*{box-sizing:border-box}body{margin:0;font-family:"Noto Sans Tamil","Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--ink)}
+.hdr{background:linear-gradient(90deg,var(--maroon),var(--maroon2));color:#fff;padding:10px 20px;display:flex;align-items:center;gap:14px}
+.hdr .t{font-weight:700;font-size:18px}.hdr .s{font-size:12px;opacity:.85}.hdr .me{margin-left:auto;font-size:13px;background:rgba(255,255,255,.14);padding:6px 10px;border-radius:16px}
+.thoranam{height:8px;background:repeating-linear-gradient(90deg,#2e7d32 0 14px,var(--saffron) 14px 28px)}
+.tabs{display:flex;gap:6px;padding:10px 16px 0;background:#fff;border-bottom:1px solid var(--line);overflow-x:auto}
+.tab{padding:9px 14px;border:1px solid var(--line);border-bottom:none;border-radius:10px 10px 0 0;font-size:13px;color:var(--muted);background:#f8f9fb;white-space:nowrap}
+.tab.on{background:#fff;color:var(--kahoot);font-weight:700;border-color:#d7cbea;box-shadow:inset 0 3px 0 var(--kahoot)}
+.wrap{max-width:1240px;margin:0 auto;padding:18px 20px 40px}
+.hero{display:flex;flex-wrap:wrap;align-items:center;gap:14px;background:linear-gradient(120deg,#46178f,#6b2fb3 60%,#8e4fd1);color:#fff;border-radius:16px;padding:18px 20px;position:relative;overflow:hidden}
+.hero h1{margin:0;font-size:22px}.hero .ta{font-size:15px;opacity:.92}.hero p{margin:4px 0 0;font-size:13px;opacity:.9}
+.hero .dots{position:absolute;right:-30px;top:-30px;width:180px;height:180px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.18) 2px,transparent 3px) 0 0/14px 14px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto;z-index:1}
+.chip{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.35);padding:7px 11px;border-radius:20px;font-size:13px}
+.chip b{font-family:Consolas,monospace;letter-spacing:.3px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:16px 0 12px}
+.f{border:1px solid var(--line);background:#fff;border-radius:18px;padding:6px 12px;font-size:13px;color:var(--muted)}.f.on{background:#efe7fb;border-color:#cdb7ef;color:var(--kahoot);font-weight:600}
+.search{margin-left:auto;border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:13px;min-width:230px;background:#fff;color:#999}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 1px 2px rgba(0,0,0,.05);position:relative;cursor:pointer;transition:transform .15s}
+.card:hover{transform:translateY(-2px);box-shadow:0 6px 16px rgba(70,23,143,.15)}
+.card .img{aspect-ratio:16/9;position:relative}.card .img svg{width:100%;height:100%;display:block}
+.badge{position:absolute;left:8px;top:8px;background:rgba(255,255,255,.92);color:var(--maroon);font-weight:700;font-size:11px;padding:3px 8px;border-radius:10px}
+.week{position:absolute;left:8px;bottom:8px;background:var(--saffron);color:#3b2400;font-weight:700;font-size:11px;padding:3px 8px;border-radius:10px;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.played{position:absolute;right:8px;bottom:8px;background:#e6f4ea;color:var(--green);font-size:11px;font-weight:600;padding:3px 8px;border-radius:10px}
+.body{padding:10px 12px 12px;display:flex;flex-direction:column;gap:4px;flex:1}
+.lbl{font-size:10.5px;letter-spacing:.8px;font-weight:700;color:var(--kahoot)}
+.ttl{font-size:15px;font-weight:700;line-height:1.35}.sub{font-size:12px;color:var(--muted)}
+.play{margin-top:auto;align-self:flex-start;background:var(--kahoot);color:#fff;border:none;border-radius:20px;padding:7px 16px;font-weight:700;font-size:13px}
+.card.thisweek{border:2px solid var(--saffron);box-shadow:0 0 0 4px #fff3d6}
+.card.off{cursor:default}.card.off .img{filter:grayscale(1) opacity(.55)}.card.off .play{background:#dadce0;color:#5f6368}
+.note{font-size:12px;color:var(--muted);margin:14px 2px 0}
+.stars{font-size:15px;letter-spacing:1px;color:#f4a51c}.stars .e{color:#dadce0}
+.meta{font-size:11.5px;color:var(--muted)}
+.sum{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}.sum div{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 14px;font-size:12px;color:var(--muted);min-width:150px}.sum b{display:block;font-size:20px;color:var(--ink)}
+.att{background:#fff8e1;border:1px solid #ffe08a;border-radius:10px;padding:8px 10px;font-size:12.5px;margin:4px 0 8px}
+.heat td.c{text-align:center;font-size:12px;letter-spacing:-1px;color:#f4a51c}.heat td.c.z{color:#dadce0}
+.td{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px}.bdg{display:inline-flex;flex-direction:column;align-items:center;gap:2px;width:118px;margin:6px;padding:10px 6px;border-radius:12px;border:1px solid var(--line);font-size:11.5px;text-align:center;background:#fbf8ff}.bdg i{font-style:normal;font-size:26px}.bdg.lock{opacity:.45;background:#fafafa}
+.feed{font-size:13px;margin:0;padding-left:0;list-style:none}.feed li{padding:6px 0;border-bottom:1px solid var(--line)}.feed .p{float:right;color:var(--green);font-weight:700}
+/* overlay */
+.ov{position:fixed;inset:0;background:rgba(32,33,36,.55);display:flex;align-items:center;justify-content:center;padding:16px;z-index:9}
+.dlg{background:#fff;border-radius:18px;max-width:440px;width:100%;overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,.35)}
+.dlg .img{aspect-ratio:16/9}.dlg .img svg{width:100%;height:100%;display:block}
+.dlg .in{padding:14px 18px 18px}
+.dlg h2{margin:2px 0 2px;font-size:13px;letter-spacing:1px;color:var(--kahoot)}.dlg .ttl{font-size:17px}
+.nick{margin:12px 0 8px;border:2px dashed #cdb7ef;background:#f7f2fe;border-radius:12px;padding:10px 12px;display:flex;align-items:center;gap:10px}
+.nick .k{font-size:12px;color:var(--muted)}.nick .v{font-family:Consolas,monospace;font-size:22px;font-weight:800;color:var(--kahoot);letter-spacing:.5px}
+.copy{margin-left:auto;border:1px solid #cdb7ef;background:#fff;color:var(--kahoot);border-radius:8px;padding:6px 10px;font-size:12px;font-weight:700}
+.steps{margin:6px 0 12px;padding-left:18px;font-size:13px;color:#3c4043;line-height:1.55}
+.acts{display:flex;gap:10px;justify-content:flex-end}
+.btn{border-radius:22px;padding:10px 18px;font-weight:700;font-size:14px;border:1px solid var(--line);background:#fff;color:#3c4043}
+.btn.go{background:var(--green);color:#fff;border-color:var(--green)}
+/* staff */
+.staff{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-top:14px}
+.staff select{padding:7px 10px;border-radius:8px;border:1px solid var(--line);font-size:13px}
+table{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:13px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left}th{background:#f8f9fb;color:var(--muted);font-weight:600}
+.ok{color:var(--green);font-weight:700}.warn{color:#b06000;font-weight:700}.bad{color:#c5221f;font-weight:700}
+.sect{margin:22px 0 8px;font-size:15px;font-weight:700}
+@media (max-width:600px){.sum{display:grid;grid-template-columns:1fr 1fr;gap:8px}.sum div{min-width:0;padding:8px 10px;font-size:11px}.sum b{font-size:16px}.hero .ta{font-size:13px}.hero p{display:none}.tabs{padding:6px 8px 0}.hdr .s,.hdr .me{display:none}.wrap{padding:12px}.hero{padding:14px}.hero h1{font-size:19px}.chips{margin-left:0}.grid{grid-template-columns:1fr 1fr;gap:10px}.ttl{font-size:13.5px}.lbl{font-size:9.5px}.search{min-width:0;width:100%}.body{padding:8px 9px 10px}.play{padding:6px 12px;font-size:12px}}
+</style></head><body>
+<div class="hdr"><div><div class="t">ஔவையார் பாடசாலை · APS Dashboard</div><div class="s">உலகின் முதல் மெய்நிகர்த் தமிழ்ப்பள்ளி</div></div><div class="me" id="me">Kavin · Student</div></div>
+<div class="thoranam"></div>
+<div class="tabs"><span class="tab">🏫 Classes</span><span class="tab">📚 Knowledge Base</span><span class="tab">👣 தமிழ்த் தடம்</span><span class="tab on">🎮 Kahoot Games · கஹூட் விளையாட்டுகள்</span><span class="tab">📝 Apply Leave</span></div>
+<div class="wrap" id="app"></div>
+<div id="ovHost"></div>
+<script>
+const P={sky:'#bfe3ff',grass:'#8bd17c',soil:'#a8744f',sun:'#ffd54a',skin:'#c68642',skin2:'#8d5524',hair:'#2b1a10'};
+const kid=(x,y,s,shirt)=>`<g transform="translate(${x},${y}) scale(${s})"><circle cx="0" cy="-22" r="7" fill="${P.skin}"/><path d="M-7 -24 a7 7 0 0 1 14 0 v-2 a7 6 0 0 0 -14 0z" fill="${P.hair}"/><rect x="-7" y="-15" width="14" height="16" rx="4" fill="${shirt}"/><rect x="-6" y="1" width="5" height="10" fill="#37474f"/><rect x="1" y="1" width="5" height="10" fill="#37474f"/></g>`;
+const bg=(a,b)=>`<defs><linearGradient id="g${a.slice(1)}${b.slice(1)}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="160" height="90" fill="url(#g${a.slice(1)}${b.slice(1)})"/>`;
+const sun=(x,y)=>`<circle cx="${x}" cy="${y}" r="9" fill="${P.sun}"/><circle cx="${x}" cy="${y}" r="13" fill="${P.sun}" opacity=".3"/>`;
+const flower=(x,y,c)=>`<g transform="translate(${x},${y})"><rect x="-1" y="0" width="2" height="22" fill="#2e7d32"/><path d="M1 12 q8 -6 10 2 q-8 2 -10 -2z" fill="#43a047"/>${[0,72,144,216,288].map(a=>`<ellipse cx="0" cy="-6" rx="4" ry="7" fill="${c}" transform="rotate(${a})"/>`).join('')}<circle r="3.5" fill="#ffca28"/></g>`;
+const SVG={
+ family:bg('#ffe9c7','#ffd9a0')+`<path d="M18 52 L48 30 L78 52 Z" fill="#c0392b"/><rect x="24" y="52" width="48" height="30" fill="#fff3e0"/><rect x="42" y="62" width="12" height="20" fill="#8d6e63"/>${kid(98,74,1.25,'#1e88e5')}${kid(122,74,1.25,'#d81b60')}${kid(110,80,.8,'#43a047')}<path d="M108 38 q2 -6 6 -2 q4 -4 6 2 q-6 8 -6 8 q0 0 -6 -8z" fill="#e53935"/>`,
+ garden:bg(P.sky,'#e8f7ff')+sun(138,16)+`<rect y="58" width="160" height="32" fill="${P.soil}"/>${[16,46,76,106,136].map((x,i)=>`<path d="M${x-6} 60 L${x} 82 L${x+6} 60 Z" fill="#fb8c00"/><path d="M${x} 60 l-6 -12 M${x} 60 l0 -14 M${x} 60 l6 -12" stroke="#2e7d32" stroke-width="3" stroke-linecap="round"/>`).join('')}<circle cx="30" cy="40" r="6" fill="#e53935"/><circle cx="122" cy="42" r="6" fill="#e53935"/><path d="M30 34 l0 -4 M122 36 l0 -4" stroke="#2e7d32" stroke-width="2"/>`,
+ school:bg('#e3f2fd','#bbdefb')+`<rect x="22" y="14" width="80" height="44" rx="3" fill="#1b5e20"/><rect x="22" y="14" width="80" height="44" rx="3" fill="none" stroke="#8d6e63" stroke-width="3"/><text x="62" y="44" font-size="20" text-anchor="middle" fill="#fff" font-family="Noto Sans Tamil">அ ஆ இ</text>${kid(126,80,1.3,'#fb8c00')}<rect x="10" y="74" width="100" height="6" fill="#8d6e63"/>`,
+ friends:bg('#fce4ec','#f8bbd0')+`${kid(60,80,1.6,'#5e35b1')}${kid(100,80,1.6,'#00897b')}<path d="M68 58 h24" stroke="${P.skin}" stroke-width="4" stroke-linecap="round"/><path d="M80 18 q4 -10 11 -4 q7 -6 11 4 q-11 14 -11 14 q0 0 -11 -14z" fill="#ec407a" transform="translate(-11,4)"/>`,
+ play:bg('#e8f5e9','#c8e6c9')+`<rect y="66" width="160" height="24" fill="${P.grass}"/>${kid(44,80,1.4,'#e53935')}${kid(116,80,1.4,'#1e88e5')}<circle cx="80" cy="58" r="9" fill="#fff"/><path d="M71 58 h18 M80 49 v18" stroke="#333" stroke-width="1.2"/>`,
+ review:bg('#fff8e1','#ffecb3')+`<path d="M30 30 q25 -8 50 0 v44 q-25 -8 -50 0z" fill="#fff" stroke="#8d6e63" stroke-width="2"/><path d="M80 30 q25 -8 50 0 v44 q-25 -8 -50 0z" fill="#fff" stroke="#8d6e63" stroke-width="2"/>${[40,48,56].map(y=>`<path d="M38 ${y} h34 M88 ${y} h34" stroke="#bdbdbd" stroke-width="2"/>`).join('')}<circle cx="116" cy="54" r="13" fill="rgba(255,255,255,.5)" stroke="#5d4037" stroke-width="4"/><path d="M125 63 l12 12" stroke="#5d4037" stroke-width="6" stroke-linecap="round"/><path d="M48 16 l3 6 6 1 -4 4 1 6 -6 -3 -6 3 1 -6 -4 -4 6 -1z" fill="#ffb300"/>`,
+ bus:bg(P.sky,'#e3f2fd')+sun(24,16)+`<rect y="70" width="160" height="20" fill="#9e9e9e"/><path d="M0 80 h160" stroke="#fff" stroke-width="2" stroke-dasharray="10 8"/><rect x="30" y="34" width="96" height="36" rx="8" fill="#fbc02d"/>${[38,58,78,98].map(x=>`<rect x="${x}" y="40" width="16" height="12" rx="2" fill="#e3f2fd"/>`).join('')}<circle cx="50" cy="72" r="7" fill="#263238"/><circle cx="106" cy="72" r="7" fill="#263238"/><circle cx="50" cy="72" r="3" fill="#bdbdbd"/><circle cx="106" cy="72" r="3" fill="#bdbdbd"/>`,
+ train:bg('#e0f7fa','#b2ebf2')+`<rect y="72" width="160" height="4" fill="#6d4c41"/>${[10,30,50,70,90,110,130,150].map(x=>`<rect x="${x}" y="76" width="6" height="4" fill="#6d4c41"/>`).join('')}<rect x="18" y="40" width="40" height="30" rx="4" fill="#e53935"/><rect x="62" y="44" width="34" height="26" rx="4" fill="#1e88e5"/><rect x="100" y="44" width="34" height="26" rx="4" fill="#43a047"/><rect x="24" y="30" width="10" height="12" fill="#424242"/><circle cx="30" cy="22" r="5" fill="#cfd8dc"/>${[30,48,72,88,110,126].map(x=>`<circle cx="${x}" cy="71" r="4" fill="#263238"/>`).join('')}`,
+ flowers:bg('#f3e5f5','#e1bee7')+`<rect y="72" width="160" height="18" fill="${P.grass}"/>${flower(34,52,'#ec407a')}${flower(66,46,'#ab47bc')}${flower(98,54,'#ff7043')}${flower(128,48,'#ffca28')}`,
+ colors:bg('#ffffff','#f5f5f5')+`${['#e53935','#fb8c00','#fdd835','#43a047','#1e88e5','#8e24aa'].map((c,i)=>`<path d="M20 78 A60 60 0 0 1 140 78" fill="none" stroke="${c}" stroke-width="7" transform="translate(${i*0},${i*7}) scale(1,${1-i*.0})" opacity=".95" style="transform-origin:80px 78px;transform:scale(${1-i*.11})"/>`).join('')}`,
+ beach:bg('#81d4fa','#e1f5fe')+sun(130,18)+`<path d="M0 54 q20 -6 40 0 t40 0 t40 0 t40 0 v12 H0z" fill="#29b6f6"/><path d="M0 64 H160 V90 H0z" fill="#ffe0b2"/><path d="M36 66 L44 40" stroke="#6d4c41" stroke-width="2"/><path d="M24 42 q20 -18 40 0z" fill="#e53935"/><path d="M90 76 l10 -8 10 8z" fill="#fb8c00"/><circle cx="120" cy="76" r="5" fill="#ffca28"/>`,
+ elephant:bg('#e8f5e9','#c8e6c9')+`<rect y="72" width="160" height="18" fill="${P.grass}"/><ellipse cx="86" cy="52" rx="34" ry="20" fill="#90a4ae"/><circle cx="52" cy="46" r="15" fill="#90a4ae"/><ellipse cx="60" cy="44" rx="9" ry="12" fill="#78909c"/><path d="M42 52 q-6 12 2 20" stroke="#90a4ae" stroke-width="7" fill="none" stroke-linecap="round"/><circle cx="47" cy="42" r="2" fill="#263238"/>${[66,80,98,112].map(x=>`<rect x="${x}" y="62" width="9" height="14" rx="3" fill="#90a4ae"/>`).join('')}<path d="M44 54 l-4 3" stroke="#fff" stroke-width="2"/>`,
+ tastes:bg('#fffde7','#fff9c4')+`<ellipse cx="44" cy="54" rx="18" ry="22" fill="#ffb300" transform="rotate(-20 44 54)"/><path d="M50 30 q6 -6 12 -2" stroke="#2e7d32" stroke-width="3" fill="none"/><circle cx="84" cy="58" r="14" fill="#cddc39"/><circle cx="84" cy="58" r="9" fill="#f0f4c3"/><path d="M110 70 q14 -36 28 0z" fill="#e53935"/><ellipse cx="124" cy="70" rx="16" ry="4" fill="#c62828"/>`,
+ hill:bg('#ffe0b2','#ffcc80')+sun(126,20)+`<path d="M0 80 L46 30 L80 62 L110 36 L160 80Z" fill="#6d8b3a"/><path d="M46 30 L56 42 L38 40Z" fill="#fff"/><path d="M0 80 H160 V90 H0z" fill="#8d6e63"/><path d="M78 80 q2 -16 10 -16 q8 0 10 16" fill="#c62828"/>`,
+ girl:bg('#fce4ec','#f8bbd0')+`${kid(80,80,1.8,'#ec407a')}<path d="M70 46 q-10 20 4 22 M90 46 q10 20 -4 22" stroke="${P.hair}" stroke-width="5" fill="none"/>${flower(112,40,'#ff7043').replace('height="22"','height="0"')}${flower(46,44,'#ab47bc').replace('height="22"','height="0"')}`,
+ shop:bg('#e3f2fd','#bbdefb')+`<rect x="24" y="34" width="112" height="46" fill="#fff"/>${[0,1,2,3,4,5,6].map(i=>`<path d="M${24+i*16} 22 h16 v14 a8 8 0 0 1 -16 0z" fill="${i%2?'#fff':'#e53935'}" stroke="#e53935"/>`).join('')}<rect x="34" y="50" width="40" height="24" fill="#ffe0b2"/><circle cx="44" cy="58" r="5" fill="#e53935"/><circle cx="58" cy="58" r="5" fill="#fbc02d"/><circle cx="66" cy="66" r="5" fill="#43a047"/><rect x="92" y="48" width="30" height="32" fill="#8d6e63"/>`,
+ run:bg('#e8f5e9','#dcedc8')+`<rect y="72" width="160" height="18" fill="${P.grass}"/><g transform="rotate(-12 60 70)">${kid(60,80,1.5,'#fb8c00')}</g><g transform="rotate(-12 110 70)">${kid(110,80,1.3,'#5e35b1')}</g><path d="M28 54 h14 M22 62 h16 M82 56 h12" stroke="#7cb342" stroke-width="3" stroke-linecap="round"/>`,
+ who:bg('#ede7f6','#d1c4e9')+`<circle cx="70" cy="40" r="16" fill="#5e35b1" opacity=".85"/><path d="M44 84 q26 -40 52 0z" fill="#5e35b1" opacity=".85"/><text x="118" y="58" font-size="44" font-weight="800" fill="#ffb300" text-anchor="middle" font-family="Arial">?</text>`,
+ talk:bg('#fff3e0','#ffe0b2')+`<rect x="18" y="20" width="62" height="46" rx="4" fill="#fff" stroke="#8d6e63" stroke-width="4"/><path d="M24 60 l16 -18 12 12 8 -8 14 14z" fill="#66bb6a"/><circle cx="64" cy="32" r="5" fill="#ffca28"/><path d="M96 22 h48 a6 6 0 0 1 6 6 v18 a6 6 0 0 1 -6 6 h-30 l-10 10 v-10 h-8 a6 6 0 0 1 -6 -6 v-18 a6 6 0 0 1 6 -6z" fill="#fff" stroke="#fb8c00" stroke-width="2"/><path d="M104 32 h32 M104 40 h22" stroke="#fb8c00" stroke-width="3" stroke-linecap="round"/>`,
+ fallback:bg('#ede7f6','#d1c4e9')+`<circle cx="80" cy="45" r="26" fill="#46178f"/><path d="M72 32 l20 13 -20 13z" fill="#fff"/><text x="80" y="84" font-size="10" text-anchor="middle" fill="#46178f" font-family="Noto Sans Tamil" font-weight="700">ஔவையார் பாடசாலை</text>`
+};
+const svg=k=>`<svg viewBox="0 0 160 90" xmlns="http://www.w3.org/2000/svg" role="img" aria-hidden="true">${SVG[k]||SVG.fallback}</svg>`;
+const L=[[1,'உறவுகள்','family'],[2,'காய்கறித் தோட்டம்','garden'],[3,'வகுப்புக்கு வந்தேன்!','school'],[4,'நல்ல நண்பர்கள்','friends'],[5,'நண்பர்களுடன் ஒரு விளையாட்டு','play'],[6,'மீள்பார்வை - 1','review'],[7,'வாகனங்கள் - 1','bus'],[7,'வாகனங்கள் - 2','train'],[8,'பூக்கள் - 1','flowers'],[9,'வண்ணங்கள்','colors'],[10,'கடற்கரைக்குப் போகலாம்','beach'],[11,'யானை பார்!','elephant'],[12,'சுவைகள்','tastes'],[13,'மீள்பார்வை - 2','review'],[14,'அண்ணாமலை அண்ணாமலை','hill'],[15,'மலர்விழி','girl'],[16,'கடைக்குப் போகலாம்','shop'],[17,'ஓடி விளையாடு பாப்பா','run'],[18,'இவர் யார் தெரியுமா?','who'],[19,'படம் பார்த்துப் பேசுவோம்','talk'],[20,'மீள்பார்வை - 3','review']];
+const ATT={0:[3,'12/06'],1:[2,'12/06'],3:[1,'11/22'],4:[1,'11/29'],5:[2,'12/05'],8:[1,'12/09']};
+const stars=n=>'<span class="stars">'+[1,2,3].map(k=>k<=Math.min(n,3)?'★':'<span class="e">★</span>').join('')+'</span>';
+const q=new URLSearchParams(location.search), mode=q.get('mode')||'student', nick='N1-EN-aps3123';
+function card(l,i){const wk=i===8, a=ATT[i], played=false, off=i===14&&mode!=='student'?false:(i===14);
+ return `<div class="card${wk?' thisweek':''}${off?' off':''}" data-i="${i}"><div class="img">${svg(l[2])}<span class="badge">பாடம் ${l[0]}</span>${wk?'<span class="week">⭐ This week · இந்த வாரம்</span>':''}${played?'<span class="played">✓ Played</span>':''}</div>
+ <div class="body"><span class="lbl">PRACTICE KAHOOT GAME</span><span class="ttl">${l[1]}</span><span class="sub">நிலை 1 : பாடம் ${l[0]}</span>${mode==='staff'?'':'<div>'+stars(a?a[0]:0)+' <span class="meta">'+(a?'Played '+a[0]+'× · last '+a[1]:'Not played yet')+'</span></div>'}${off?'<span class="sub" style="color:#c5221f">Kahoot Game currently unavailable</span><button class="play" disabled>Unavailable</button>':'<button class="play">▶ Play</button>'}</div></div>`;}
+function render(){
+ const staff=mode==='staff';
+ document.getElementById('me').textContent=staff?'Karuna · Head Master':'Kavin · Student';
+ let h=`<div class="hero"><div class="dots"></div><div style="z-index:1"><h1>🎮 Kahoot Games</h1><div class="ta">கஹூட் விளையாட்டுகள் — பாடம் தோறும் பயிற்சி</div><p>${staff?'Preview the practice games of any Nilai. Students see only their own Nilai.':'Practice each lesson with a fun Kahoot game. This week\'s lesson is marked ⭐.'}</p></div>
+ <div class="chips">${staff?'<span class="chip">Viewing: <b>NILAI 1</b></span><span class="chip">21 games</span>':'<span class="chip">📘 NILAI 1 · EN</span><span class="chip">Your Kahoot name: <b>'+nick+'</b></span>'}</div></div>`;
+ if(staff) h+=`<div class="staff"><b style="font-size:13px">Nilai</b><select><option>NILAI 1</option><option>NILAI 2</option><option>NILAI 3</option><option>MAZHALAI</option><option>MUNMAZHALAI</option></select><span style="font-size:12px;color:var(--muted)">Source: KAHOOT_GAME_APS_DASHBOARD → APS_AssignmentLink_Nilai1.pdf · imported 12/10/2026 9:12 PM</span><span style="margin-left:auto;font-size:12px" class="warn">1 game needs attention</span></div>`;
+ if(!staff) h+=`<div class="sum"><div>Lessons played<b>6 / 21</b></div><div>Stars earned<b>⭐ 10</b></div><div>Tamil Thadam points from Kahoot<b>+56</b></div><div>Last practice<b>12/09/2026</b></div></div>`;
+ h+=`<div class="bar"><span class="f on">All (21)</span><span class="f">⭐ This week</span><span class="f">🔁 மீள்பார்வை (3)</span><span class="f">Not played yet</span><span class="search">🔍 Search lesson…</span></div><div class="grid">${L.map(card).join('')}</div>
+ <div class="note">Kahoot opens in a new tab. Use your Kahoot name so your teacher can see your score. Games are listed in the same order as the lesson book.</div>`;
+ if(staff) h+=`<div class="sect">Class progress · NILAI 1 - EN (stars = practice attempts on different days, max ★★★)</div><table class="heat"><tr><th>Student</th><th>APS ID</th>${[1,2,3,4,5,6,'7-1','7-2',8].map(n=>'<th>பா '+n+'</th>').join('')}<th>Lessons</th><th>Last attempt</th></tr>
+ ${[['Kavin R','APS3123',[3,2,0,1,1,2,0,0,1],'12/09'],['Meera S','APS3140',[1,1,1,1,0,0,0,0,0],'12/05'],['Arjun K','APS3151',[0,0,0,0,0,0,0,0,0],'—'],['Nila P','APS3166',[3,3,3,2,2,1,1,1,1],'12/10']].map(r=>'<tr><td>'+r[0]+'</td><td>'+r[1]+'</td>'+r[2].map(v=>'<td class="c'+(v?'':' z')+'">'+(v?'★'.repeat(v):'·')+'</td>').join('')+'<td>'+r[2].filter(Boolean).length+'/21</td><td>'+r[3]+'</td></tr>').join('')}</table>`;
+ if(staff) h+=`<div class="sect">Admin · import status (from the Nilai PDFs)</div><table><tr><th>Nilai</th><th>PDF (Drive)</th><th>Rows</th><th>Links</th><th>Lesson names</th><th>Status</th><th>Imported</th></tr>
+ <tr><td>NILAI 1</td><td>APS_AssignmentLink_Nilai1.pdf</td><td>21</td><td>21</td><td>21 reviewed</td><td class="warn">1 link flagged (பாடம் 14)</td><td>12/10 9:12 PM</td></tr>
+ <tr><td>NILAI 2</td><td>APS_AssignmentLink_Nilai2.pdf</td><td>21</td><td>21</td><td>0 reviewed</td><td class="warn">Names to review</td><td>12/10 9:12 PM</td></tr>
+ <tr><td>NILAI 3</td><td>APS_AssignmentLink_Niali3.pdf</td><td>21</td><td>21</td><td>21 reviewed</td><td class="ok">Ready</td><td>12/10 9:12 PM</td></tr>
+ <tr><td>NILAI 8</td><td>APS_AssignmentLink_Nilai8.pdf</td><td>20</td><td>20</td><td>20 reviewed</td><td class="ok">Ready</td><td>12/10 9:12 PM</td></tr>
+ <tr><td>MAZHALAI</td><td>APS_AssignmentLink_Mazhalai.pdf</td><td>20</td><td>20</td><td>20 reviewed</td><td class="ok">Ready</td><td>12/10 9:12 PM</td></tr></table>`;
+ document.getElementById('app').innerHTML=h;
+ document.querySelectorAll('.card:not(.off)').forEach(c=>c.onclick=()=>openOv(+c.dataset.i));
+ if(q.get('ov')!==null) openOv(+q.get('ov'));
+}
+function openOv(i){const l=L[i];document.getElementById('ovHost').innerHTML=`<div class="ov"><div class="dlg" role="dialog" aria-modal="true"><div class="img">${svg(l[2])}</div><div class="in">
+ <h2>PRACTICE KAHOOT GAME</h2><div class="ttl">${l[1]}</div><div class="sub">நிலை 1 : பாடம் ${l[0]}</div>
+ <div class="att">${ATT[i]?'Attempt '+(ATT[i][0]+1)+' · you played this '+ATT[i][0]+'× (last '+ATT[i][1]+'). '+(ATT[i][0]<3?'Play again on another day to earn ★'+(ATT[i][0]+1)+'.':'All 3 stars earned — practise as often as you like!'):'First attempt — earns ★ and 5 Tamil Thadam points.'}</div><div class="nick"><div><div class="k">Kahoot Name · உங்கள் பெயர்</div><div class="v">${nick}</div></div><button class="copy">📋 Copy</button></div>
+ <ol class="steps"><li><b>Continue</b> opens the game in a new tab.</li><li>Type your Kahoot name exactly as shown.</li><li>Finish the game, then come back to this tab.</li></ol>
+ <div class="acts"><button class="btn">Cancel</button><button class="btn go">Continue ↗</button></div></div></div></div>`;}
+function thadam(){document.getElementById('me').textContent='Kavin · Student';document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',/தடம்/.test(t.textContent)));
+ document.getElementById('app').innerHTML=`<div class="hero" style="background:linear-gradient(120deg,#6d1b1b,#a0522d)"><div class="dots"></div><div style="z-index:1"><h1>👣 தமிழ்த் தடம் · Tamil Thadam</h1><p>Kahoot practice now adds points and badges to your Tamil learning journey.</p></div><div class="chips"><span class="chip">🌿 தமிழ் வளர்ச்சி · 312 points</span><span class="chip">🎮 Kahoot +56</span></div></div>
+ <div class="sect">Badges</div><div class="td">${[['🎮','Kahoot Starter','கஹூட் தொடக்கம்','First practice game',1],['🧭','Kahoot Explorer','கஹூட் ஆய்வாளர்','10 lessons practised',0],['⭐','Star Collector','நட்சத்திரச் சேகரிப்பாளர்','25 Kahoot stars',0],['🏆','Kahoot Champion','கஹூட் வீரர்','Every lesson of your Nilai',0],['🔁','Revision Hero','மீள்பார்வை வீரர்','All 3 மீள்பார்வை games',0]].map(b=>'<span class="bdg'+(b[4]?'':' lock')+'"><i>'+b[0]+'</i><b>'+b[1]+'</b>'+b[2]+'<span class="meta">'+(b[4]?'Earned 11/22':b[3])+'</span></span>').join('')}</div>
+ <div class="sect">Recent activity</div><div class="td"><ul class="feed"><li>🎮 Kahoot practice ★ — பூக்கள் - 1 <span class="meta">12/09</span><span class="p">+5</span></li><li>🎮 Kahoot practice ★★ — காய்கறித் தோட்டம் (2nd day) <span class="meta">12/06</span><span class="p">+3</span></li><li>🎮 Kahoot practice ★★★ — உறவுகள் (3rd day) <span class="meta">12/06</span><span class="p">+2</span></li><li>📝 Quiz completed — Lesson 8 quiz <span class="meta">12/05</span><span class="p">+5</span></li><li>🎯 Joined NILAI 1 - EN class <span class="meta">12/05</span><span class="p">+10</span></li></ul></div>`;}
+if(mode==='thadam') thadam(); else render();
+</script></body></html>

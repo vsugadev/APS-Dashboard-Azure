@@ -124,7 +124,7 @@ t('badges: earned on the date the milestone was reached (deterministic), recorde
   assert.ok(!b('READING_CHAMPION').earned && b('READING_CHAMPION').comingSoon && /coming soon/i.test(b('READING_CHAMPION').hint));
   assert.ok(!b('ATTENDANCE_STAR').earned && !b('ATTENDANCE_STAR').comingSoon && b('ATTENDANCE_STAR').hint, 'locked: encouraging hint only');
   F.get(); assert.strictEqual(sheet(F, 'TAMIL_THADAM_STUDENT_BADGES').length - 1, r.badgeCount, 'each earned badge recorded once');
-  const bs = F.env.wb.getSheetByName('TAMIL_THADAM_BADGES'); assert.strictEqual(bs.getLastRow() - 1, 14, 'default badges seeded');
+  const bs = F.env.wb.getSheetByName('TAMIL_THADAM_BADGES'); assert.strictEqual(bs.getLastRow() - 1, 18, 'default badges seeded');
   bs.appendRow(['FIVE_CLASSES', 'Five Classes', 'ஐந்து வகுப்புகள்', 'Joined 5 classes.', '✋', 'Keep going!', 'classes', 5, 'TRUE', 0]);
   bs.appendRow(['BROKEN', 'X', 'X', 'X', 'X', 'X', 'notAMetric', 1, 'TRUE', 0]);
   F.env.ctx.CacheService.getScriptCache().remove('td_badges_v1');

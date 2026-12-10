@@ -112,7 +112,9 @@ var AZURE_BRIDGE_CALLS_ = [
   'deleteExaminationAnnouncement', 'modifyExaminationAnnouncement', 'postExaminationAnnouncement', 'publishExaminationToCourses',
   'retryFailedExaminationPublish', 'generateAppreciationCertificate', 'generateTeacherAppreciationLetter',
   // r144: Admin Control → Head Master & Vice Principal Access (Admin / Super Admin; the role is decided here as for every call)
-  'saveHmVpAssignment', 'setHmVpAssignmentStatus', 'addDefaultHmVpAssignments'
+  'saveHmVpAssignment', 'setHmVpAssignmentStatus', 'addDefaultHmVpAssignments',
+  // r162: 🎮 Kahoot Games — a student's attempt (written here) and the Admin import from the Nilai PDFs (Drive + pdf-lib)
+  'recordKahootAttempt', 'importKahootGames'
 ];
 /** r133 — read screens that need Google services / locks Azure does not use yet (Phase 2 "still not on Azure"). */
 var AZURE_BRIDGE_READS_ = [

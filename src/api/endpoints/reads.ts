@@ -100,6 +100,9 @@ export const READS2: Record<string, string[]> = {
     'searchTamilThadamStudents',
     'getTamilThadam' // v0.31.0: was read through Apps Script
   ],
+  'Kahoot Games': [
+    'getKahootGames' // v0.56.0 (Apps Script r162): lessons + attempts from the main workbook copy
+  ],
   // v0.31.0 (speed): screens that went to Apps Script although they need no Google service beyond the spreadsheets
   'Moved from Apps Script (v0.31.0)': [
     'getWeeklyPanelData',

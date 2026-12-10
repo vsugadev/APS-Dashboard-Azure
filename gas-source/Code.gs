@@ -18749,6 +18749,7 @@ var AC_CATALOG_ = [
   { key: 'directory.onboarding', parent: 'directory', label: 'Student Onboarding Status', cells: 'AYYYYYY' },
   { key: 'kb', label: '🎬 Knowledge Base – Videos', cells: 'AYYYYYY' },
   { key: 'tamilThadam', label: '👣 தமிழ்த் தடம் (Tamil Thadam)', cells: 'AYLLYLL' },
+  { key: 'kahootGames', label: '🎮 Kahoot Games (கஹூட் விளையாட்டுகள்)', cells: 'AYYYNYY' }, // r162: every role; Student OFF until an Admin switches it on (Access Control)
   { key: 'specialClasses', label: '🎓 சிறப்பு வகுப்புகள் (Special Classes)', cells: 'AYNNYNN' }, // r79: Student / Admin / Super Admin on; HM, Teacher (incl. VP / HM of a class), BOD, Authorized off until an Admin switches them on // r74: students (own journey); r75: Admin / Super Admin read-only look-up. Server checks the role on every call
   { key: 'classChange', label: '🔄 Class Change Requests', cells: 'AYYLYYL' },
   { key: 'assignClassroom', label: 'Assign Classroom', cells: 'AYLLLYL' },
@@ -21556,7 +21557,10 @@ var TD_TYPES_ = {
   PROJECT:     { pts: 20, icon: '🧩', label: 'Project completed', msg: 'Fantastic project work!', src: 'Google Classroom' },
   EXAM:        { pts: 10, icon: '🎓', label: 'Examination completed', msg: 'Well done for completing your examination!', src: 'Google Classroom' },
   APPRECIATION:{ pts: 20, icon: '💌', label: 'Appreciation certificate from your teacher', msg: 'Your teacher appreciated your effort — wonderful!', src: 'Appreciation Certificate' },
-  STREAK:      { pts: 25, icon: '🔥', label: 'Learning streak milestone', msg: 'Amazing learning streak! Keep the momentum going!', src: 'Attendance' }
+  STREAK:      { pts: 25, icon: '🔥', label: 'Learning streak milestone', msg: 'Amazing learning streak! Keep the momentum going!', src: 'Attendance' },
+  KAHOOT_STAR1:{ pts: 5,  icon: '🎮', label: 'Kahoot practice ★', msg: 'Great start — you practised this lesson with Kahoot!', src: 'Kahoot Games' }, // r162
+  KAHOOT_STAR2:{ pts: 3,  icon: '🎮', label: 'Kahoot practice ★★ (second day)', msg: 'Practising again on another day — wonderful!', src: 'Kahoot Games' },
+  KAHOOT_STAR3:{ pts: 2,  icon: '🎮', label: 'Kahoot practice ★★★ (third day)', msg: 'Three stars for this lesson — superb practice!', src: 'Kahoot Games' }
 };
 var TD_STREAK_MILESTONES_ = [4, 6, 10];
 var TD_LEVELS_ = [
@@ -21565,7 +21569,7 @@ var TD_LEVELS_ = [
   { min: 2000, icon: '👑', ta: 'தமிழ் சிறப்பு', en: 'Tamil Excellence' }
 ];
 /** Default badges (seeded into TAMIL_THADAM_BADGES; more can be added there later with any metric below). */
-var TD_METRICS_ = ['activities', 'classes', 'fullClasses', 'homework', 'onTime', 'quizzes', 'quizHigh', 'projects', 'exams', 'bestStreak', 'appreciations', 'points', 'speaking', 'reading', 'cultural', 'participation'];
+var TD_METRICS_ = ['activities', 'classes', 'fullClasses', 'homework', 'onTime', 'quizzes', 'quizHigh', 'projects', 'exams', 'bestStreak', 'appreciations', 'points', 'speaking', 'reading', 'cultural', 'participation', 'kahootLessons', 'kahootStars']; // r162: + Kahoot Games
 var TD_FUTURE_METRICS_ = ['speaking', 'reading', 'cultural', 'participation']; // no APS data source yet → "Coming Soon"
 var TD_BADGES_DEFAULT_ = [
   ['TAMIL_EXPLORER', 'Tamil Explorer', 'தமிழ் ஆய்வாளர்', 'Your very first Tamil Thadam activity.', '⭐', 'Join your Tamil class to begin your journey!', 'activities', 1],
@@ -21581,7 +21585,11 @@ var TD_BADGES_DEFAULT_ = [
   ['SPEAKING_STAR', 'Speaking Star', 'பேச்சு நட்சத்திரம்', 'Recognised for Tamil speaking.', '🎤', 'Coming soon — your confidence in Tamil is growing!', 'speaking', 10],
   ['READING_CHAMPION', 'Reading Champion', 'வாசிப்பு வீரர்', 'Completed Tamil reading activities.', '📖', 'Keep enjoying Tamil reading — this badge is coming soon!', 'reading', 5],
   ['CULTURAL_STAR', 'Cultural Star', 'கலாச்சார நட்சத்திரம்', 'Took part in APS Tamil cultural activities.', '🎭', 'Cultural activities are coming soon — a celebration awaits!', 'cultural', 1],
-  ['ACHIEVEMENT_STAR', 'Tamil Achievement Star', 'தமிழ் சாதனை நட்சத்திரம்', 'Reached 1,000 Tamil Thadam points.', '🏆', 'Your journey is growing — keep going!', 'points', 1000]
+  ['ACHIEVEMENT_STAR', 'Tamil Achievement Star', 'தமிழ் சாதனை நட்சத்திரம்', 'Reached 1,000 Tamil Thadam points.', '🏆', 'Your journey is growing — keep going!', 'points', 1000],
+  ['KAHOOT_STARTER', 'Kahoot Starter', 'கஹூட் தொடக்கம்', 'Played your first Kahoot practice game.', '🎮', 'Open Kahoot Games and play a lesson!', 'kahootLessons', 1], // r162
+  ['KAHOOT_EXPLORER', 'Kahoot Explorer', 'கஹூட் ஆய்வாளர்', 'Practised 10 lessons with Kahoot.', '🧭', 'Every lesson you practise brings you closer!', 'kahootLessons', 10],
+  ['KAHOOT_STAR_COLLECTOR', 'Star Collector', 'நட்சத்திரச் சேகரிப்பாளர்', 'Earned 25 Kahoot stars.', '⭐', 'Play a lesson again on another day to earn more stars!', 'kahootStars', 25],
+  ['KAHOOT_CHAMPION', 'Kahoot Champion', 'கஹூட் வீரர்', 'Practised 20 lessons with Kahoot.', '🏆', 'Keep practising lesson by lesson!', 'kahootLessons', 20]
 ];
 var TD_CACHE_SECONDS_ = 600;
 
@@ -21627,6 +21635,345 @@ function searchTamilThadamStudents(sessionToken, query) {
     });
   });
   return Object.keys(out).map(function (k) { return out[k]; }).sort(function (a, b) { return a.name.localeCompare(b.name); });
+}
+
+/* ==========================================================================
+ *  r162 — 🎮 KAHOOT GAMES (கஹூட் விளையாட்டுகள்)
+ *  One practice Kahoot game per lesson, for the student's own Nilai.
+ *  Sources (nothing hard-coded except the tab names):
+ *   - Spreadsheet = Script Property EXAM_QUIZ_MATERIAL_SHEET_ID (the same school sheet the Quiz Assignment
+ *     already uses; Code.gs default when unset). Tab KAHOOT_GAME_APS_DASHBOARD: NILAI | KAHOOT_LINK (PDF name) |
+ *     GOOGLE_DRIVE_LINK (the Nilai PDF in Drive).
+ *   - The Kahoot URL of each lesson = the link annotation of that lesson's row in the PDF (pdf-lib, PdfLib.gs):
+ *     annotations sorted top → bottom on the page = rows 1, 2, 3 … A row with two different links, or a link
+ *     that is not https://kahoot.it / kahoot.com, is never guessed — that lesson shows "currently unavailable".
+ *   - Lesson numbers / names / pictures: tab KAHOOT_GAME_LESSON_NAMES in the same spreadsheet (NILAI | ROW |
+ *     LESSON_NO | LESSON_NAME | IMAGE | NOTE), kept by APS admins (the PDFs' Tamil text cannot be extracted
+ *     reliably). The import adds an empty row for every new PDF row. A Nilai that shares its PDF with another
+ *     (OTHER → Mazhalai) uses that Nilai's names.
+ *  Storage (main workbook): KAHOOT_GAME_LESSONS (the imported cache the page reads; re-written by every import)
+ *  and KAHOOT_ATTEMPTS (one row per Continue pressed by a student).
+ *  Import: Admin / Super Admin, "Re-import from PDFs" (importKahootGames) — a PDF is read again only when
+ *  Drive says it changed (or "force"). Returns a Promise (pdf-lib); the Azure bridge waits for it.
+ *  Security: the student's Nilai always comes from their own active-AY class (server); a requested Nilai
+ *  or lesson outside it is ignored / refused. Staff may preview every Nilai. Kahoot name = the APSID from
+ *  the session's APS email (getAPSIdFromEmail). Access Control key: kahootGames.
+ *  Stars (per lesson): ★ first attempt, ★★ an attempt on a second day, ★★★ on a third day; same-day replays
+ *  add none; a repeat within KG_.REPEAT_MIN minutes is not counted again. Tamil Thadam: KAHOOT_STAR1/2/3
+ *  activities (+5 / +3 / +2) and metrics kahootLessons / kahootStars (badges in TAMIL_THADAM_BADGES).
+ * ========================================================================== */
+var KG_ = { SOURCE_TAB: 'KAHOOT_GAME_APS_DASHBOARD', NAMES_TAB: 'KAHOOT_GAME_LESSON_NAMES', LESSONS_SHEET: 'KAHOOT_GAME_LESSONS',
+  ATTEMPTS_SHEET: 'KAHOOT_ATTEMPTS', CACHE_KEY: 'kg_lessons_v1', CACHE_SECONDS: 600, REPEAT_MIN: 5, MAX_STARS: 3 };
+var KG_LESSON_HEADER_ = ['Lesson_Key', 'Nilai', 'Row', 'Lesson_No', 'Lesson_Name', 'Image', 'Kahoot_URL', 'Status', 'Note', 'PDF_File_ID', 'PDF_Name', 'PDF_Updated', 'Imported_At', 'Imported_By'];
+var KG_ATTEMPT_HEADER_ = ['Date_Time', 'Day', 'Student_Email', 'APSID', 'Nilai', 'Class_Name', 'Lesson_Key', 'Lesson_Label', 'Attempt_No', 'Star', 'Source'];
+var KG_NAMES_HEADER_ = ['NILAI', 'ROW', 'LESSON_NO', 'LESSON_NAME', 'IMAGE', 'NOTE'];
+var KG_URL_RE_ = /^https:\/\/(?:[a-z0-9-]+\.)*kahoot\.(?:it|com)\/[^\s<>"']*$/i;
+var KG_MSG_ = {
+  sheet: 'Kahoot Games are temporarily unavailable. Please try again later.',
+  pdf: 'Kahoot Games are currently unavailable for this Nilai. Please try again later.',
+  empty: 'No Kahoot Games are currently available for your Nilai.',
+  noClass: 'Kahoot Games open when you are in an active APS class.',
+  lesson: 'This Kahoot game is currently unavailable.'
+};
+
+/** "NILAI 1" / "MAZHALAI" / "MUNMAZHALAI" / "OTHER" — the same Nilai words as everywhere in the dashboard. */
+function kgNilaiKey_(v) { var s = String(v || '').trim(); return extractNilaiFromCourseName_(s) || s.toUpperCase().replace(/\s+/g, ' '); }
+function kgNilaiTa_(k) {
+  var m = /^NILAI (\d+)$/.exec(k); if (m) return 'நிலை ' + m[1];
+  return k === 'MAZHALAI' ? 'மழலை' : k === 'MUNMAZHALAI' ? 'முன்-மழலை' : /^THULIR/.test(k) ? 'துளிர்' : k;
+}
+function kgNilaiOrder_(k) { var i = NILAI_FILTER_OPTIONS.indexOf(k); return i < 0 ? 99 : i; }
+function kgDriveId_(v) {
+  var s = String(v || '').trim(), m = /\/d\/([A-Za-z0-9_-]{20,})/.exec(s) || /[?&]id=([A-Za-z0-9_-]{20,})/.exec(s);
+  return m ? m[1] : (/^[A-Za-z0-9_-]{20,}$/.test(s) ? s : '');
+}
+function kgSourceBook_() {
+  return openSpreadsheetByIdWithRetry_(getConfigString_(EXAMINATION_CONFIG.QUIZ_MATERIAL_SHEET_ID_PROP, EXAMINATION_CONFIG.QUIZ_MATERIAL_SHEET_ID_DEFAULT), '[Kahoot]');
+}
+/** Main-workbook sheet with its header (created only by Apps Script writes; reads never create sheets). */
+function kgSheet_(name, header) {
+  var ss = getWorkbook_(), sh = ss.getSheetByName(name);
+  if (!sh) { sh = ss.insertSheet(name); sh.getRange(1, 1, 1, header.length).setValues([header]).setFontWeight('bold'); sh.setFrozenRows(1); }
+  else ensureSheetHeader_(sh, header);
+  return sh;
+}
+/** Rows of a header sheet as objects (one read). Missing sheet → []. */
+function kgRead_(sh, header) {
+  if (!sh || sh.getLastRow() < 2) return [];
+  var w = Math.max(header.length, Math.min(sh.getLastColumn(), header.length + 6));
+  var vals = sh.getRange(1, 1, sh.getLastRow(), w).getValues(), head = vals[0].map(function (h) { return String(h || '').trim(); });
+  var at = {}; header.forEach(function (h) { at[h] = head.indexOf(h); });
+  return vals.slice(1).map(function (r) { var o = {}; header.forEach(function (h) { o[h] = at[h] > -1 ? r[at[h]] : ''; }); return o; });
+}
+
+/* ---------- PDF → links (pdf-lib) ---------- */
+/** Promise → [{ row, url, ok, problem }] in reading order (page by page, top to bottom). Link annotations only. */
+function kgLinksFromPdf_(base64) {
+  var L = examQpPdfLib_(), N = function (n) { return L.PDFName.of(n); };
+  return L.PDFDocument.load(base64, { updateMetadata: false, ignoreEncryption: true }).then(function (doc) {
+    var found = [];
+    doc.getPages().forEach(function (page, pi) {
+      var annots = page.node.Annots(); if (!annots) return;
+      for (var i = 0; i < annots.size(); i++) {
+        var a = annots.lookup(i); if (!a || typeof a.get !== 'function') continue;
+        var sub = a.get(N('Subtype')); if (!sub || String(sub) !== '/Link') continue;
+        var act = a.lookup(N('A')), uri = act && typeof act.get === 'function' && String(act.get(N('S'))) === '/URI' ? act.lookup(N('URI')) : null;
+        var url = uri && typeof uri.decodeText === 'function' ? String(uri.decodeText()).trim() : '';
+        var rect = a.lookup(N('Rect')), n = rect && typeof rect.asArray === 'function' ? rect.asArray().map(function (x) { return Number(x.asNumber ? x.asNumber() : x); }) : [];
+        if (n.length !== 4 || n.some(function (x) { return !isFinite(x); })) continue;
+        found.push({ page: pi, top: Math.max(n[1], n[3]), bottom: Math.min(n[1], n[3]), url: url });
+      }
+    });
+    found.sort(function (a, b) { return a.page - b.page || b.top - a.top; });
+    // one row per band of overlapping rectangles (a wrapped line can carry two rectangles with the same link)
+    var rows = [];
+    found.forEach(function (f) {
+      var last = rows[rows.length - 1], h = Math.max(1, f.top - f.bottom);
+      var overlap = last && last.page === f.page ? Math.min(last.top, f.top) - Math.max(last.bottom, f.bottom) : -1;
+      if (last && overlap > 0.5 * Math.min(h, last.top - last.bottom)) { if (last.urls.indexOf(f.url) < 0) last.urls.push(f.url); last.bottom = Math.min(last.bottom, f.bottom); return; }
+      rows.push({ page: f.page, top: f.top, bottom: f.bottom, urls: [f.url] });
+    });
+    return rows.map(function (r, i) {
+      var url = r.urls.length === 1 ? r.urls[0] : '';
+      var problem = r.urls.length > 1 ? 'TWO_LINKS_ONE_ROW' : !KG_URL_RE_.test(url) ? 'NOT_A_KAHOOT_LINK' : '';
+      return { row: i + 1, url: problem ? '' : url, ok: !problem, problem: problem };
+    });
+  });
+}
+
+/* ---------- import (Admin / Super Admin) ---------- */
+/** Re-import from PDFs. opts.force = read every PDF again. Promise → { ok, message, summary[] }. */
+function importKahootGames(sessionToken, opts) {
+  var s = apsRequireTabForToken_(sessionToken, 'kahootGames');
+  if (!isAdminRole_(s.role)) throw new Error('Only Admin / Super Admin can import the Kahoot Games.');
+  requireDashboardMutationPermission_({ email: s.email, role: s.role }, 'import the Kahoot Games');
+  var force = !!(opts && opts.force), by = normalizeEmail_(s.email), now = new Date();
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) throw new Error('Another import is running — please try again in a minute.');
+  var released = false, release = function () { if (!released) { released = true; try { lock.releaseLock(); } catch (e) { /* already free */ } } };
+  try {
+    var src = kgSourceBook_(), mapSh = src.getSheetByName(KG_.SOURCE_TAB);
+    if (!mapSh) throw new Error('The tab "' + KG_.SOURCE_TAB + '" was not found in the Kahoot spreadsheet.');
+    var mv = mapSh.getDataRange().getValues(), mh = (mv[0] || []).map(function (h) { return String(h || '').trim().toUpperCase(); });
+    var iN = mh.indexOf('NILAI'), iL = mh.indexOf('GOOGLE_DRIVE_LINK'), iP = mh.indexOf('KAHOOT_LINK');
+    if (iN < 0 || iL < 0) throw new Error('The tab "' + KG_.SOURCE_TAB + '" needs the NILAI and GOOGLE_DRIVE_LINK columns.');
+    var map = [], seenN = {};
+    mv.slice(1).forEach(function (r) { var k = kgNilaiKey_(r[iN]); if (!k || seenN[k]) return; seenN[k] = 1; map.push({ nilai: k, fileId: kgDriveId_(r[iL]), pdfName: iP > -1 ? String(r[iP] || '').trim() : '' }); });
+    var namesSh = src.getSheetByName(KG_.NAMES_TAB);
+    if (!namesSh) { namesSh = src.insertSheet(KG_.NAMES_TAB); namesSh.getRange(1, 1, 1, KG_NAMES_HEADER_.length).setValues([KG_NAMES_HEADER_]).setFontWeight('bold'); namesSh.setFrozenRows(1); }
+    var names = {}; kgRead_(namesSh, KG_NAMES_HEADER_).forEach(function (r) { var k = kgNilaiKey_(r.NILAI), row = Number(r.ROW); if (k && row > 0) names[k + '|' + row] = r; });
+    var lsh = kgSheet_(KG_.LESSONS_SHEET, KG_LESSON_HEADER_), prev = kgRead_(lsh, KG_LESSON_HEADER_);
+    var prevByFile = {}; prev.forEach(function (r) { (prevByFile[r.PDF_File_ID] = prevByFile[r.PDF_File_ID] || []).push(r); });
+    var owner = {}; map.forEach(function (m) { if (m.fileId && !owner[m.fileId]) owner[m.fileId] = m.nilai; }); // OTHER → the Nilai that owns the same PDF
+    var files = {}, jobs = [];
+    map.forEach(function (m) {
+      if (!m.fileId || files[m.fileId]) return;
+      var f = files[m.fileId] = { id: m.fileId, name: m.pdfName, updated: '', links: null, error: '' };
+      try {
+        var file = DriveApp.getFileById(m.fileId); f.name = file.getName() || f.name; f.updated = file.getLastUpdated().toISOString();
+        var old = prevByFile[m.fileId] || [];
+        if (!force && old.length && String(old[0].PDF_Updated) === f.updated && old.every(function (r) { return r.Status !== 'PDF_UNAVAILABLE'; })) {
+          var seenRow = {}; f.links = [];
+          old.forEach(function (r) { var row = Number(r.Row); if (!(row > 0) || seenRow[row] || r.Status === 'NO_LINK') return; seenRow[row] = 1; f.links.push({ row: row, url: String(r.Kahoot_URL || ''), ok: r.Status !== 'LINK_PROBLEM', problem: r.Status === 'LINK_PROBLEM' ? String(r.Note) : '' }); });
+          f.links.sort(function (a, b) { return a.row - b.row; }); f.reused = true; return;
+        }
+        var b64 = Utilities.base64Encode(file.getBlob().getBytes());
+        jobs.push(kgLinksFromPdf_(b64).then(function (links) { f.links = links; }, function (e) { f.error = 'PDF could not be read: ' + String(e && e.message || e).slice(0, 150); }));
+      } catch (eF) { f.error = 'PDF not reachable in Drive: ' + String(eF && eF.message || eF).slice(0, 150); }
+    });
+    return Promise.all(jobs).then(function () {
+      var out = [], addNames = [], summary = [], stamp = rosterTs_(now);
+      map.forEach(function (m) {
+        var f = files[m.fileId], nameKey = owner[m.fileId] || m.nilai, rows = [];
+        var nm = function (row) { return names[m.nilai + '|' + row] || names[nameKey + '|' + row] || null; };
+        var base = function (row, url, status, note) { var n = nm(row) || {};
+          return [m.nilai + '|' + row, m.nilai, row, String(n.LESSON_NO || '').trim(), String(n.LESSON_NAME || '').trim(), String(n.IMAGE || '').trim(), url, status, note, m.fileId, f ? f.name : m.pdfName, f ? f.updated : '', stamp, by]; };
+        if (!f || f.error || !f.links) {
+          var keep = (prevByFile[m.fileId] || []).filter(function (r) { return r.Nilai === m.nilai && r.Status !== 'PDF_UNAVAILABLE'; });
+          if (keep.length) keep.forEach(function (r) { rows.push(KG_LESSON_HEADER_.map(function (h) { return h === 'Note' ? 'Kept from the last import — ' + (f ? f.error : 'no Drive link') : r[h]; })); });
+          else rows.push(base(0, '', 'PDF_UNAVAILABLE', f ? f.error : 'No Drive link in ' + KG_.SOURCE_TAB));
+          summary.push({ nilai: m.nilai, pdf: f ? f.name : m.pdfName, rows: keep.length, links: 0, named: 0, problems: 0, status: 'PDF_UNAVAILABLE', note: f ? f.error : 'No Drive link' });
+          out = out.concat(rows); return;
+        }
+        f.links.forEach(function (l) { rows.push(base(l.row, l.url, l.ok ? 'OK' : 'LINK_PROBLEM', l.problem)); if (!nm(l.row) && nameKey === m.nilai) addNames.push([m.nilai, l.row, '', '', '', '']); });
+        // lessons named in the names tab beyond the PDF's last link: shown as unavailable, never given another link
+        Object.keys(names).forEach(function (k) { var p = k.split('|'); if (p[0] === nameKey && Number(p[1]) > f.links.length) rows.push(base(Number(p[1]), '', 'NO_LINK', 'No link in the PDF for this row')); });
+        rows.sort(function (a, b) { return a[2] - b[2]; });
+        var named = rows.filter(function (r) { return r[4]; }).length, problems = rows.filter(function (r) { return r[7] !== 'OK'; }).length;
+        summary.push({ nilai: m.nilai, pdf: f.name, rows: rows.length, links: f.links.filter(function (l) { return l.ok; }).length, named: named, problems: problems,
+          status: problems ? 'NEEDS_ATTENTION' : named < rows.length ? 'NAMES_TO_FILL' : 'READY', note: f.reused ? 'PDF unchanged since the last import' : 'PDF read' });
+        out = out.concat(rows);
+      });
+      // one write each: the cache sheet (replaced), new name rows (appended)
+      if (lsh.getLastRow() > 1) lsh.getRange(2, 1, lsh.getLastRow() - 1, KG_LESSON_HEADER_.length).clearContent();
+      if (out.length) lsh.getRange(2, 1, out.length, KG_LESSON_HEADER_.length).setValues(out);
+      if (addNames.length) namesSh.getRange(namesSh.getLastRow() + 1, 1, addNames.length, KG_NAMES_HEADER_.length).setValues(addNames);
+      try { CacheService.getScriptCache().remove(KG_.CACHE_KEY); } catch (eC) { /* expires */ }
+      console.log('[Kahoot] import by ' + by + ': ' + summary.map(function (x) { return x.nilai + ' ' + x.status + ' (' + x.rows + ')'; }).join(', '));
+      release();
+      var bad = summary.filter(function (x) { return x.status !== 'READY'; }).length;
+      return { ok: true, summary: summary, addedNameRows: addNames.length,
+        message: 'Imported ' + summary.length + ' Nilai — ' + (bad ? bad + ' need attention (see the table).' : 'all ready.') + (addNames.length ? ' ' + addNames.length + ' new row(s) were added to ' + KG_.NAMES_TAB + ' for lesson names.' : '') };
+    }, function (e) { release(); throw e; });
+  } catch (e) { release(); throw e; }
+}
+
+/* ---------- reads ---------- */
+/** The imported lessons, grouped by Nilai (cached 10 min; cleared by every import). */
+function kgLessons_() {
+  var cache = null;
+  try { cache = CacheService.getScriptCache(); var hit = cache.get(KG_.CACHE_KEY); if (hit) return JSON.parse(hit); } catch (e) { cache = null; }
+  var out = { byNilai: {}, importedAt: '', available: false };
+  var sh = getWorkbook_().getSheetByName(KG_.LESSONS_SHEET);
+  if (sh) {
+    out.available = true;
+    kgRead_(sh, KG_LESSON_HEADER_).forEach(function (r) {
+      var k = String(r.Nilai || ''); if (!k) return;
+      var list = out.byNilai[k] = out.byNilai[k] || [];
+      if (Number(r.Row) > 0) list.push({ key: String(r.Lesson_Key), row: Number(r.Row), no: String(r.Lesson_No || ''), name: String(r.Lesson_Name || ''), image: String(r.Image || ''),
+        url: r.Status === 'OK' && KG_URL_RE_.test(String(r.Kahoot_URL)) ? String(r.Kahoot_URL) : '', status: String(r.Status), note: String(r.Note || ''), pdf: String(r.PDF_Name || '') });
+      else list.pdfDown = true;
+      if (String(r.Imported_At) > out.importedAt) out.importedAt = String(r.Imported_At);
+    });
+    Object.keys(out.byNilai).forEach(function (k) { var l = out.byNilai[k]; out.byNilai[k] = { lessons: l.sort(function (a, b) { return a.row - b.row; }), pdfDown: !!l.pdfDown && !l.length }; });
+  }
+  try { if (cache) { var js = JSON.stringify(out); if (js.length < 95000) cache.put(KG_.CACHE_KEY, js, KG_.CACHE_SECONDS); } } catch (eP) { /* optional */ }
+  return out;
+}
+/** Every attempt row (one read), optionally only these emails. */
+function kgAttemptRows_(emails) {
+  var sh = getWorkbook_().getSheetByName(KG_.ATTEMPTS_SHEET), want = null;
+  if (emails) { want = {}; emails.forEach(function (e) { want[normalizeEmail_(e)] = true; }); }
+  return kgRead_(sh, KG_ATTEMPT_HEADER_).filter(function (r) { return !want || want[normalizeEmail_(r.Student_Email)]; });
+}
+/** { lessonKey: { n, stars, last, days[] } } for one student, from the given attempt rows. */
+function kgStatsFor_(rows, email) {
+  var out = {}; email = normalizeEmail_(email);
+  rows.forEach(function (r) {
+    if (normalizeEmail_(r.Student_Email) !== email) return;
+    var k = String(r.Lesson_Key), o = out[k] = out[k] || { n: 0, stars: 0, last: '', days: [] }, day = kgTs_(r.Date_Time).slice(0, 10) || kgDay_(r.Day);
+    o.n++; if (Number(r.Star) > o.stars) o.stars = Math.min(KG_.MAX_STARS, Number(r.Star));
+    if (day && o.days.indexOf(day) < 0) o.days.push(day);
+    var dt = kgTs_(r.Date_Time).slice(0, 16);
+    if (dt > o.last) o.last = dt;
+  });
+  return out;
+}
+/** 'yyyy-MM-dd HH:mm:ss' (APS time) of a sheet value — a Date (Sheets converted it) or the text we wrote. */
+function kgIsDate_(v) { return Object.prototype.toString.call(v) === '[object Date]' && !isNaN(v.getTime()); }
+function kgDay_(v) { return kgIsDate_(v) ? Utilities.formatDate(v, APS_TZ, 'yyyy-MM-dd') : String(v || '').slice(0, 10); }
+function kgTs_(v) { return kgIsDate_(v) ? rosterTs_(v) : String(v || ''); }
+/** Minutes between two kgTs_ texts (both APS time, so no time-zone guess). */
+function kgMinutes_(t) { var m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(t); return m ? Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5]) / 60000 : 0; }
+function kgLabel_(nilai, l) { return kgNilaiTa_(nilai) + ' : பாடம் ' + (l.no || l.row) + (l.name ? ' : ' + l.name : ''); }
+/** The Nilai rows the dashboard has for this class Nilai: its own, else OTHER, else none. */
+function kgResolve_(nilai, data) { return nilai && data.byNilai[nilai] ? nilai : data.byNilai.OTHER ? 'OTHER' : ''; }
+/** The student's own Nilai options (server-side, from their active-AY classes) → [{ nilai, className }]. */
+function kgStudentNilai_(email, data, courses) {
+  var out = [], seen = {};
+  courses.forEach(function (c) {
+    if (!courseNameMatches_(c.name) || !courseHasStudentEmail_(c, email)) return;
+    var k = kgResolve_(extractNilaiFromCourseName_(c.name), data); if (!k || seen[k]) return;
+    seen[k] = 1; out.push({ nilai: k, className: String(c.name) });
+  });
+  return out;
+}
+/** Classes whose progress this staff member may see (same scoping as the rest of the dashboard). */
+function kgStaffCourses_(s, courses) {
+  var email = normalizeEmail_(s.email), act = courses.filter(function (c) { return courseNameMatches_(c.name); });
+  if (isAdminRole_(s.role)) return act;
+  if (s.role === 'headmaster') return hmvpFilterCourses_({ role: s.role, email: email }, act);
+  if (s.role === 'teacher') return act.filter(function (c) { return userHasCourseAccess_(email, c); });
+  return [];
+}
+function kgPublic_(nilai, l, st) {
+  var x = st || { n: 0, stars: 0, last: '' };
+  return { key: l.key, row: l.row, no: l.no, name: l.name, label: kgLabel_(nilai, l), image: l.image, url: l.url, available: !!l.url, attempts: x.n, stars: x.stars, last: x.last };
+}
+/** 🎮 Kahoot Games screen. opts = { nilai?, courseId? } (staff only; a student's request is limited to their own Nilai). */
+function getKahootGames(sessionToken, opts) {
+  var s = apsRequireTabForToken_(sessionToken, 'kahootGames'), email = normalizeEmail_(s.email);
+  opts = opts || {};
+  var data;
+  try { data = kgLessons_(); } catch (e) { console.warn('[Kahoot] lessons unavailable: ' + (e && e.message)); return { ok: false, message: KG_MSG_.sheet }; }
+  var courses = readAllCoursesFromCache_(), student = s.role === 'student';
+  var nilaiList = Object.keys(data.byNilai).sort(function (a, b) { return kgNilaiOrder_(a) - kgNilaiOrder_(b) || (a < b ? -1 : 1); });
+  var out = { ok: true, role: s.role, student: student, admin: isAdminRole_(s.role), importedAt: data.importedAt, available: data.available };
+  if (!data.available || !nilaiList.length) { out.lessons = []; out.message = KG_MSG_.sheet; if (out.admin) out.importStatus = []; return out; }
+  if (student) {
+    var mine = kgStudentNilai_(email, data, courses);
+    out.kahootName = getAPSIdFromEmail(email);
+    out.nilaiOptions = mine.map(function (x) { return { nilai: x.nilai, label: kgNilaiTa_(x.nilai) }; });
+    if (!mine.length) { out.lessons = []; out.message = KG_MSG_.noClass; return out; }
+    var pick = mine.filter(function (x) { return x.nilai === String(opts.nilai || ''); })[0] || mine[0];
+    var stats = kgStatsFor_(kgAttemptRows_([email]), email), set = data.byNilai[pick.nilai];
+    out.nilai = pick.nilai; out.nilaiLabel = kgNilaiTa_(pick.nilai); out.className = pick.className.split('|')[0].trim();
+    out.lessons = set.lessons.map(function (l) { return kgPublic_(pick.nilai, l, stats[l.key]); });
+    if (set.pdfDown) out.message = KG_MSG_.pdf; else if (!out.lessons.length) out.message = KG_MSG_.empty;
+    var played = out.lessons.filter(function (l) { return l.attempts > 0; });
+    out.totals = { lessons: out.lessons.length, played: played.length, stars: played.reduce(function (t, l) { return t + l.stars; }, 0),
+      points: played.reduce(function (t, l) { return t + [0, 5, 8, 10][l.stars]; }, 0), last: played.reduce(function (t, l) { return l.last > t ? l.last : t; }, '') };
+    return out;
+  }
+  // staff: preview any Nilai; progress only for the classes they may see
+  var mineC = kgStaffCourses_(s, courses), wanted = kgNilaiKey_(opts.nilai);
+  var defN = mineC.map(function (c) { return kgResolve_(extractNilaiFromCourseName_(c.name), data); }).filter(Boolean)[0] || nilaiList[0];
+  var nilai = nilaiList.indexOf(wanted) > -1 ? wanted : defN, set2 = data.byNilai[nilai];
+  out.nilai = nilai; out.nilaiLabel = kgNilaiTa_(nilai);
+  out.nilaiOptions = nilaiList.map(function (k) { return { nilai: k, label: kgNilaiTa_(k) }; });
+  out.lessons = set2.lessons.map(function (l) { return kgPublic_(nilai, l, null); });
+  if (set2.pdfDown) out.message = KG_MSG_.pdf; else if (!out.lessons.length) out.message = 'No Kahoot Games are currently available for this Nilai.';
+  var classes = mineC.filter(function (c) { return kgResolve_(extractNilaiFromCourseName_(c.name), data) === nilai; })
+    .sort(function (a, b) { return naturalCompareJs_(a.name, b.name); });
+  out.classes = classes.map(function (c) { return { courseId: String(c.id), name: String(c.name).split('|')[0].trim() }; });
+  var cls = classes.filter(function (c) { return String(c.id) === String(opts.courseId || ''); })[0] || classes[0];
+  if (cls) {
+    var studs = (cls.students || []).filter(function (x) { return x && x.email; }), rows = kgAttemptRows_(studs.map(function (x) { return x.email; }));
+    out.courseId = String(cls.id);
+    out.progress = studs.map(function (x) {
+      var st = kgStatsFor_(rows, x.email), last = '';
+      Object.keys(st).forEach(function (k) { if (st[k].last > last) last = st[k].last; });
+      return { name: personDisplayNameServer_(x.name) || x.email.split('@')[0], apsId: getAPSIdFromEmail(x.email),
+        stars: set2.lessons.map(function (l) { return st[l.key] ? st[l.key].stars : 0; }), played: set2.lessons.filter(function (l) { return st[l.key]; }).length, last: last };
+    }).sort(function (a, b) { return naturalCompareJs_(a.name, b.name); });
+  }
+  if (out.admin) out.importStatus = nilaiList.map(function (k) {
+    var l = data.byNilai[k].lessons;
+    return { nilai: k, label: kgNilaiTa_(k), pdf: l[0] ? l[0].pdf : '', rows: l.length, links: l.filter(function (x) { return x.url; }).length,
+      named: l.filter(function (x) { return x.name; }).length, problems: l.filter(function (x) { return x.status !== 'OK'; }).length, pdfDown: data.byNilai[k].pdfDown };
+  });
+  return out;
+}
+
+/* ---------- attempts ---------- */
+/** Continue pressed on a lesson. Students only (staff previews are not recorded). req = { key }. */
+function recordKahootAttempt(sessionToken, req) {
+  var s = apsRequireTabForToken_(sessionToken, 'kahootGames'), email = normalizeEmail_(s.email);
+  if (s.role !== 'student') return { ok: true, recorded: false, preview: true };
+  var key = String(req && req.key || '').slice(0, 80);
+  if (!/^[^|]{1,40}\|\d{1,3}$/.test(key)) throw new Error(KG_MSG_.lesson);
+  var data = kgLessons_(), nilai = key.split('|')[0], mine = kgStudentNilai_(email, data, readAllCoursesFromCache_());
+  var own = mine.filter(function (x) { return x.nilai === nilai; })[0];
+  var lesson = own && data.byNilai[nilai] ? data.byNilai[nilai].lessons.filter(function (l) { return l.key === key; })[0] : null;
+  if (!own || !lesson || !lesson.url) throw new Error(KG_MSG_.lesson); // another Nilai's lesson, or no link — refused on the server
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) throw new Error('The dashboard is busy — your game is open; please try again in a moment.');
+  try {
+    var sh = kgSheet_(KG_.ATTEMPTS_SHEET, KG_ATTEMPT_HEADER_), rows = kgAttemptRows_([email]), now = new Date();
+    var st = kgStatsFor_(rows, email)[key] || { n: 0, stars: 0, last: '', days: [] }, day = Utilities.formatDate(now, APS_TZ, 'yyyy-MM-dd');
+    var lastMin = 0; rows.forEach(function (r) { if (String(r.Lesson_Key) === key) { var t = kgMinutes_(kgTs_(r.Date_Time)); if (t > lastMin) lastMin = t; } });
+    if (lastMin && kgMinutes_(rosterTs_(now)) - lastMin < KG_.REPEAT_MIN) return { ok: true, recorded: false, lesson: kgPublic_(nilai, lesson, st), note: 'Already counted a moment ago.' };
+    var star = st.days.indexOf(day) < 0 && st.days.length < KG_.MAX_STARS ? st.days.length + 1 : 0;
+    sh.getRange(sh.getLastRow() + 1, 1, 1, KG_ATTEMPT_HEADER_.length).setValues([[rosterTs_(now), day, email, getAPSIdFromEmail(email), nilai, own.className, key, kgLabel_(nilai, lesson), st.n + 1, star, 'DASHBOARD']]);
+    st.n++; if (star > st.stars) st.stars = star; st.last = rosterTs_(now).slice(0, 16); if (st.days.indexOf(day) < 0) st.days.push(day);
+    if (star) { try { CacheService.getScriptCache().remove('td_v1_' + email + '_' + tdCurrentAy_()); } catch (eC) { /* Tamil Thadam refreshes within its cache time */ } }
+    return { ok: true, recorded: true, star: star, points: [0, 5, 3, 2][star], lesson: kgPublic_(nilai, lesson, st) };
+  } finally { lock.releaseLock(); }
+}
+/** Tamil Thadam source: this student's star-earning attempts → [{ key, star, day, label }]. */
+function kgStarActivities_(email) {
+  return kgAttemptRows_([email]).filter(function (r) { return Number(r.Star) > 0; })
+    .map(function (r) { return { key: String(r.Lesson_Key), star: Math.min(KG_.MAX_STARS, Number(r.Star)), day: kgTs_(r.Date_Time).slice(0, 10) || kgDay_(r.Day), label: String(r.Lesson_Label || r.Lesson_Key) }; });
 }
 
 /* ----------------------------- academic year ----------------------------- */
@@ -21720,6 +22067,11 @@ function tdDerive_(email) {
     });
     sources.appreciation = true;
   } catch (eP) { console.warn('[TamilThadam] appreciation unavailable: ' + (eP && eP.message)); }
+  // 4) r162: Kahoot Games — each star earned on a lesson (★ first attempt, ★★ second day, ★★★ third day).
+  try {
+    kgStarActivities_(email).forEach(function (k) { add('KAHOOT|' + k.key + '|' + k.star, 'KAHOOT_STAR' + k.star, k.day, 'Kahoot practice ' + '★★★'.slice(0, k.star) + ' — ' + k.label); });
+    sources.kahoot = true;
+  } catch (eK) { console.warn('[TamilThadam] Kahoot Games unavailable: ' + (eK && eK.message)); }
   // de-duplicate by id (a source can list the same thing twice); one activity per id, ever
   var seen = {}; acts = acts.filter(function (a) { if (seen[a.id]) return false; seen[a.id] = 1; return true; });
   acts.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : a.id < b.id ? -1 : 1; });
@@ -21745,6 +22097,11 @@ function tdBadges_() {
       if (!r[0] || String(r[8]).toUpperCase() === 'FALSE' || TD_METRICS_.indexOf(String(r[6])) < 0 || !(Number(r[7]) > 0)) return;
       out.push({ id: String(r[0]), name: String(r[1]), ta: String(r[2]), desc: String(r[3]), icon: String(r[4]), hint: String(r[5]), metric: String(r[6]), threshold: Number(r[7]), order: Number(r[9]) || 99 });
     });
+    // r162: badges added to the defaults after this sheet was first seeded (Kahoot) — shown now, appended once
+    var ids = {}; sh.getRange(2, 1, Math.max(1, sh.getLastRow() - 1), 1).getValues().forEach(function (r) { ids[String(r[0])] = 1; });
+    var miss = TD_BADGES_DEFAULT_.map(function (b, i) { return b.concat(['TRUE', i + 1]); }).filter(function (b) { return !ids[b[0]]; });
+    miss.forEach(function (b) { out.push({ id: b[0], name: b[1], ta: b[2], desc: b[3], icon: b[4], hint: b[5], metric: b[6], threshold: b[7], order: b[9] }); });
+    if (miss.length) { try { sh.getRange(sh.getLastRow() + 1, 1, miss.length, TD_BADGE_HEADER_.length).setValues(miss); } catch (eW) { /* read-only copy (Azure): shown from the defaults */ } }
   } catch (eB) {
     console.warn('[TamilThadam] badge sheet unavailable, using defaults: ' + (eB && eB.message));
     out = TD_BADGES_DEFAULT_.map(function (b, i) { return { id: b[0], name: b[1], ta: b[2], desc: b[3], icon: b[4], hint: b[5], metric: b[6], threshold: b[7], order: i + 1 }; });
@@ -21753,7 +22110,7 @@ function tdBadges_() {
   try { cache.put('td_badges_v1', JSON.stringify(out), 3600); } catch (e) { /* optional */ }
   return out;
 }
-var TD_METRIC_OF_TYPE_ = { CLASS: 'classes', FULL_CLASS: 'fullClasses', HOMEWORK: 'homework', ON_TIME: 'onTime', QUIZ: 'quizzes', QUIZ_HIGH: 'quizHigh', PROJECT: 'projects', EXAM: 'exams', APPRECIATION: 'appreciations' };
+var TD_METRIC_OF_TYPE_ = { CLASS: 'classes', FULL_CLASS: 'fullClasses', HOMEWORK: 'homework', ON_TIME: 'onTime', QUIZ: 'quizzes', QUIZ_HIGH: 'quizHigh', PROJECT: 'projects', EXAM: 'exams', APPRECIATION: 'appreciations', KAHOOT_STAR1: 'kahootLessons' };
 /** Walks the year's activities in date order: totals, and the date each badge was earned (deterministic). */
 function tdScore_(acts, badges) {
   var m = { activities: 0, points: 0, bestStreak: 0 }, earned = {};
@@ -21763,6 +22120,7 @@ function tdScore_(acts, badges) {
     m.activities++; m.points += a.pts;
     if (TD_METRIC_OF_TYPE_[a.type]) m[TD_METRIC_OF_TYPE_[a.type]]++;
     if (a.type === 'STREAK') m.bestStreak = Math.max(m.bestStreak, Number(String(a.id).split('|')[2]) || 0);
+    if (/^KAHOOT_STAR/.test(a.type)) m.kahootStars++; // r162
     check(a.date);
   });
   return { metrics: m, earned: earned };

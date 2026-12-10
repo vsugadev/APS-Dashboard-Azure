@@ -23,6 +23,7 @@ export const AC_CATALOG: AcItem[] = [
   { key: 'directory.onboarding', parent: 'directory', label: 'Student Onboarding Status', cells: 'AYYYYYY' },
   { key: 'kb', label: '🎬 Knowledge Base – Videos', cells: 'AYYYYYY' },
   { key: 'tamilThadam', label: '👣 தமிழ்த் தடம் (Tamil Thadam)', cells: 'AYLLYLL' },
+  { key: 'kahootGames', label: '🎮 Kahoot Games (கஹூட் விளையாட்டுகள்)', cells: 'AYYYNYY' }, // v0.56.0 (r162)
   { key: 'specialClasses', label: '🎓 சிறப்பு வகுப்புகள் (Special Classes)', cells: 'AYNNYNN' },
   { key: 'classChange', label: '🔄 Class Change Requests', cells: 'AYYLYYL' },
   { key: 'assignClassroom', label: 'Assign Classroom', cells: 'AYLLLYL' },

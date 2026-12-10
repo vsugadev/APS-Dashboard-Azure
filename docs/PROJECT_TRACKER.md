@@ -28,7 +28,7 @@
 | Class Teacher Availability reminder email (Tue–Thu 7 PM ET, Fri 12 PM ET, from donotreply@) | `docs/AVAILABILITY_REMINDER_PLAN.md` | Agreed, not built |
 | "Not Available" dialog: Parent-Teacher Arranged / Need HM Support only, for teachers | same | Agreed, not built |
 | Runbook / architecture doc: record `NATIVE_WRITE` as it actually stands | — | To do |
-| Kahoot Games tab (lesson cards from the Nilai PDFs, Kahoot name, attempts + stars, Tamil Thadam points / badges) | `docs/KAHOOT_GAMES_PLAN.md` | **Analysis + mockups 12/10**; waiting for 8 decisions; not built |
+| Kahoot Games tab (lesson cards from the Nilai PDFs, Kahoot name, attempts + stars, Tamil Thadam points / badges) | `docs/KAHOOT_GAMES_PLAN.md`, Apps Script r162 + Azure v0.56.0 | **Built 12/10**, tested (kahoot 12/12, ui_kahoot 4/4, regression 112 + 3 known, Azure 279/279), saved to both folders; deploy after go-live with r161; then import, paste lesson names (seed CSV — check the transcribed names), test, switch Student on |
 | Temp Teacher: schedule-conflict check (Primary / On-Call / Temp Teacher at an overlapping time) + Added / Removed emails CC info@ (not admin@), fixed subjects | Apps Script r161 + Azure v0.55.4 | **Built 12/10**, saved to both project folders; deploy after go-live (Apps Script first, then Azure) |
 
 Scheduled reminders in the Claude session: Fri 12/11 (build day), Sat 12/12 (weekend test), Mon 12/14 (switch on), all at 10 AM ET.
@@ -37,6 +37,7 @@ Scheduled reminders in the Claude session: Fri 12/11 (build day), Sat 12/12 (wee
 
 | Version | Date | What |
 |---|---|---|
+| 0.56.0 (+ r162) | built 2026-12-10, not deployed | 🎮 Kahoot Games tab: lesson games from the Nilai PDFs, Kahoot name = APS ID, attempts + stars, Tamil Thadam points / badges |
 | 0.55.4 (+ r161) | built 2026-12-10, not deployed | Temp Teacher schedule-conflict check; notice CC info@ and fixed subjects |
 | 0.55.3 | 2026-12-09 | Override Attendance on Azure fixed; floating buttons hide while a dialog is open |
 | 0.55.2 | 2026-12-08 | Kural card redesign, full Online-now tooltip, one review button for students |

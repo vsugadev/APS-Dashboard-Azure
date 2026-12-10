@@ -1,14 +1,14 @@
 {
   "copiedAt": "2026-12-10T00:00:00.000Z",
-  "from": "APS-Classroom-Dashboard (release r161 = r160 + Temp Teacher schedule-conflict check and Added / Removed notice recipients / subjects; Code.gs and Dashboard.html)",
+  "from": "APS-Classroom-Dashboard (release r162 = r161 + 🎮 Kahoot Games tab: lessons from the Nilai PDFs, Kahoot name = APS ID, attempts + stars, Tamil Thadam points / badges; Code.gs, Dashboard.html and AzureBridge.gs)",
   "files": {
     "Code.gs": {
-      "bytes": 2074900,
-      "md5": "e7ac688fcd038e993f651320a12d2e47"
+      "bytes": 2105613,
+      "md5": "db3cb4aff5188900c946f003c47e0fda"
     },
     "Dashboard.html": {
-      "bytes": 1473970,
-      "md5": "78a38f6a4d130c7ac0d84e15801036eb"
+      "bytes": 1510977,
+      "md5": "a8ec69ef273ad14a4c5fd22de9d5064a"
     },
     "PdfLib.gs": {
       "bytes": 527280,
@@ -23,8 +23,8 @@
       "md5": "b6a5417adbb0a22730b0c4c8700266f2"
     },
     "AzureBridge.gs": {
-      "bytes": 101706,
-      "md5": "65f9ece745f64786744bfd41f08f8beb"
+      "bytes": 101879,
+      "md5": "2a895f56931a14b21ed86f758f9bc62a"
     }
   }
 }

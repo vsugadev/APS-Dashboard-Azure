@@ -2014,6 +2014,75 @@ mark.ad-hit { background:#fff3b0; padding:0 1px; border-radius:2px; }
 .td-results button.on { background:#e8f0fe; border-color:#1a73e8; color:#1a56c4; font-weight:700; }
 .td-ro { background:#e8f0fe; border:1px solid #c6dafc; color:#1a56c4; border-radius:10px; padding:9px 12px; font-size:13.5px; margin-bottom:12px; font-weight:600; }
 #tabTamilThadam { --acc:#b06000; --tint:#fff4e5; }
+/* r162: 🎮 Kahoot Games — playful, kid-friendly (own kg- classes; reuses .modal-overlay / .modal / .tcc-card / .gtr-btn) */
+#tabKahoot { --acc:#46178f; --tint:#efe7fb; position:relative; background:linear-gradient(90deg,#46178f,#8e24aa 55%,#e91e63); color:#fff !important; border-color:transparent !important; font-weight:700; box-shadow:0 2px 8px rgba(70,23,143,.35); }
+#tabKahoot:hover { filter:brightness(1.08); }
+#tabKahoot.active { box-shadow:0 0 0 3px #ffcf5a, 0 2px 10px rgba(70,23,143,.45); }
+#tabKahoot .kg-new { position:absolute; top:-8px; right:-6px; background:#ffcf5a; color:#3b2400; font-size:9.5px; font-weight:800; padding:2px 6px; border-radius:9px; letter-spacing:.4px; box-shadow:0 1px 3px rgba(0,0,0,.25); animation:kgPulse 1.8s ease-in-out infinite; }
+@keyframes kgPulse { 0%,100% { transform:scale(1); } 50% { transform:scale(1.12); } }
+@keyframes kgFloat { 0%,100% { transform:translateY(0) rotate(var(--r,0deg)); } 50% { transform:translateY(-6px) rotate(var(--r,0deg)); } }
+@keyframes kgPop { 0% { transform:scale(.6); opacity:0; } 60% { transform:scale(1.08); opacity:1; } 100% { transform:scale(1); } }
+@keyframes kgConf { 0% { transform:translate(0,0) rotate(0); opacity:1; } 100% { transform:translate(var(--x),var(--y)) rotate(540deg); opacity:0; } }
+#kgView { max-width:1240px; margin:0 auto; }
+.kg-hero { position:relative; overflow:hidden; border-radius:18px; padding:20px 22px; margin-bottom:14px; color:#fff; display:flex; flex-wrap:wrap; align-items:center; gap:14px;
+  background:radial-gradient(circle at 85% 20%, rgba(255,207,90,.35), transparent 40%), linear-gradient(120deg,#46178f,#6b2fb3 55%,#c2185b); }
+.kg-hero h2 { margin:0; font-size:26px; letter-spacing:.3px; } .kg-hero .kg-ta { font-size:16px; opacity:.95; } .kg-hero p { margin:4px 0 0; font-size:13.5px; opacity:.92; max-width:560px; }
+.kg-hero-t { z-index:1; flex:1 1 320px; }
+.kg-hero-pics { display:flex; gap:10px; z-index:1; flex:0 1 auto; }
+.kg-hero-pics span { width:92px; border-radius:12px; overflow:hidden; border:3px solid rgba(255,255,255,.85); box-shadow:0 6px 14px rgba(0,0,0,.25); background:#fff; animation:kgFloat 4s ease-in-out infinite; }
+.kg-hero-pics span:nth-child(2) { --r:4deg; animation-delay:.6s; } .kg-hero-pics span:nth-child(1) { --r:-5deg; } .kg-hero-pics span:nth-child(3) { --r:-2deg; animation-delay:1.2s; } .kg-hero-pics span:nth-child(4) { --r:5deg; animation-delay:1.8s; }
+.kg-hero-pics svg { display:block; width:100%; height:auto; }
+.kg-dots { position:absolute; left:-40px; bottom:-50px; width:200px; height:200px; border-radius:50%; background:radial-gradient(circle, rgba(255,255,255,.2) 2px, transparent 3px) 0 0/14px 14px; }
+.kg-chips { display:flex; gap:8px; flex-wrap:wrap; z-index:1; width:100%; }
+.kg-chip { background:rgba(255,255,255,.16); border:1px solid rgba(255,255,255,.4); padding:7px 12px; border-radius:20px; font-size:13px; }
+.kg-chip b { font-family:Consolas,Menlo,monospace; letter-spacing:.4px; color:#ffcf5a; font-size:14px; }
+.kg-sum { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin:0 0 12px; }
+.kg-sum div { background:#fff; border:1px solid var(--border); border-radius:14px; padding:10px 14px; font-size:12px; color:var(--muted, #5f6368); border-top:4px solid #8e24aa; }
+.kg-sum div:nth-child(2) { border-top-color:#f4a51c; } .kg-sum div:nth-child(3) { border-top-color:#188038; } .kg-sum div:nth-child(4) { border-top-color:#1e88e5; }
+.kg-sum b { display:block; font-size:22px; color:#202124; margin-top:2px; }
+.kg-bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:8px 0 12px; }
+.kg-bar select { padding:7px 10px; border-radius:10px; border:1px solid var(--border); font-size:13px; background:#fff; }
+.kg-f { border:1px solid var(--border); background:#fff; border-radius:18px; padding:6px 13px; font-size:13px; cursor:pointer; color:#3c4043; }
+.kg-f.on { background:#efe7fb; border-color:#cdb7ef; color:#46178f; font-weight:700; }
+.kg-search { margin-left:auto; border:1px solid var(--border); border-radius:12px; padding:8px 12px; font-size:13px; min-width:220px; }
+.kg-mini { font-size:12px; color:#5f6368; }
+.kg-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(215px,1fr)); gap:16px; }
+.kg-card { background:#fff; border:1px solid #e3e6ec; border-radius:16px; overflow:hidden; display:flex; flex-direction:column; cursor:pointer; box-shadow:0 1px 2px rgba(0,0,0,.06); transition:transform .18s ease, box-shadow .18s ease; outline:none; }
+.kg-card:hover, .kg-card:focus-visible { transform:translateY(-4px) rotate(-.4deg); box-shadow:0 10px 22px rgba(70,23,143,.18); }
+.kg-card:focus-visible { box-shadow:0 0 0 3px #8e24aa, 0 10px 22px rgba(70,23,143,.18); }
+.kg-card .kg-img { aspect-ratio:16/9; position:relative; overflow:hidden; }
+.kg-card .kg-img svg { width:100%; height:100%; display:block; transition:transform .35s ease; }
+.kg-card:hover .kg-img svg { transform:scale(1.07); }
+.kg-badge { position:absolute; left:8px; top:8px; background:rgba(255,255,255,.95); color:#6d1b1b; font-weight:800; font-size:11.5px; padding:3px 9px; border-radius:10px; }
+.kg-cb { padding:10px 12px 12px; display:flex; flex-direction:column; gap:4px; flex:1; }
+.kg-lbl { font-size:10.5px; letter-spacing:.9px; font-weight:800; color:#8e24aa; }
+.kg-ttl { font-size:15.5px; font-weight:700; line-height:1.35; color:#202124; }
+.kg-stars { color:#f4a51c; font-size:16px; letter-spacing:1px; } .kg-stars .kg-e { color:#dadce0; }
+.kg-play { margin-top:auto; align-self:flex-start; background:linear-gradient(90deg,#46178f,#8e24aa); color:#fff; border-radius:20px; padding:7px 16px; font-weight:800; font-size:13px; box-shadow:0 2px 6px rgba(70,23,143,.3); }
+.kg-card:hover .kg-play { background:linear-gradient(90deg,#188038,#34a853); }
+.kg-card.off { cursor:default; } .kg-card.off:hover { transform:none; box-shadow:0 1px 2px rgba(0,0,0,.06); } .kg-card.off .kg-img { filter:grayscale(1) opacity(.55); } .kg-play.off { background:#dadce0; color:#5f6368; box-shadow:none; }
+.kg-empty { text-align:center; font-size:15px; padding:22px; }
+.kg-ok { color:#188038; } .kg-warn { color:#b06000; } .kg-bad { color:#c5221f; }
+.kg-scroll { overflow-x:auto; }
+.kg-prog { width:100%; border-collapse:collapse; font-size:13px; } .kg-prog th, .kg-prog td { padding:6px 8px; border-bottom:1px solid var(--border); text-align:left; white-space:nowrap; }
+.kg-prog th { background:#f8f9fb; color:#5f6368; font-weight:600; } .kg-prog td.kg-c { color:#f4a51c; text-align:center; letter-spacing:-1px; } .kg-prog td.kg-c.z { color:#dadce0; }
+.modal.kg-dlg { max-width:440px; width:100%; padding:0; overflow:hidden; border-radius:18px; animation:kgPop .25s ease-out; }
+.kg-dlg .kg-mimg { aspect-ratio:16/9; } .kg-dlg .kg-mimg svg { width:100%; height:100%; display:block; }
+.kg-dlg .kg-in { padding:14px 18px 18px; }
+.kg-dlg h3 { margin:0; font-size:17px; } .kg-dlg .kg-lbl { display:block; margin-bottom:2px; }
+.kg-info { background:#fff8e1; border:1px solid #ffe08a; border-radius:10px; padding:8px 10px; font-size:12.5px; margin:10px 0 0; }
+.kg-nick { margin:12px 0 6px; border:2px dashed #cdb7ef; background:#f7f2fe; border-radius:12px; padding:10px 12px; display:flex; align-items:center; gap:10px; }
+.kg-nick .k { font-size:12px; color:#5f6368; } .kg-nick .v { font-family:Consolas,Menlo,monospace; font-size:24px; font-weight:800; color:#46178f; letter-spacing:.6px; }
+.kg-nick button { margin-left:auto; }
+.kg-steps { margin:8px 0 12px; padding-left:18px; font-size:13px; line-height:1.55; color:#3c4043; }
+.kg-acts { display:flex; gap:10px; justify-content:flex-end; flex-wrap:wrap; }
+.kg-go { background:#188038 !important; border-color:#188038 !important; color:#fff !important; font-weight:800; }
+.kg-conf { position:fixed; left:50%; top:40%; width:0; height:0; z-index:100000; pointer-events:none; }
+.kg-conf i { position:absolute; width:9px; height:12px; border-radius:2px; animation:kgConf 1.1s ease-out forwards; }
+@media (max-width:640px) { .kg-hero { padding:14px; } .kg-hero h2 { font-size:21px; } .kg-hero p { display:none; } .kg-hero-pics span { width:58px; border-width:2px; }
+  .kg-sum { grid-template-columns:1fr 1fr; } .kg-sum b { font-size:17px; } .kg-grid { grid-template-columns:1fr 1fr; gap:10px; } .kg-ttl { font-size:13.5px; } .kg-lbl { font-size:9px; }
+  .kg-cb { padding:8px 9px 10px; } .kg-search { min-width:0; width:100%; margin-left:0; } .kg-play { padding:6px 12px; font-size:12px; } }
+@media (prefers-reduced-motion: reduce) { #tabKahoot .kg-new, .kg-hero-pics span, .modal.kg-dlg, .kg-conf i { animation:none !important; } .kg-card, .kg-card .kg-img svg { transition:none; } .kg-card:hover { transform:none; } }
 /* r79 — 🎓 சிறப்பு வகுப்புகள் (Special Classes) */
 #tabSpecialClasses { --acc:#7c3aed; --tint:#f3e8fd; }
 #tabApplyLeave { --acc:#c26401; --tint:#fef3e6; } /* r94 */
@@ -2693,6 +2762,8 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
     <button class="view-tab" id="tabKb">Knowledge Base – Videos</button>
     <!-- r74: 👣 தமிழ்த் தடம் — students only (the server refuses every other role) -->
     <button class="view-tab" id="tabTamilThadam" style="display:none;" data-tooltip="Your own Tamil learning journey — points, achievements and milestones.">👣 தமிழ்த் தடம் <span class="td-tab-en">Tamil Thadam</span></button>
+    <!-- r162: 🎮 Kahoot Games — Access Control row kahootGames (every role; Student off until an Admin switches it on) -->
+    <button class="view-tab" id="tabKahoot" style="display:none;" data-tooltip="Practise every lesson with a fun Kahoot game — earn stars and Tamil Thadam points!">🎮 Kahoot Games <span class="td-tab-en">கஹூட்</span><span class="kg-new">NEW</span></button>
     <!-- r79: 🎓 சிறப்பு வகுப்புகள் — Access Control row specialClasses (Student / Admin / Super Admin on by default) -->
     <button class="view-tab" id="tabSpecialClasses" style="display:none;" data-tooltip="View special classes, training programs, workshops and other APS special programs.">🎓 சிறப்பு வகுப்புகள் <span class="td-tab-en">Special Classes</span></button>
     <!-- r85: 📚 Assignment Monitoring — Access Control row assignMon (Admin / Super Admin / HM by default) + class VP / HM; master ON/OFF in its Admin Control -->
@@ -2946,6 +3017,8 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
       <div id="tdResults" class="td-results" role="listbox" aria-label="Students"></div>
     </section>
     <div id="tdBody"><div class="td-loading">👣 Loading your Tamil Thadam…</div></div></div>
+  <!-- r162: 🎮 Kahoot Games -->
+  <div id="kgView" style="display:none;"><div id="kgBody"><div class="td-loading">🎮 Loading Kahoot Games…</div></div></div>
   <!-- r79: 🎓 சிறப்பு வகுப்புகள் (Special Classes) -->
   <!-- r85: 📚 Assignment Monitoring -->
   <!-- r114: 👩‍🏫 Volunteer/Teacher Management → Weekly Teacher Appreciation (Admin / Super Admin; BOD read-only — the server re-checks every call) -->
@@ -3188,6 +3261,15 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
     <div class="report-table-wrap"><table class="report-table" id="scEnrTable"><thead><tr><th>Name</th><th>APSID</th><th>Email</th><th>Role</th><th>Option</th><th>Status</th><th>Payment</th><th>Added</th></tr></thead><tbody></tbody></table></div>
     <div class="tcc-btns" style="justify-content:flex-end;"><button type="button" class="gtr-btn" id="scEnrClose">Close</button></div>
   </div></div>
+  <!-- r162: 🎮 Kahoot Games — Practice Kahoot Game confirmation -->
+  <div class="modal-overlay" id="kgModal" role="dialog" aria-modal="true" aria-labelledby="kgModalTitle">
+    <div class="modal kg-dlg"><div class="kg-mimg" id="kgModalImg"></div>
+      <div class="kg-in"><span class="kg-lbl">PRACTICE KAHOOT GAME</span><h3 id="kgModalTitle"></h3><div class="kg-mini" id="kgModalSub"></div>
+        <div class="kg-info" id="kgModalInfo" role="note"></div>
+        <div class="kg-nick" id="kgNickBox"><div><div class="k">Kahoot Name · உங்கள் பெயர்</div><div class="v" id="kgNick"></div></div><button type="button" class="gtr-btn" id="kgCopy">📋 Copy</button></div>
+        <ol class="kg-steps"><li><b>Continue</b> opens the game in a new tab.</li><li>Type your Kahoot name exactly as shown.</li><li>Finish the game, then come back to this tab.</li></ol>
+        <div class="kg-acts"><button type="button" class="gtr-btn" id="kgCancel">Cancel</button><button type="button" class="gtr-btn primary kg-go" id="kgGo">Continue ↗</button></div></div></div>
+  </div>
   <div class="modal-overlay" id="tdNoteModal" role="dialog" aria-modal="true" aria-labelledby="tdNoteTitle">
     <div class="modal td-note">
       <h3 id="tdNoteTitle">👣 தமிழ்த் தடம் – முக்கிய குறிப்பு</h3>
@@ -6530,6 +6612,209 @@ NO</textarea>
         .addSpecialClassEnrollments(sc.enrClass, { people: scEl_('scEnrPeople').value, option: scEl_('scEnrOption').value, status: scEl_('scEnrStatus').value, payment: scEl_('scEnrPay').value });
     }
 
+    /* r162: 🎮 Kahoot Games — practice Kahoot game per lesson (getKahootGames / recordKahootAttempt / importKahootGames).
+     * The server decides the student's Nilai and every link; this page only shows them. Access Control key: kahootGames. */
+    var kg = { data: null, loading: false, wired: false, filter: 'all', q: '', nilai: '', courseId: '', cur: null };
+    function kgOk_() { return !!currentUser && apsTabOk('kahootGames'); }
+    function kgEl_(id) { return document.getElementById(id); }
+    var KG_SVG_ = (function () {
+      var bg = function (a, b) { var id = 'kgg' + a.slice(1) + b.slice(1); return '<defs><linearGradient id="' + id + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + a + '"/><stop offset="1" stop-color="' + b + '"/></linearGradient></defs><rect width="160" height="90" fill="url(#' + id + ')"/>'; };
+      var sun = function (x, y) { return '<circle cx="' + x + '" cy="' + y + '" r="9" fill="#ffd54a"/><circle cx="' + x + '" cy="' + y + '" r="13" fill="#ffd54a" opacity=".3"/>'; };
+      var kid = function (x, y, s, c) { return '<g transform="translate(' + x + ',' + y + ') scale(' + s + ')"><circle cx="0" cy="-22" r="7" fill="#c68642"/><path d="M-7 -24 a7 7 0 0 1 14 0 v-2 a7 6 0 0 0 -14 0z" fill="#2b1a10"/><rect x="-7" y="-15" width="14" height="16" rx="4" fill="' + c + '"/><rect x="-6" y="1" width="5" height="10" fill="#37474f"/><rect x="1" y="1" width="5" height="10" fill="#37474f"/></g>'; };
+      var flower = function (x, y, c) { var p = ''; [0, 72, 144, 216, 288].forEach(function (a) { p += '<ellipse cx="0" cy="-6" rx="4" ry="7" fill="' + c + '" transform="rotate(' + a + ')"/>'; }); return '<g transform="translate(' + x + ',' + y + ')"><rect x="-1" y="0" width="2" height="22" fill="#2e7d32"/>' + p + '<circle r="3.5" fill="#ffca28"/></g>'; };
+      var grass = '<rect y="72" width="160" height="18" fill="#8bd17c"/>';
+      return {
+        family: bg('#ffe9c7', '#ffd9a0') + '<path d="M18 52 L48 30 L78 52 Z" fill="#c0392b"/><rect x="24" y="52" width="48" height="30" fill="#fff3e0"/><rect x="42" y="62" width="12" height="20" fill="#8d6e63"/>' + kid(98, 74, 1.25, '#1e88e5') + kid(122, 74, 1.25, '#d81b60') + kid(110, 80, 0.8, '#43a047'),
+        garden: bg('#bfe3ff', '#e8f7ff') + sun(138, 16) + '<rect y="58" width="160" height="32" fill="#a8744f"/>' + [16, 46, 76, 106, 136].map(function (x) { return '<path d="M' + (x - 6) + ' 60 L' + x + ' 82 L' + (x + 6) + ' 60 Z" fill="#fb8c00"/><path d="M' + x + ' 60 l-6 -12 M' + x + ' 60 l0 -14 M' + x + ' 60 l6 -12" stroke="#2e7d32" stroke-width="3" stroke-linecap="round"/>'; }).join(''),
+        school: bg('#e3f2fd', '#bbdefb') + '<rect x="22" y="14" width="80" height="44" rx="3" fill="#1b5e20" stroke="#8d6e63" stroke-width="3"/><text x="62" y="44" font-size="20" text-anchor="middle" fill="#fff">அ ஆ இ</text>' + kid(126, 80, 1.3, '#fb8c00') + '<rect x="10" y="74" width="100" height="6" fill="#8d6e63"/>',
+        friends: bg('#fce4ec', '#f8bbd0') + kid(60, 80, 1.6, '#5e35b1') + kid(100, 80, 1.6, '#00897b') + '<path d="M68 58 h24" stroke="#c68642" stroke-width="4" stroke-linecap="round"/><path d="M69 22 q4 -10 11 -4 q7 -6 11 4 q-11 14 -11 14 q0 0 -11 -14z" fill="#ec407a"/>',
+        play: bg('#e8f5e9', '#c8e6c9') + '<rect y="66" width="160" height="24" fill="#8bd17c"/>' + kid(44, 80, 1.4, '#e53935') + kid(116, 80, 1.4, '#1e88e5') + '<circle cx="80" cy="58" r="9" fill="#fff" stroke="#333" stroke-width="1"/>',
+        review: bg('#fff8e1', '#ffecb3') + '<path d="M30 30 q25 -8 50 0 v44 q-25 -8 -50 0z M80 30 q25 -8 50 0 v44 q-25 -8 -50 0z" fill="#fff" stroke="#8d6e63" stroke-width="2"/>' + [40, 48, 56].map(function (y) { return '<path d="M38 ' + y + ' h34 M88 ' + y + ' h34" stroke="#bdbdbd" stroke-width="2"/>'; }).join('') + '<circle cx="116" cy="54" r="13" fill="rgba(255,255,255,.5)" stroke="#5d4037" stroke-width="4"/><path d="M125 63 l12 12" stroke="#5d4037" stroke-width="6" stroke-linecap="round"/><path d="M48 16 l3 6 6 1 -4 4 1 6 -6 -3 -6 3 1 -6 -4 -4 6 -1z" fill="#ffb300"/>',
+        vehicles: bg('#bfe3ff', '#e3f2fd') + sun(24, 16) + '<rect y="70" width="160" height="20" fill="#9e9e9e"/><path d="M0 80 h160" stroke="#fff" stroke-width="2" stroke-dasharray="10 8"/><rect x="30" y="34" width="96" height="36" rx="8" fill="#fbc02d"/>' + [38, 58, 78, 98].map(function (x) { return '<rect x="' + x + '" y="40" width="16" height="12" rx="2" fill="#e3f2fd"/>'; }).join('') + '<circle cx="50" cy="72" r="7" fill="#263238"/><circle cx="106" cy="72" r="7" fill="#263238"/>',
+        flowers: bg('#f3e5f5', '#e1bee7') + grass + flower(34, 52, '#ec407a') + flower(66, 46, '#ab47bc') + flower(98, 54, '#ff7043') + flower(128, 48, '#ffca28'),
+        colors: bg('#ffffff', '#f5f5f5') + ['#e53935', '#fb8c00', '#fdd835', '#43a047', '#1e88e5', '#8e24aa'].map(function (c, i) { var r = 60 - i * 7; return '<path d="M' + (80 - r) + ' 80 A' + r + ' ' + r + ' 0 0 1 ' + (80 + r) + ' 80" fill="none" stroke="' + c + '" stroke-width="7"/>'; }).join(''),
+        beach: bg('#81d4fa', '#e1f5fe') + sun(130, 18) + '<path d="M0 54 q20 -6 40 0 t40 0 t40 0 t40 0 v12 H0z" fill="#29b6f6"/><path d="M0 64 H160 V90 H0z" fill="#ffe0b2"/><path d="M36 66 L44 40" stroke="#6d4c41" stroke-width="2"/><path d="M24 42 q20 -18 40 0z" fill="#e53935"/>',
+        animals: bg('#e8f5e9', '#c8e6c9') + grass + '<ellipse cx="86" cy="52" rx="34" ry="20" fill="#90a4ae"/><circle cx="52" cy="46" r="15" fill="#90a4ae"/><ellipse cx="60" cy="44" rx="9" ry="12" fill="#78909c"/><path d="M42 52 q-6 12 2 20" stroke="#90a4ae" stroke-width="7" fill="none" stroke-linecap="round"/><circle cx="47" cy="42" r="2" fill="#263238"/>' + [66, 80, 98, 112].map(function (x) { return '<rect x="' + x + '" y="62" width="9" height="14" rx="3" fill="#90a4ae"/>'; }).join(''),
+        food: bg('#fffde7', '#fff9c4') + '<ellipse cx="44" cy="54" rx="18" ry="22" fill="#ffb300" transform="rotate(-20 44 54)"/><circle cx="84" cy="58" r="14" fill="#cddc39"/><circle cx="84" cy="58" r="9" fill="#f0f4c3"/><path d="M110 70 q14 -36 28 0z" fill="#e53935"/>',
+        places: bg('#ffe0b2', '#ffcc80') + sun(126, 20) + '<path d="M0 80 L46 30 L80 62 L110 36 L160 80Z" fill="#6d8b3a"/><path d="M46 30 L56 42 L38 40Z" fill="#fff"/><path d="M0 80 H160 V90 H0z" fill="#8d6e63"/>',
+        shop: bg('#e3f2fd', '#bbdefb') + '<rect x="24" y="34" width="112" height="46" fill="#fff"/>' + [0, 1, 2, 3, 4, 5, 6].map(function (i) { return '<path d="M' + (24 + i * 16) + ' 22 h16 v14 a8 8 0 0 1 -16 0z" fill="' + (i % 2 ? '#fff' : '#e53935') + '" stroke="#e53935"/>'; }).join('') + '<rect x="34" y="50" width="40" height="24" fill="#ffe0b2"/><circle cx="44" cy="58" r="5" fill="#e53935"/><circle cx="58" cy="58" r="5" fill="#fbc02d"/><rect x="92" y="48" width="30" height="32" fill="#8d6e63"/>',
+        run: bg('#e8f5e9', '#dcedc8') + grass + '<g transform="rotate(-12 60 70)">' + kid(60, 80, 1.5, '#fb8c00') + '</g><g transform="rotate(-12 110 70)">' + kid(110, 80, 1.3, '#5e35b1') + '</g>',
+        who: bg('#ede7f6', '#d1c4e9') + '<circle cx="70" cy="40" r="16" fill="#5e35b1" opacity=".85"/><path d="M44 84 q26 -40 52 0z" fill="#5e35b1" opacity=".85"/><text x="118" y="58" font-size="44" font-weight="800" fill="#ffb300" text-anchor="middle">?</text>',
+        talk: bg('#fff3e0', '#ffe0b2') + '<rect x="18" y="20" width="62" height="46" rx="4" fill="#fff" stroke="#8d6e63" stroke-width="4"/><path d="M24 60 l16 -18 12 12 8 -8 14 14z" fill="#66bb6a"/><circle cx="64" cy="32" r="5" fill="#ffca28"/><path d="M96 22 h48 a6 6 0 0 1 6 6 v18 a6 6 0 0 1 -6 6 h-30 l-10 10 v-10 h-8 a6 6 0 0 1 -6 -6 v-18 a6 6 0 0 1 6 -6z" fill="#fff" stroke="#fb8c00" stroke-width="2"/>',
+        fallback: bg('#ede7f6', '#d1c4e9') + '<circle cx="80" cy="45" r="26" fill="#46178f"/><path d="M72 32 l20 13 -20 13z" fill="#fff"/>'
+      };
+    })();
+    // picture theme: the sheet's IMAGE column (a theme name) wins; else words in the lesson name; else the APS fallback
+    var KG_THEME_WORDS_ = [['review', ['மீள்பார்வை', 'நினைவிலிருந்து']], ['vehicles', ['வாகன', 'பேருந்து', 'பயண']], ['garden', ['தோட்ட', 'காய்கறி', 'செடி']],
+      ['flowers', ['பூக்க', 'மலர்']], ['colors', ['வண்ண', 'பண்டிகை', 'திருவிழா', 'திருநாள்', 'தீபாவளி']], ['beach', ['கடற்கரை', 'அருவி', 'மழை', 'நிலா']],
+      ['animals', ['யானை', 'விலங்கு', 'சிங்க', 'நரி', 'காக', 'புறா', 'பறவை', 'குரங்கு', 'மயில', 'பச்சோந்தி', 'கோழி', 'நாய்']], ['food', ['சுவை', 'பழம்', 'உணவு', 'சாப்பி', 'தோசை', 'விருந்து']],
+      ['shop', ['கடை', 'வாங்க', 'உணவக']], ['run', ['ஓடி', 'ஓட்ட']], ['play', ['விளையா']], ['friends', ['நண்ப', 'நட்ப']], ['family', ['உறவு', 'குடும்ப', 'அம்மா', 'வீடு', 'வீட்டி', 'உடல்']],
+      ['who', ['யார்']], ['talk', ['பேசு', 'படம்', 'உரையாட', 'பட்டிமன்ற', 'பாட்டு', 'பாடல்', 'இசை']], ['places', ['மலை', 'கோயில்', 'மதுரை', 'தஞ்சா', 'மாமல்ல', 'கீழடி', 'புரம்', 'குமரி', 'ஊர்', 'நல்லூர்', 'வாசல்']],
+      ['school', ['வகுப்ப', 'பள்ளி', 'எழுத்து', 'எண்', 'நாட்கள்', 'பயிற்சி', 'கட்டுரை', 'இலக்கிய', 'கதை', 'உருபு', 'எச்சம்', 'முற்று']]];
+    function kgTheme_(l) {
+      if (l.image && KG_SVG_[l.image]) return l.image;
+      var n = String(l.name || '');
+      for (var i = 0; i < KG_THEME_WORDS_.length; i++) if (KG_THEME_WORDS_[i][1].some(function (w) { return n.indexOf(w) > -1; })) return KG_THEME_WORDS_[i][0];
+      return 'fallback';
+    }
+    function kgSvg_(l) { return '<svg viewBox="0 0 160 90" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">' + KG_SVG_[kgTheme_(l)] + '</svg>'; }
+    function kgHeroPics_(d) {
+      var seen = {}, pics = [];
+      (d.lessons || []).forEach(function (l) { var t = kgTheme_(l); if (t !== 'fallback' && !seen[t] && pics.length < 4) { seen[t] = 1; pics.push(t); } });
+      ['garden', 'animals', 'vehicles', 'flowers'].forEach(function (t) { if (pics.length < 4 && !seen[t]) { seen[t] = 1; pics.push(t); } });
+      return pics.map(function (t) { return '<span><svg viewBox="0 0 160 90" xmlns="http://www.w3.org/2000/svg" focusable="false">' + KG_SVG_[t] + '</svg></span>'; }).join('');
+    }
+    function kgConfetti_() {
+      try { if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return; } catch (eM) { /* show it */ }
+      var box = document.createElement('div'), cols = ['#f4a51c', '#8e24aa', '#188038', '#e91e63', '#1e88e5', '#ffcf5a'];
+      box.className = 'kg-conf';
+      for (var i = 0; i < 26; i++) { var c = document.createElement('i'), a = Math.random() * Math.PI * 2, r = 80 + Math.random() * 140;
+        c.style.background = cols[i % cols.length]; c.style.setProperty('--x', Math.round(Math.cos(a) * r) + 'px'); c.style.setProperty('--y', Math.round(Math.sin(a) * r) + 'px'); box.appendChild(c); }
+      document.body.appendChild(box); setTimeout(function () { if (box.parentNode) box.parentNode.removeChild(box); }, 1300);
+    }
+    function kgStars_(n) { var h = ''; for (var i = 1; i <= 3; i++) h += i <= n ? '★' : '<span class="kg-e">★</span>'; return '<span class="kg-stars" aria-label="' + n + ' of 3 stars">' + h + '</span>'; }
+    function kgDate_(s) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || '')); return m ? m[2] + '/' + m[3] : ''; }
+    function kgOpen_() {
+      if (!kgOk_()) return;
+      if (!kg.wired) {
+        kg.wired = true;
+        kgEl_('kgBody').addEventListener('click', function (e) {
+          var c = e.target.closest('[data-kg-key]'); if (c && !c.classList.contains('off')) return kgShow_(c.getAttribute('data-kg-key'));
+          var f = e.target.closest('[data-kg-f]'); if (f) { kg.filter = f.getAttribute('data-kg-f'); return kgRender_(kg.data); }
+          if (e.target.closest('#kgImportBtn')) return kgImport_();
+          if (e.target.closest('#kgRefresh')) return kgLoad_();
+        });
+        kgEl_('kgBody').addEventListener('keydown', function (e) { var c = e.target.closest('[data-kg-key]'); if (c && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); if (!c.classList.contains('off')) kgShow_(c.getAttribute('data-kg-key')); } });
+        kgEl_('kgBody').addEventListener('change', function (e) {
+          if (e.target.id === 'kgNilai') { kg.nilai = e.target.value; kg.courseId = ''; kgLoad_(); }
+          if (e.target.id === 'kgClass') { kg.courseId = e.target.value; kgLoad_(); }
+        });
+        kgEl_('kgBody').addEventListener('input', debounceSearch(function (e) { if (e.target && e.target.id === 'kgSearch') { kg.q = e.target.value.trim().toLowerCase(); kgGrid_(); } }, 150));
+        kgEl_('kgCancel').addEventListener('click', kgClose_);
+        kgEl_('kgModal').addEventListener('keydown', function (e) { if (e.key === 'Escape') kgClose_(); });
+        kgEl_('kgModal').addEventListener('click', function (e) { if (e.target === kgEl_('kgModal')) kgClose_(); });
+        kgEl_('kgCopy').addEventListener('click', function () {
+          var v = kgEl_('kgNick').textContent; try { navigator.clipboard.writeText(v).then(function () { showToast('Copied: ' + v); }, function () { showToast(v); }); } catch (eC) { showToast(v); }
+        });
+        kgEl_('kgGo').addEventListener('click', kgGo_);
+      }
+      if (!kg.data) kgLoad_();
+    }
+    function kgLoad_() {
+      if (kg.loading) return;
+      kg.loading = true;
+      if (!kg.data) kgEl_('kgBody').innerHTML = '<div class="td-loading">🎮 Loading Kahoot Games…</div>';
+      apsScriptRun.withSuccessHandler(function (d) { kg.loading = false; kg.data = d; kgRender_(d); })
+        .withFailureHandler(function (err) { kg.loading = false; kgEl_('kgBody').innerHTML = '<div class="tcc-card kg-empty">🎮 ' + escapeHtml(apsFriendlyError_(err && err.message)) + '</div>'; })
+        .getKahootGames({ nilai: kg.nilai, courseId: kg.courseId });
+    }
+    function kgRender_(d) {
+      var h = escapeHtml, b = kgEl_('kgBody');
+      if (!d || d.ok === false) { b.innerHTML = '<div class="tcc-card kg-empty">🎮 ' + h((d && d.message) || 'Kahoot Games are temporarily unavailable. Please try again later.') + '</div>'; return; }
+      var opts = (d.nilaiOptions || []).map(function (o) { return '<option value="' + h(o.nilai) + '"' + (o.nilai === d.nilai ? ' selected' : '') + '>' + h(o.label + (o.label !== o.nilai ? ' · ' + o.nilai : '')) + '</option>'; }).join('');
+      var chips = d.student
+        ? (d.nilai ? '<span class="kg-chip">📘 ' + h(d.nilaiLabel) + (d.className ? ' · ' + h(d.className) : '') + '</span>' : '') + '<span class="kg-chip">Your Kahoot name: <b>' + h(d.kahootName || '') + '</b></span>'
+        : '<span class="kg-chip">Viewing: <b>' + h(d.nilaiLabel || '—') + '</b></span><span class="kg-chip">' + (d.lessons || []).length + ' games</span>';
+      var html = '<section class="kg-hero"><div class="kg-dots"></div><div class="kg-hero-t"><h2>🎮 Kahoot Games</h2><div class="kg-ta">கஹூட் விளையாட்டுகள் — பாடம் தோறும் பயிற்சி</div>' +
+        '<p>' + (d.student ? 'Practise each lesson with a fun Kahoot game. Play a lesson again on another day to earn more stars.' : 'Preview the practice games of any Nilai. Students see only their own Nilai; your previews are not counted.') + '</p></div>' +
+        '<div class="kg-hero-pics" aria-hidden="true">' + kgHeroPics_(d) + '</div><div class="kg-chips">' + chips + '</div></section>';
+      if (d.student && (d.nilaiOptions || []).length > 1) html += '<div class="kg-bar"><label class="kg-mini" for="kgNilai">Nilai</label><select id="kgNilai">' + opts + '</select></div>';
+      if (!d.student) html += '<div class="kg-bar kg-staff"><label class="kg-mini" for="kgNilai">Nilai</label><select id="kgNilai">' + opts + '</select>' +
+        (d.importedAt ? '<span class="kg-mini">Imported ' + h(d.importedAt) + '</span>' : '') + '<button type="button" class="gtr-btn" id="kgRefresh">↻ Refresh</button></div>';
+      if (d.student && d.totals) html += '<div class="kg-sum"><div>Lessons played<b>' + d.totals.played + ' / ' + d.totals.lessons + '</b></div><div>Stars earned<b>⭐ ' + d.totals.stars + '</b></div>' +
+        '<div>Tamil Thadam points from Kahoot<b>+' + d.totals.points + '</b></div><div>Last practice<b>' + (d.totals.last ? h(kgDate_(d.totals.last) + '/' + d.totals.last.slice(0, 4)) : '—') + '</b></div></div>';
+      if (d.message) html += '<div class="tcc-card kg-empty" role="status">🎮 ' + h(d.message) + '</div>';
+      if ((d.lessons || []).length) {
+        var rev = d.lessons.filter(function (l) { return /மீள்பார்வை/.test(l.name); }).length;
+        var f = function (k, t) { return '<button type="button" class="kg-f' + (kg.filter === k ? ' on' : '') + '" data-kg-f="' + k + '">' + t + '</button>'; };
+        html += '<div class="kg-bar">' + f('all', 'All (' + d.lessons.length + ')') + (d.student ? f('new', 'Not played yet') : '') + (rev ? f('review', '🔁 மீள்பார்வை (' + rev + ')') : '') +
+          '<input type="search" id="kgSearch" class="kg-search" placeholder="🔍 Search lesson…" aria-label="Search lesson" value="' + h(kg.q) + '"></div><div class="kg-grid" id="kgGrid"></div>' +
+          '<p class="kg-mini">Kahoot opens in a new tab' + (d.student ? '. Use your Kahoot name so your teacher can see your score.' : '.') + ' Games are in the same order as the lesson book.</p>';
+      }
+      if (!d.student && d.classes) {
+        html += '<section class="tcc-card"><h3>Class progress · ' + h(d.nilaiLabel) + '</h3>';
+        if (!d.classes.length) html += '<p class="kg-mini">You have no class in this Nilai. Progress shows the classes you teach or support' + (d.admin ? '' : ' (Admin / Head Master: their classes)') + '.</p>';
+        else {
+          html += '<div class="kg-bar"><label class="kg-mini" for="kgClass">Class</label><select id="kgClass">' + d.classes.map(function (c) { return '<option value="' + h(c.courseId) + '"' + (c.courseId === d.courseId ? ' selected' : '') + '>' + h(c.name) + '</option>'; }).join('') + '</select>' +
+            '<span class="kg-mini">★ first attempt · ★★ another day · ★★★ a third day</span></div>';
+          var head = d.lessons.map(function (l) { return '<th title="' + h(l.label) + '">' + h(String(l.no || l.row)) + '</th>'; }).join('');
+          html += '<div class="kg-scroll"><table class="kg-prog"><thead><tr><th>Student</th><th>APS ID</th>' + head + '<th>Lessons</th><th>Last</th></tr></thead><tbody>' +
+            (d.progress || []).map(function (p) { return '<tr><td>' + h(p.name) + '</td><td>' + h(p.apsId) + '</td>' + p.stars.map(function (s) { return '<td class="kg-c' + (s ? '' : ' z') + '">' + (s ? '★★★'.slice(0, s) : '·') + '</td>'; }).join('') +
+              '<td>' + p.played + '/' + d.lessons.length + '</td><td>' + h(kgDate_(p.last) || '—') + '</td></tr>'; }).join('') + '</tbody></table></div>';
+        }
+        html += '</section>';
+      }
+      if (d.admin) {
+        html += '<section class="tcc-card"><h3>Admin · import from the Nilai PDFs</h3><p class="kg-mini">Reads <b>KAHOOT_GAME_APS_DASHBOARD</b> (Nilai → PDF in Drive) and each PDF\'s lesson links, in row order. Lesson numbers, names and pictures come from the tab <b>KAHOOT_GAME_LESSON_NAMES</b> in the same spreadsheet. A PDF is read again only when it changed.</p>' +
+          '<div class="kg-bar"><button type="button" class="gtr-btn primary" id="kgImportBtn">⤓ Re-import from PDFs</button><label class="kg-mini"><input type="checkbox" id="kgForce"> read every PDF again</label><span id="kgImportMsg" class="kg-mini" role="status"></span></div>';
+        if ((d.importStatus || []).length) html += '<div class="kg-scroll"><table class="kg-prog"><thead><tr><th>Nilai</th><th>PDF</th><th>Games</th><th>Links</th><th>Lesson names</th><th>Status</th></tr></thead><tbody>' +
+          d.importStatus.map(function (x) { var st = x.pdfDown ? '<b class="kg-bad">PDF unavailable</b>' : x.problems ? '<b class="kg-warn">' + x.problems + ' need attention</b>' : x.named < x.rows ? '<b class="kg-warn">Names to fill (' + (x.rows - x.named) + ')</b>' : '<b class="kg-ok">Ready</b>';
+            return '<tr><td>' + h(x.label) + '</td><td>' + h(x.pdf || '—') + '</td><td>' + x.rows + '</td><td>' + x.links + '</td><td>' + x.named + '</td><td>' + st + '</td></tr>'; }).join('') + '</tbody></table></div>';
+        html += '</section>';
+      }
+      b.innerHTML = html;
+      kgGrid_();
+    }
+    function kgVisible_() {
+      var d = kg.data || {};
+      return (d.lessons || []).filter(function (l) {
+        if (kg.filter === 'new' && l.attempts) return false;
+        if (kg.filter === 'review' && !/மீள்பார்வை/.test(l.name)) return false;
+        return !kg.q || (l.label + ' ' + l.no).toLowerCase().indexOf(kg.q) > -1;
+      });
+    }
+    function kgGrid_() {
+      var g = kgEl_('kgGrid'); if (!g) return;
+      var h = escapeHtml, d = kg.data, list = kgVisible_();
+      g.innerHTML = list.length ? list.map(function (l) {
+        var off = !l.available;
+        return '<div class="kg-card' + (off ? ' off' : '') + '" data-kg-key="' + h(l.key) + '" role="button" tabindex="' + (off ? '-1' : '0') + '" aria-label="' + h('Practice Kahoot Game: ' + l.label) + '"' + (off ? ' aria-disabled="true"' : '') + '>' +
+          '<div class="kg-img">' + kgSvg_(l) + '<span class="kg-badge">பாடம் ' + h(String(l.no || l.row)) + '</span></div>' +
+          '<div class="kg-cb"><span class="kg-lbl">PRACTICE KAHOOT GAME</span><span class="kg-ttl">' + h(l.name || ('பாடம் ' + (l.no || l.row))) + '</span><span class="kg-mini">' + h(d.nilaiLabel + ' : பாடம் ' + (l.no || l.row)) + '</span>' +
+          (d.student ? '<div>' + kgStars_(l.stars) + ' <span class="kg-mini">' + (l.attempts ? 'Played ' + l.attempts + '× · last ' + h(kgDate_(l.last)) : 'Not played yet') + '</span></div>' : '') +
+          (off ? '<span class="kg-mini kg-bad">Kahoot Game currently unavailable</span><span class="kg-play off">Unavailable</span>' : '<span class="kg-play">▶ Play</span>') + '</div></div>';
+      }).join('') : '<p class="kg-mini">No lesson matches.</p>';
+    }
+    function kgFind_(key) { return ((kg.data && kg.data.lessons) || []).filter(function (l) { return l.key === key; })[0]; }
+    function kgShow_(key) {
+      var l = kgFind_(key), d = kg.data; if (!l || !l.available) return;
+      kg.cur = l;
+      kgEl_('kgModalImg').innerHTML = kgSvg_(l);
+      kgEl_('kgModalTitle').textContent = l.name || ('பாடம் ' + (l.no || l.row));
+      kgEl_('kgModalSub').textContent = d.nilaiLabel + ' : பாடம் ' + (l.no || l.row);
+      var info = kgEl_('kgModalInfo'), nick = kgEl_('kgNickBox');
+      if (d.student) {
+        nick.style.display = ''; kgEl_('kgNick').textContent = d.kahootName || '';
+        info.textContent = !l.attempts ? 'First attempt — earns ★ and 5 Tamil Thadam points.' : l.stars >= 3 ? 'All 3 stars earned — practise as often as you like!'
+          : 'You played this ' + l.attempts + '× (last ' + kgDate_(l.last) + '). Play again on another day to earn ★' + (l.stars + 1) + '.';
+      } else { nick.style.display = 'none'; info.textContent = 'Preview — opening it here is not counted as a student attempt.'; }
+      kgEl_('kgModal').classList.add('open');
+      setTimeout(function () { kgEl_('kgGo').focus(); }, 30);
+    }
+    function kgClose_() { kgEl_('kgModal').classList.remove('open'); kg.cur = null; }
+    function kgGo_() {
+      var l = kg.cur, d = kg.data; if (!l || !l.url) return;
+      try { var w = window.open(l.url, '_blank', 'noopener,noreferrer'); if (w) w.opener = null; } catch (eW) { /* blocked: the link below still works */ }
+      kgClose_();
+      if (!d.student) return;
+      apsScriptRun.withSuccessHandler(function (r) {
+        if (!r || !r.lesson) return;
+        (d.lessons || []).forEach(function (x, i) { if (x.key === r.lesson.key) d.lessons[i] = r.lesson; });
+        var played = d.lessons.filter(function (x) { return x.attempts > 0; });
+        d.totals = { lessons: d.lessons.length, played: played.length, stars: played.reduce(function (t, x) { return t + x.stars; }, 0),
+          points: played.reduce(function (t, x) { return t + [0, 5, 8, 10][x.stars]; }, 0), last: played.reduce(function (t, x) { return x.last > t ? x.last : t; }, '') };
+        kgRender_(d);
+        if (r.star) kgConfetti_();
+        if (r.star) showToast('⭐ Star ' + r.star + ' earned for this lesson — +' + r.points + ' Tamil Thadam points!');
+      }).withFailureHandler(function (err) { showToast(apsFriendlyError_(err && err.message), true); }).recordKahootAttempt({ key: l.key });
+    }
+    function kgImport_() {
+      var btn = kgEl_('kgImportBtn'), msg = kgEl_('kgImportMsg'); if (!btn || btn.disabled) return;
+      btn.disabled = true; msg.textContent = 'Reading the PDFs… this can take a minute.';
+      apsScriptRun.withSuccessHandler(function (r) { btn.disabled = false; msg.textContent = (r && r.message) || 'Done.'; kg.data = null; kgLoad_(); })
+        .withFailureHandler(function (err) { btn.disabled = false; msg.textContent = apsFriendlyError_(err && err.message); })
+        .importKahootGames({ force: !!(kgEl_('kgForce') && kgEl_('kgForce').checked) });
+    }
     function tdOk_() { return !!currentUser && (currentUser.role === 'student' || currentUser.role === 'admin' || currentUser.role === 'superadmin') && apsTabOk('tamilThadam'); }
     function tdIsAdmin_() { return !!currentUser && (currentUser.role === 'admin' || currentUser.role === 'superadmin'); }
     function tdEl_(id) { return document.getElementById(id); }
@@ -6937,7 +7222,7 @@ NO</textarea>
      * role rules, and switchView() falls back when a hidden view is requested. The server refuses the same tabs
      * (apsRequireTabForToken_), so this is never the only protection. */
     var AC_EL_KEYS_ = [['tabClasses', 'classes'], ['subTabClasses', 'classes.list'], ['tabOnboarding', 'directory'], ['subTabDirectory', 'directory.search'], ['subTabOnboarding', 'directory.onboarding'],
-      ['tabKb', 'kb'], ['tabTamilThadam', 'tamilThadam'], ['tabSpecialClasses', 'specialClasses'], ['tabApplyLeave', 'applyLeave'], ['tabClassChange', 'classChange'], ['subTabClassChange', 'classChange'], ['subTabRlApprovals', 'rlApprovals'], ['subTabRemap', 'assignClassroom.remap'], ['subTabRemove', 'assignClassroom.remove'], ['rl-tab', 'letters'],
+      ['tabKb', 'kb'], ['tabTamilThadam', 'tamilThadam'], ['tabKahoot', 'kahootGames'], ['tabSpecialClasses', 'specialClasses'], ['tabApplyLeave', 'applyLeave'], ['tabClassChange', 'classChange'], ['subTabClassChange', 'classChange'], ['subTabRlApprovals', 'rlApprovals'], ['subTabRemap', 'assignClassroom.remap'], ['subTabRemove', 'assignClassroom.remove'], ['rl-tab', 'letters'],
       ['rl-approvals-tab', 'rlApprovals'], ['tabAttendance', 'attendance'], ['tabExamination', 'exam'], ['tabMeetPreview', 'meetPreview'], ['tabZohoSync', 'zohoSync'],
       ['tabTickets', 'tickets'], ['tkSubMine', 'tickets.self'], ['tkSubAssigned', 'tickets.self'], ['tkSubCreate', 'tickets.self'],
       ['tkSubAll', 'tickets.all'], ['tkSubReports', 'tickets.reports'], ['tkSubSettings', 'tickets.settings'], ['tabTeacherAvail', 'classes.teacherAvail'], ['subTabCoverage', 'classes.coverage'], ['subTabCoverageTracking', 'classes.coverageTracking'], ['subTabTempTeacher', 'classes.tempTeacher'],
@@ -6947,7 +7232,7 @@ NO</textarea>
       ['[data-ltr-type="reference"]', 'letters.reference'], ['[data-ltr-type="appreciation"]', 'letters.appreciation'], ['[data-ltr-type="teacherLetter"]', 'letters.teacherLetter']];
     var AC_VIEW_KEYS_ = { directory: 'directory.search', onboarding: 'directory.onboarding', kb: 'kb', classChange: 'classChange', assignClassroom: 'assignClassroom',
       userRoles: 'adminControl.userRoles', schoolLeave: 'adminControl.schoolLeave', hmVp: 'adminControl.hmVp', referenceLetter: 'letters', referenceLetterApprovals: 'rlApprovals', attendance: 'attendance', examination: 'exam',
-      teacherAvail: 'classes.teacherAvail', coverage: 'classes.coverage', coverageTracking: 'classes.coverageTracking', tempTeacher: 'classes.tempTeacher', zohoSync: 'zohoSync', tamilThadam: 'tamilThadam', specialClasses: 'specialClasses', applyLeave: 'applyLeave', meetPreview: 'meetPreview', maintenance: 'adminControl.backup', tickets: 'tickets', accessControl: 'adminControl.access', teacherMgmt: 'teacherMgmt' };
+      teacherAvail: 'classes.teacherAvail', coverage: 'classes.coverage', coverageTracking: 'classes.coverageTracking', tempTeacher: 'classes.tempTeacher', zohoSync: 'zohoSync', tamilThadam: 'tamilThadam', kahootGames: 'kahootGames', specialClasses: 'specialClasses', applyLeave: 'applyLeave', meetPreview: 'meetPreview', maintenance: 'adminControl.backup', tickets: 'tickets', accessControl: 'adminControl.access', teacherMgmt: 'teacherMgmt' };
     function apsTabOk(key) {
       var m = currentUser && currentUser.tabAccess;
       if (!m || !key) return true;
@@ -6980,6 +7265,7 @@ NO</textarea>
       if (view === 'schoolLeave' && !acIsAdmin_()) return 'classes'; // r110: Admin / Super Admin only
       if (view === 'hmVp' && !acIsAdmin_()) return 'classes'; // r144: Admin / Super Admin only
       if (view === 'tamilThadam' && !tdOk_()) return 'classes'; // r74: students only
+      if (view === 'kahootGames' && !kgOk_()) return 'classes'; // r162
       if (view === 'specialClasses' && !scOk_()) return 'classes'; // r79
       if (view === 'assignMon' && !amOk_()) return 'classes'; // r85
       if (view === 'applyLeave' && !lvOk_()) return 'classes'; // r94
@@ -7183,6 +7469,8 @@ NO</textarea>
       document.getElementById('zohoView').style.display = view === 'zohoSync' ? '' : 'none'; // r70
       document.getElementById('tdView').style.display = view === 'tamilThadam' ? '' : 'none'; // r74
       document.getElementById('tabTamilThadam').classList.toggle('active', view === 'tamilThadam');
+      document.getElementById('kgView').style.display = view === 'kahootGames' ? '' : 'none'; // r162
+      document.getElementById('tabKahoot').classList.toggle('active', view === 'kahootGames');
       document.getElementById('scView').style.display = view === 'specialClasses' ? '' : 'none'; // r79
       document.getElementById('tabSpecialClasses').classList.toggle('active', view === 'specialClasses');
       document.getElementById('amView').style.display = view === 'assignMon' ? '' : 'none'; // r85
@@ -7233,6 +7521,7 @@ NO</textarea>
       if (view === 'tempTeacher') ttmOpen_(); // r89
       if (view === 'zohoSync') zhOpen_(); // r70
       if (view === 'tamilThadam') tdOpen_(); // r74
+      if (view === 'kahootGames') kgOpen_(); // r162
       if (view === 'specialClasses') scOpen_(); // r79
       if (view === 'assignMon') amOpen_(); // r85
       if (view === 'applyLeave') lvOpen_(); // r94
@@ -7261,6 +7550,9 @@ NO</textarea>
       var tdt = document.getElementById('tabTamilThadam'); // r74: Tamil Thadam — students only
       if (tdt) tdt.style.display = tdOk_() ? '' : 'none';
       if (!tdOk_() && currentView === 'tamilThadam') switchView('classes');
+      var kgt = document.getElementById('tabKahoot'); // r162: 🎮 Kahoot Games — Access Control decides the roles
+      if (kgt) kgt.style.display = kgOk_() ? '' : 'none';
+      if (!kgOk_() && currentView === 'kahootGames') switchView('classes');
       var sct = document.getElementById('tabSpecialClasses'); // r79: 🎓 Special Classes — Access Control decides the roles
       if (sct) sct.style.display = scOk_() ? '' : 'none';
       if (!scOk_() && currentView === 'specialClasses') switchView('classes');
@@ -14019,6 +14311,7 @@ NO</textarea>
     document.getElementById('subTabOnboarding').addEventListener('click', function () { switchView('onboarding'); });
     document.getElementById('tabKb').addEventListener('click', function () { switchView('kb'); });
     document.getElementById('tabTamilThadam').addEventListener('click', function () { switchView('tamilThadam'); }); // r74
+    document.getElementById('tabKahoot').addEventListener('click', function () { switchView('kahootGames'); }); // r162
     document.getElementById('tabSpecialClasses').addEventListener('click', function () { switchView('specialClasses'); }); // r79
     document.getElementById('tabApplyLeave').addEventListener('click', function () { switchView('applyLeave'); }); // r94
     document.getElementById('tabClassChange').addEventListener('click', function () { switchView('classChange'); });
