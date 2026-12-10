@@ -28,6 +28,7 @@
 | Class Teacher Availability reminder email (Tue–Thu 7 PM ET, Fri 12 PM ET, from donotreply@) | `docs/AVAILABILITY_REMINDER_PLAN.md` | Agreed, not built |
 | "Not Available" dialog: Parent-Teacher Arranged / Need HM Support only, for teachers | same | Agreed, not built |
 | Runbook / architecture doc: record `NATIVE_WRITE` as it actually stands | — | To do |
+| Kahoot Games tab (lesson cards from the Nilai PDFs, Kahoot name, attempts + stars, Tamil Thadam points / badges) | `docs/KAHOOT_GAMES_PLAN.md` | **Analysis + mockups 12/10**; waiting for 8 decisions; not built |
 | Temp Teacher: schedule-conflict check (Primary / On-Call / Temp Teacher at an overlapping time) + Added / Removed emails CC info@ (not admin@), fixed subjects | Apps Script r161 + Azure v0.55.4 | **Built 12/10**, saved to both project folders; deploy after go-live (Apps Script first, then Azure) |
 
 Scheduled reminders in the Claude session: Fri 12/11 (build day), Sat 12/12 (weekend test), Mon 12/14 (switch on), all at 10 AM ET.
