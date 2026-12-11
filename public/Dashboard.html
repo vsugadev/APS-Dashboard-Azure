@@ -2078,6 +2078,17 @@ mark.ad-hit { background:#fff3b0; padding:0 1px; border-radius:2px; }
 .kg-steps { margin:8px 0 12px; padding-left:18px; font-size:13px; line-height:1.55; color:#3c4043; }
 .kg-acts { display:flex; gap:10px; justify-content:flex-end; flex-wrap:wrap; align-items:center; }
 .kg-acts-r { display:flex; gap:10px; margin-left:auto; }
+.kg-bump { display:block; background:none; border:0; padding:4px 0 0; margin:0 0 2px; color:#46178f; font-size:12.5px; cursor:pointer; text-decoration:underline; text-underline-offset:3px; text-align:left; }
+.kg-plink { background:none; border:0; padding:0; color:#46178f; font:inherit; font-weight:600; cursor:pointer; text-align:left; text-decoration:underline; text-underline-offset:3px; }
+#kgOvN { width:auto; min-width:120px; max-width:220px; flex:0 0 auto; }
+.kg-ovrow { cursor:pointer; } .kg-ovrow:hover td, .kg-ovrow:focus-within td { background:#f6f1fd; }
+.kg-ovgo { background:none; border:0; padding:0; color:#46178f; font:inherit; font-weight:600; cursor:pointer; text-align:left; }
+.modal.kg-pdlg { max-width:760px; width:100%; padding:0; border-radius:18px; overflow:hidden; max-height:92vh; display:flex; flex-direction:column; }
+.kg-pdlg .kg-phead { background:linear-gradient(120deg,#46178f,#8e24aa 60%,#d81b60); color:#fff; padding:16px 18px; }
+.kg-pdlg .kg-phead h3 { margin:0; font-size:19px; } .kg-pdlg .kg-phead div { font-size:13px; opacity:.92; margin-top:3px; }
+.kg-pdlg .kg-pbody { padding:14px 18px 18px; overflow:auto; }
+.kg-pdlg .kg-sum { margin-bottom:12px; }
+.kg-prog td.kg-st { color:#f9ab00; letter-spacing:1px; white-space:nowrap; } .kg-prog td.kg-st.z { color:#bbb; }
 .kg-replink { background:none; border:0; padding:4px 2px; color:#5f6368; font-size:12.5px; text-align:left; cursor:pointer; text-decoration:underline; text-underline-offset:3px; line-height:1.25; }
 .kg-replink span { display:block; font-size:11px; color:#80868b; } .kg-replink:hover, .kg-replink:focus-visible { color:#c5221f; }
 .kg-rctx { background:#f6f3fc; border-radius:10px; padding:8px 12px; font-size:13px; line-height:1.7; margin:10px 0; } .kg-rctx i { font-style:normal; color:#777; display:inline-block; width:92px; }
@@ -3280,8 +3291,9 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
     <div class="modal kg-dlg"><div class="kg-mimg" id="kgModalImg"></div>
       <div class="kg-in"><span class="kg-lbl">PRACTICE KAHOOT GAME</span><h3 id="kgModalTitle"></h3><div class="kg-mini" id="kgModalSub"></div>
         <div class="kg-info" id="kgModalInfo" role="note"></div>
-        <div class="kg-nick" id="kgNickBox"><div><div class="k">Kahoot Name · உங்கள் பெயர்</div><div class="v" id="kgNick"></div></div><button type="button" class="gtr-btn" id="kgCopy">📋 Copy</button></div>
-        <ol class="kg-steps"><li><b>Continue</b> opens the game in a new tab.</li><li>Type your Kahoot name exactly as shown.</li><li>Finish the game, then come back to this tab.</li></ol>
+        <div class="kg-nick" id="kgNickBox"><div><div class="k">Kahoot Name · உங்கள் பெயர் <span id="kgNickNo"></span></div><div class="v" id="kgNick"></div></div><button type="button" class="gtr-btn" id="kgCopy">📋 Copy</button></div>
+        <button type="button" class="kg-bump" id="kgBump">Kahoot says "Nickname already taken"? Tap for the next name →</button>
+        <ol class="kg-steps"><li><b>Continue</b> opens the game in a new tab.</li><li>Type your Kahoot name exactly as shown — it has a new number every time you play.</li><li>Finish the game, then come back to this tab.</li></ol>
         <div class="kg-acts"><button type="button" class="kg-replink" id="kgRepLink" title="Report Kahoot Game Problem">🚩 Game not working?<span lang="ta">விளையாட்டில் சிக்கலா?</span></button><span class="kg-acts-r"><button type="button" class="gtr-btn" id="kgCancel">Cancel</button><button type="button" class="gtr-btn primary kg-go" id="kgGo">Continue ↗</button></span></div></div></div>
   </div>
   <!-- r164: Report Kahoot Game Problem (creates a KAHOOT ticket) -->
@@ -3296,6 +3308,12 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
       <div class="kg-mini">The game link, date and your class are added automatically. The APS Games Team will follow up in 🎫 Tickets.</div>
       <div class="kg-acts"><span class="kg-acts-r"><button type="button" class="gtr-btn" id="kgRepCancel">Cancel</button><button type="button" class="gtr-btn primary" id="kgRepSubmit">Submit Report</button></span></div>
     </div></div>
+  </div>
+  <!-- r165: one student's Kahoot progress -->
+  <div class="modal-overlay" id="kgProgModal" role="dialog" aria-modal="true" aria-labelledby="kgProgTitle">
+    <div class="modal kg-pdlg"><div class="kg-phead"><h3 id="kgProgTitle">📈 Kahoot progress</h3><div id="kgProgSub"></div></div>
+      <div class="kg-pbody" id="kgProgBody"></div>
+      <div class="kg-acts" style="padding:0 18px 16px"><span class="kg-acts-r"><button type="button" class="gtr-btn" id="kgProgClose">Close</button></span></div></div>
   </div>
   <!-- r164: shown once when the student comes back from Kahoot -->
   <div class="kg-back" id="kgBack" role="status" aria-live="polite"><div class="kg-back-q" id="kgBackQ"></div>
@@ -6644,7 +6662,7 @@ NO</textarea>
 
     /* r162: 🎮 Kahoot Games — practice Kahoot game per lesson (getKahootGames / recordKahootAttempt / importKahootGames).
      * The server decides the student's Nilai and every link; this page only shows them. Access Control key: kahootGames. */
-    var kg = { data: null, loading: false, wired: false, filter: 'all', q: '', nilai: '', courseId: '', cur: null };
+    var kg = { data: null, loading: false, wired: false, filter: 'all', q: '', nilai: '', courseId: '', cur: null, bump: {} };
     function kgOk_() { return !!currentUser && apsTabOk('kahootGames'); }
     function kgEl_(id) { return document.getElementById(id); }
     var KG_SVG_ = (function () {
@@ -6712,15 +6730,18 @@ NO</textarea>
         kg.wired = true;
         kgEl_('kgBody').addEventListener('click', function (e) {
           var rp = e.target.closest('[data-kg-rep]'); if (rp) return kgRepOpen_(rp.getAttribute('data-kg-rep')); // r164
+          var pg = e.target.closest('[data-kg-prog]'); if (pg) return kgProgOpen_(pg.getAttribute('data-kg-prog')); // r165
+          var oc = e.target.closest('[data-kg-cls]'); if (oc) { kg.nilai = oc.getAttribute('data-kg-cn'); kg.courseId = oc.getAttribute('data-kg-cls'); kg.scrollProg = true; return kgLoad_(); }
           var c = e.target.closest('[data-kg-key]'); if (c && !c.classList.contains('off')) return kgShow_(c.getAttribute('data-kg-key'));
           var f = e.target.closest('[data-kg-f]'); if (f) { kg.filter = f.getAttribute('data-kg-f'); return kgRender_(kg.data); }
           if (e.target.closest('#kgImportBtn')) return kgImport_();
-          if (e.target.closest('#kgRefresh')) return kgLoad_();
+          if (e.target.closest('#kgRefresh')) { kg.ov = null; return kgLoad_(); } // r165: the class overview reloads too
         });
         kgEl_('kgBody').addEventListener('keydown', function (e) { var c = e.target.closest('[data-kg-key]'); if (c && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); if (!c.classList.contains('off')) kgShow_(c.getAttribute('data-kg-key')); } });
         kgEl_('kgBody').addEventListener('change', function (e) {
           if (e.target.id === 'kgNilai') { kg.nilai = e.target.value; kg.courseId = ''; kgLoad_(); }
           if (e.target.id === 'kgClass') { kg.courseId = e.target.value; kgLoad_(); }
+          if (e.target.id === 'kgOvN') { kg.ovN = e.target.value; kgEl_('kgOverview').innerHTML = kgOverviewHtml_(); } // r165
         });
         kgEl_('kgBody').addEventListener('input', debounceSearch(function (e) { if (e.target && e.target.id === 'kgSearch') { kg.q = e.target.value.trim(); kgGrid_(); } }, 150));
         kgEl_('kgCancel').addEventListener('click', kgClose_);
@@ -6730,6 +6751,10 @@ NO</textarea>
           var v = kgEl_('kgNick').textContent; try { navigator.clipboard.writeText(v).then(function () { showToast('Copied: ' + v); }, function () { showToast(v); }); } catch (eC) { showToast(v); }
         });
         kgEl_('kgGo').addEventListener('click', kgGo_);
+        kgEl_('kgBump').addEventListener('click', function () { var l = kg.cur; if (!l) return; kg.bump = kg.bump || {}; kg.bump[l.key] = Math.min(20, (kg.bump[l.key] || 0) + 1); kgNickSet_(); showToast('New Kahoot name: ' + kgEl_('kgNick').textContent); }); // r165
+        kgEl_('kgProgClose').addEventListener('click', kgProgClose_); // r165
+        kgEl_('kgProgModal').addEventListener('click', function (e) { if (e.target === kgEl_('kgProgModal')) kgProgClose_(); });
+        kgEl_('kgProgModal').addEventListener('keydown', function (e) { if (e.key === 'Escape') kgProgClose_(); });
         // r164: Report Kahoot Game Problem + the "did it open?" check
         kgEl_('kgRepLink').addEventListener('click', function () { if (kg.cur) kgRepOpen_(kg.cur.key); });
         kgEl_('kgRepCancel').addEventListener('click', kgRepClose_);
@@ -6751,7 +6776,9 @@ NO</textarea>
       var seq = kg.seq = (kg.seq || 0) + 1; kg.loading = true;
       if (!kg.data) kgEl_('kgBody').innerHTML = '<div class="td-loading">🎮 Loading Kahoot Games…</div>';
       else { kgClose_(); var g = kgEl_('kgBody').querySelector('.kg-grid'); if (g) g.classList.add('kg-busy'); }
-      apsScriptRun.withSuccessHandler(function (d) { if (seq !== kg.seq) return; kg.loading = false; kg.data = d; kgRender_(d); })
+      apsScriptRun.withSuccessHandler(function (d) { if (seq !== kg.seq) return; kg.loading = false; kg.data = d; kgRender_(d);
+          if (d && !d.student && d.ok !== false && !kg.ov) kgOverviewLoad_(); // r165
+          if (kg.scrollProg) { kg.scrollProg = false; var ps = kgEl_('kgProgSec'); if (ps) ps.scrollIntoView({ behavior: 'smooth', block: 'start' }); } })
         .withFailureHandler(function (err) { if (seq !== kg.seq) return; kg.loading = false; kgEl_('kgBody').innerHTML = '<div class="tcc-card kg-empty">🎮 ' + escapeHtml(apsFriendlyError_(err && err.message)) + '</div>'; })
         .getKahootGames({ nilai: kg.nilai, courseId: kg.courseId });
     }
@@ -6760,7 +6787,7 @@ NO</textarea>
       if (!d || d.ok === false) { b.innerHTML = '<div class="tcc-card kg-empty">🎮 ' + h((d && d.message) || 'Kahoot Games are temporarily unavailable. Please try again later.') + '</div>'; return; }
       var opts = (d.nilaiOptions || []).map(function (o) { return '<option value="' + h(o.nilai) + '"' + (o.nilai === d.nilai ? ' selected' : '') + '>' + h(o.label + (o.label !== o.nilai ? ' · ' + o.nilai : '')) + '</option>'; }).join('');
       var chips = d.student
-        ? (d.nilai ? '<span class="kg-chip">📘 ' + h(d.nilaiLabel) + (d.className ? ' · ' + h(d.className) : '') + '</span>' : '') + '<span class="kg-chip">Your Kahoot name: <b>' + h(d.kahootName || '') + '</b></span>'
+        ? (d.nilai ? '<span class="kg-chip">📘 ' + h(d.nilaiLabel) + (d.className ? ' · ' + h(d.className) : '') + '</span>' : '') + '<span class="kg-chip">Your Kahoot name: <b>' + h(d.kahootName || '') + '_1, _2, _3 …</b></span>'
         : '<span class="kg-chip">Viewing: <b>' + h(d.nilaiLabel || '—') + '</b></span><span class="kg-chip">' + (d.lessons || []).length + ' games</span>';
       var html = '<section class="kg-hero"><div class="kg-dots"></div><div class="kg-hero-t"><h2>🎮 Kahoot Games</h2><div class="kg-ta">கஹூட் விளையாட்டுகள் — பாடம் தோறும் பயிற்சி</div>' +
         '<p>' + (d.student ? 'Practise each lesson with a fun Kahoot game. Play a lesson again on another day to earn more stars.' : 'Preview the practice games of any Nilai. Students see only their own Nilai; your previews are not counted.') + '</p></div>' +
@@ -6769,7 +6796,8 @@ NO</textarea>
       if (!d.student) html += '<div class="kg-bar kg-staff"><label class="kg-mini" for="kgNilai">Nilai</label><select id="kgNilai">' + opts + '</select>' +
         (d.importedAt ? '<span class="kg-mini">Imported ' + h(d.importedAt) + '</span>' : '') + '<button type="button" class="gtr-btn" id="kgRefresh">↻ Refresh</button></div>';
       if (d.student && d.totals) html += '<div class="kg-sum"><div>Lessons played<b>' + d.totals.played + ' / ' + d.totals.lessons + '</b></div><div>Stars earned<b>⭐ ' + d.totals.stars + '</b></div>' +
-        '<div>Tamil Thadam points from Kahoot<b>+' + d.totals.points + '</b></div><div>Last practice<b>' + (d.totals.last ? h(kgDate_(d.totals.last) + '/' + d.totals.last.slice(0, 4)) : '—') + '</b></div></div>';
+        '<div>Tamil Thadam points from Kahoot<b>+' + d.totals.points + '</b></div><div>Last practice<b>' + (d.totals.last ? h(kgDate_(d.totals.last) + '/' + d.totals.last.slice(0, 4)) : '—') + '</b></div></div>' +
+        '<div class="kg-bar"><button type="button" class="gtr-btn primary kg-mypbtn" data-kg-prog="">📈 My progress · என் முன்னேற்றம்</button></div>'; // r165
       if (d.message) html += '<div class="tcc-card kg-empty" role="status">🎮 ' + h(d.message) + '</div>';
       if ((d.lessons || []).length) {
         var rev = d.lessons.filter(function (l) { return /மீள்பார்வை/.test(l.name); }).length;
@@ -6778,15 +6806,16 @@ NO</textarea>
           '<input type="search" id="kgSearch" class="kg-search" placeholder="🔍 Search by Tamil, English or Tanglish… · தேடவும்" aria-label="Search Kahoot lessons in Tamil, English or Tanglish" value="' + h(kg.q) + '"></div><div class="kg-grid" id="kgGrid"></div>' +
           '<p class="kg-mini">Kahoot opens in a new tab' + (d.student ? '. Use your Kahoot name so your teacher can see your score.' : '.') + ' Games are in the same order as the lesson book.</p>';
       }
+      if (!d.student) html += '<section class="tcc-card" id="kgOvSec"><h3>📊 Kahoot progress · all your classes</h3><div id="kgOverview">' + kgOverviewHtml_() + '</div></section>'; // r165
       if (!d.student && d.classes) {
-        html += '<section class="tcc-card"><h3>Class progress · ' + h(d.nilaiLabel) + '</h3>';
+        html += '<section class="tcc-card" id="kgProgSec"><h3>Class progress · ' + h(d.nilaiLabel) + '</h3>';
         if (!d.classes.length) html += '<p class="kg-mini">You have no class in this Nilai. Progress shows the classes you teach or support' + (d.admin ? '' : ' (Admin / Head Master: their classes)') + '.</p>';
         else {
           html += '<div class="kg-bar"><label class="kg-mini" for="kgClass">Class</label><select id="kgClass">' + d.classes.map(function (c) { return '<option value="' + h(c.courseId) + '"' + (c.courseId === d.courseId ? ' selected' : '') + '>' + h(c.name) + '</option>'; }).join('') + '</select>' +
-            '<span class="kg-mini">★ first attempt · ★★ another day · ★★★ a third day</span></div>';
+            '<span class="kg-mini">★ first attempt · ★★ another day · ★★★ a third day · tap a name for that student\'s progress</span></div>';
           var head = d.lessons.map(function (l) { return '<th title="' + h(l.label) + '">' + h(String(l.no || l.row)) + '</th>'; }).join('');
           html += '<div class="kg-scroll"><table class="kg-prog"><thead><tr><th>Student</th><th>APS ID</th>' + head + '<th>Lessons</th><th>Last</th></tr></thead><tbody>' +
-            (d.progress || []).map(function (p) { return '<tr><td>' + h(p.name) + '</td><td>' + h(p.apsId) + '</td>' + p.stars.map(function (s) { return '<td class="kg-c' + (s ? '' : ' z') + '">' + (s ? '★★★'.slice(0, s) : '·') + '</td>'; }).join('') +
+            (d.progress || []).map(function (p) { return '<tr><td><button type="button" class="kg-plink" data-kg-prog="' + h(p.email || '') + '" title="Open this student\'s progress">' + h(p.name) + '</button></td><td>' + h(p.apsId) + '</td>' + p.stars.map(function (s) { return '<td class="kg-c' + (s ? '' : ' z') + '">' + (s ? '★★★'.slice(0, s) : '·') + '</td>'; }).join('') +
               '<td>' + p.played + '/' + d.lessons.length + '</td><td>' + h(kgDate_(p.last) || '—') + '</td></tr>'; }).join('') + '</tbody></table></div>';
         }
         html += '</section>';
@@ -6835,14 +6864,22 @@ NO</textarea>
       kgEl_('kgModalSub').textContent = d.nilaiLabel + ' : பாடம் ' + (l.no || l.row);
       var info = kgEl_('kgModalInfo'), nick = kgEl_('kgNickBox');
       if (d.student) {
-        nick.style.display = ''; kgEl_('kgNick').textContent = d.kahootName || '';
+        nick.style.display = ''; kgBumpShow_(true); kgNickSet_(); // r165: APSID_<attempt no.>
         info.textContent = !l.attempts ? 'First attempt — earns ★ and 5 Tamil Thadam points.' : l.stars >= 3 ? 'All 3 stars earned — practise as often as you like!'
           : 'You played this ' + l.attempts + '× (last ' + kgDate_(l.last) + '). Play again on another day to earn ★' + (l.stars + 1) + '.';
-      } else { nick.style.display = 'none'; info.textContent = 'Preview — opening it here is not counted as a student attempt.'; }
+      } else { nick.style.display = 'none'; kgBumpShow_(false); info.textContent = 'Preview — opening it here is not counted as a student attempt.'; }
       kgEl_('kgModal').classList.add('open');
       setTimeout(function () { kgEl_('kgGo').focus(); }, 30);
     }
     function kgClose_() { kgEl_('kgModal').classList.remove('open'); kg.cur = null; }
+    /* r165: Kahoot name = APSID_<attempt no.> — a Kahoot challenge refuses a nickname used before, so each play gets the next number */
+    function kgNickNo_(l) { return (Number(l.nextNo) || (Number(l.attempts) || 0) + 1) + ((kg.bump || {})[l.key] || 0); }
+    function kgNickSet_() {
+      var l = kg.cur, d = kg.data; if (!l || !d) return;
+      var no = kgNickNo_(l); kgEl_('kgNick').textContent = (d.kahootName || '') + '_' + no;
+      kgEl_('kgNickNo').textContent = '· attempt ' + no;
+    }
+    function kgBumpShow_(on) { var b = kgEl_('kgBump'); if (b) b.style.display = on ? '' : 'none'; }
     function kgGo_() {
       var l = kg.cur, d = kg.data; if (!l || !l.url) return;
       try { var w = window.open(l.url, '_blank', 'noopener,noreferrer'); if (w) w.opener = null; } catch (eW) { /* blocked: the link below still works */ }
@@ -6858,7 +6895,8 @@ NO</textarea>
         kgRender_(d);
         if (r.star) kgConfetti_();
         if (r.star) showToast('⭐ Star ' + r.star + ' earned for this lesson — +' + r.points + ' Tamil Thadam points!');
-      }).withFailureHandler(function (err) { showToast(apsFriendlyError_(err && err.message), true); }).recordKahootAttempt({ key: l.key });
+      }).withFailureHandler(function (err) { showToast(apsFriendlyError_(err && err.message), true); }).recordKahootAttempt({ key: l.key, nameNo: kgNickNo_(l) }); // r165: the number in the Kahoot name used
+      kg.bump[l.key] = 0;
     }
     /* ---------- r164: multilingual lesson search (Tamil / English / Tanglish) — filters only the lessons the server already sent ---------- */
     var KG_TA_V_ = { 'அ': 'a', 'ஆ': 'aa', 'இ': 'i', 'ஈ': 'ii', 'உ': 'u', 'ஊ': 'uu', 'எ': 'e', 'ஏ': 'ee', 'ஐ': 'ai', 'ஒ': 'o', 'ஓ': 'oo', 'ஔ': 'au' };
@@ -6986,6 +7024,54 @@ NO</textarea>
       kgEl_('kgBack').setAttribute('data-kg-key', l.key);
       kgEl_('kgBack').classList.add('open');
       clearTimeout(kg.backT); kg.backT = setTimeout(kgBackHide_, 25000);
+    }
+    /* ---------- r165: Kahoot progress — class overview (staff) + one student's progress (everyone; server-scoped) ---------- */
+    function kgOverviewLoad_() {
+      kg.ov = { loading: true };
+      apsScriptRun.withSuccessHandler(function (r) { kg.ov = r || { ok: false }; var el = kgEl_('kgOverview'); if (el) el.innerHTML = kgOverviewHtml_(); })
+        .withFailureHandler(function (err) { kg.ov = { ok: false, message: apsFriendlyError_(err && err.message) }; var el = kgEl_('kgOverview'); if (el) el.innerHTML = kgOverviewHtml_(); })
+        .getKahootProgress({});
+    }
+    function kgOverviewHtml_() {
+      var h = escapeHtml, o = kg.ov;
+      if (!o || o.loading) return '<p class="kg-mini">Loading class progress…</p>';
+      if (o.ok === false) return '<p class="kg-mini">' + h(o.message || 'Class progress is not available right now.') + '</p>';
+      var all = o.classes || [], who = o.scope === 'ALL' ? 'Every class in APS' : o.scope === 'HMVP' ? 'The classes in your Head Master / VP access' : 'The classes you teach or support';
+      if (!all.length) return '<p class="kg-mini">' + h(who) + ': none yet.</p>';
+      var ns = []; all.forEach(function (c) { if (c.nilai && ns.indexOf(c.nilai) < 0) ns.push(c.nilai); });
+      var pick = ns.indexOf(kg.ovN) > -1 ? kg.ovN : '', list = all.filter(function (c) { return !pick || c.nilai === pick; });
+      var tS = 0, tA = 0, tStars = 0; list.forEach(function (c) { tS += c.students; tA += c.active; tStars += c.stars; });
+      var lbl = {}; all.forEach(function (c) { lbl[c.nilai] = c.nilaiLabel; });
+      return '<div class="kg-bar"><span class="kg-mini">' + h(who) + ' · ' + list.length + ' class' + (list.length === 1 ? '' : 'es') + ' · ' + tA + ' of ' + tS + ' students played · ⭐ ' + tStars + '</span>' +
+        '<label class="kg-mini" for="kgOvN" style="margin-left:auto">Nilai</label><select id="kgOvN"><option value="">All</option>' + ns.map(function (n) { return '<option value="' + h(n) + '"' + (n === pick ? ' selected' : '') + '>' + h(lbl[n]) + '</option>'; }).join('') + '</select></div>' +
+        '<div class="kg-scroll"><table class="kg-prog"><thead><tr><th>Nilai</th><th>Class</th><th>Students</th><th>Played</th><th>Avg lessons</th><th>⭐</th><th>Last</th></tr></thead><tbody>' +
+        list.map(function (c) { return '<tr class="kg-ovrow"><td>' + h(c.nilaiLabel) + '</td><td><button type="button" class="kg-ovgo" data-kg-cls="' + h(c.courseId) + '" data-kg-cn="' + h(c.nilai) + '">' + h(c.name) + '</button></td><td>' + c.students + '</td><td>' + c.active + '</td><td>' + c.avgPlayed + ' / ' + c.lessons + '</td><td>' + c.stars + '</td><td>' + h(kgDate_(c.last) || '—') + '</td></tr>'; }).join('') +
+        '</tbody></table></div><p class="kg-mini">Tap a class to see each student\'s stars per lesson; tap a student for their own progress.</p>';
+    }
+    function kgProgOpen_(email) {
+      kgClose_();
+      var b = kgEl_('kgProgBody'); kgEl_('kgProgTitle').textContent = email ? '📈 Kahoot progress' : '📈 My Kahoot progress · என் முன்னேற்றம்'; kgEl_('kgProgSub').textContent = '';
+      b.innerHTML = '<p class="kg-mini">Loading…</p>'; kgEl_('kgProgModal').classList.add('open');
+      var seq = kg.pseq = (kg.pseq || 0) + 1;
+      apsScriptRun.withSuccessHandler(function (r) { if (seq === kg.pseq) kgProgRender_(r, email); })
+        .withFailureHandler(function (err) { if (seq === kg.pseq) b.innerHTML = '<p class="kg-mini kg-bad">' + escapeHtml(apsFriendlyError_(err && err.message)) + '</p>'; })
+        .getKahootProgress(email ? { studentEmail: email } : {});
+      setTimeout(function () { try { kgEl_('kgProgClose').focus(); } catch (e) { /* focus is a nicety */ } }, 30);
+    }
+    function kgProgClose_() { kgEl_('kgProgModal').classList.remove('open'); }
+    function kgProgRender_(r, email) {
+      var h = escapeHtml, b = kgEl_('kgProgBody');
+      if (!r || r.ok === false) { b.innerHTML = '<p class="kg-mini">' + h((r && r.message) || 'Progress is not available right now.') + '</p>'; return; }
+      var s = r.student || {}, t = r.totals;
+      kgEl_('kgProgTitle').textContent = (email ? '📈 ' + (s.name || '') : '📈 My Kahoot progress · என் முன்னேற்றம்');
+      kgEl_('kgProgSub').textContent = [s.apsId, s.className, s.nilaiLabel].filter(Boolean).join(' · ');
+      if (!t) { b.innerHTML = '<p class="kg-mini">' + h(r.message || 'No class found.') + '</p>'; return; }
+      b.innerHTML = '<div class="kg-sum"><div>Lessons played<b>' + t.played + ' / ' + t.lessons + '</b></div><div>Stars earned<b>⭐ ' + t.stars + '</b></div>' +
+        '<div>Tamil Thadam points<b>+' + t.points + '</b></div><div>Times played<b>' + t.attempts + '</b></div></div>' +
+        '<div class="kg-scroll"><table class="kg-prog"><thead><tr><th>பாடம்</th><th>Lesson</th><th>Stars</th><th>Times played</th><th>Days</th><th>First played</th><th>Last played</th></tr></thead><tbody>' +
+        r.lessons.map(function (l) { return '<tr><td>' + h(l.no) + '</td><td>' + h(l.name || '—') + '</td><td class="kg-st' + (l.stars ? '' : ' z') + '">' + (l.stars ? '★★★'.slice(0, l.stars) : '·') + '</td><td>' + (l.attempts || '—') + '</td><td>' + (l.days || '—') + '</td>' +
+          '<td>' + h(l.first ? kgDate_(l.first) + '/' + l.first.slice(0, 4) : '—') + '</td><td>' + h(l.last ? kgDate_(l.last) + '/' + l.last.slice(0, 4) : '—') + '</td></tr>'; }).join('') + '</tbody></table></div>' +
+        '<p class="kg-mini">★ first day played · ★★ a second day · ★★★ a third day (5 + 3 + 2 Tamil Thadam points).</p>';
     }
     function kgImport_() {
       var btn = kgEl_('kgImportBtn'), msg = kgEl_('kgImportMsg'); if (!btn || btn.disabled) return;

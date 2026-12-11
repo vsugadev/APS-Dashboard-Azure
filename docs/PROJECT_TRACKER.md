@@ -37,7 +37,8 @@ Scheduled reminders in the Claude session: Fri 12/11 (build day), Sat 12/12 (wee
 
 | Version | Date | What |
 |---|---|---|
-| 0.56.2 (+ r164) | built 2026-12-10, not deployed | Kahoot: Report Kahoot Game Problem (KAHOOT ticket), Tamil / English / Tanglish search, on for every role |
+| 0.56.3 (+ r165) | built 2026-12-11, not deployed | Kahoot progress for every role (BOD all classes); Kahoot name APSID_<attempt no.> |
+| 0.56.2 (+ r164) | built 2026-12-10 | Kahoot: Report Kahoot Game Problem (KAHOOT ticket), Tamil / English / Tanglish search, on for every role |
 | 0.56.1 (+ r163) | built 2026-12-10 | Kahoot fixes: built-in lesson names, Nilai switch race, APS-time import date, varied pictures |
 | 0.56.0 (+ r162) | deployed 2026-12-10 | 🎮 Kahoot Games tab: lesson games from the Nilai PDFs, Kahoot name = APS ID, attempts + stars, Tamil Thadam points / badges |
 | 0.55.4 (+ r161) | built 2026-12-10, not deployed | Temp Teacher schedule-conflict check; notice CC info@ and fixed subjects |

@@ -1,14 +1,14 @@
 {
   "copiedAt": "2026-12-10T00:00:00.000Z",
-  "from": "APS-Classroom-Dashboard (release r164 = r163 + Report Kahoot Game Problem (a KAHOOT ticket), multilingual lesson search, Kahoot Games on for every role; Code.gs, Dashboard.html, AzureBridge.gs)",
+  "from": "APS-Classroom-Dashboard (release r165 = r164 + Kahoot progress for every role (class overview, one student progress, BOD all classes) and Kahoot name APSID_<attempt no.>; Code.gs, Dashboard.html)",
   "files": {
     "Code.gs": {
-      "bytes": 2134642,
-      "md5": "7454934bdd7148e2f0b9f5a84289f82e"
+      "bytes": 2140507,
+      "md5": "5122c91d04698e7773f834528699b543"
     },
     "Dashboard.html": {
-      "bytes": 1528507,
-      "md5": "365b4f9061454663273a381ad9f3966c"
+      "bytes": 1538800,
+      "md5": "08cbd2bb4e4871d4a77093947d200284"
     },
     "PdfLib.gs": {
       "bytes": 527280,

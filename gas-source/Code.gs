@@ -21666,7 +21666,8 @@ function searchTamilThadamStudents(sessionToken, query) {
  *  or lesson outside it is ignored / refused. Staff may preview every Nilai. Kahoot name = the APSID from
  *  the session's APS email (getAPSIdFromEmail). Access Control key: kahootGames.
  *  Stars (per lesson): ★ first attempt, ★★ an attempt on a second day, ★★★ on a third day; same-day replays
- *  add none; a repeat within KG_.REPEAT_MIN minutes is not counted again. Tamil Thadam: KAHOOT_STAR1/2/3
+ *  add none. r165: every Continue is a numbered attempt and the student joins Kahoot as APSID_<Attempt_No> (Kahoot refuses a
+ *  nickname used before in the same challenge). Tamil Thadam: KAHOOT_STAR1/2/3
  *  activities (+5 / +3 / +2) and metrics kahootLessons / kahootStars (badges in TAMIL_THADAM_BADGES).
  * ========================================================================== */
 var KG_ = { SOURCE_TAB: 'KAHOOT_GAME_APS_DASHBOARD', NAMES_TAB: 'KAHOOT_GAME_LESSON_NAMES', LESSONS_SHEET: 'KAHOOT_GAME_LESSONS',
@@ -21826,8 +21827,11 @@ function importKahootGames(sessionToken, opts) {
           summary.push({ nilai: m.nilai, pdf: f ? f.name : m.pdfName, rows: keep.length, links: 0, named: 0, problems: 0, status: 'PDF_UNAVAILABLE', note: f ? f.error : 'No Drive link' });
           out = out.concat(rows); return;
         }
-        f.links.forEach(function (l) { rows.push(base(l.row, l.url, l.ok ? 'OK' : 'LINK_PROBLEM', l.problem)); if (!nm(l.row) && nameKey === m.nilai) { var dn = kgDefaultName_(m.nilai, l.row); addNames.push([m.nilai, l.row, dn ? dn[1] : '', dn ? dn[2] : '', '', dn ? 'Built-in name (transcribed from the PDF 12/10) — please check' : '']);
-          if (dn) names[m.nilai + '|' + l.row] = { NILAI: m.nilai, ROW: l.row, LESSON_NO: dn[1], LESSON_NAME: dn[2], IMAGE: '' }; } });
+        f.links.forEach(function (l) {
+          // r164 fix: a row new to the names tab gets its built-in name BEFORE the lesson row is built (the very first import used to leave names blank)
+          if (!nm(l.row) && nameKey === m.nilai) { var dn = kgDefaultName_(m.nilai, l.row); addNames.push([m.nilai, l.row, dn ? dn[1] : '', dn ? dn[2] : '', '', dn ? 'Built-in name (transcribed from the PDF 12/10) — please check' : '']);
+            if (dn) names[m.nilai + '|' + l.row] = { NILAI: m.nilai, ROW: l.row, LESSON_NO: dn[1], LESSON_NAME: dn[2], IMAGE: '' }; }
+          rows.push(base(l.row, l.url, l.ok ? 'OK' : 'LINK_PROBLEM', l.problem)); });
         // lessons named in the names tab beyond the PDF's last link: shown as unavailable, never given another link
         Object.keys(names).forEach(function (k) { var p = k.split('|'); if (p[0] === nameKey && Number(p[1]) > f.links.length) rows.push(base(Number(p[1]), '', 'NO_LINK', 'No link in the PDF for this row')); });
         rows.sort(function (a, b) { return a[2] - b[2]; });
@@ -21883,8 +21887,9 @@ function kgStatsFor_(rows, email) {
   var out = {}; email = normalizeEmail_(email);
   rows.forEach(function (r) {
     if (normalizeEmail_(r.Student_Email) !== email) return;
-    var k = String(r.Lesson_Key), o = out[k] = out[k] || { n: 0, stars: 0, last: '', days: [] }, day = kgTs_(r.Date_Time).slice(0, 10) || kgDay_(r.Day);
+    var k = String(r.Lesson_Key), o = out[k] = out[k] || { n: 0, stars: 0, last: '', days: [], maxNo: 0 }, day = kgTs_(r.Date_Time).slice(0, 10) || kgDay_(r.Day);
     o.n++; if (Number(r.Star) > o.stars) o.stars = Math.min(KG_.MAX_STARS, Number(r.Star));
+    if (Number(r.Attempt_No) > (o.maxNo || 0)) o.maxNo = Math.floor(Number(r.Attempt_No)); // r165: the highest number already used in a Kahoot name
     if (day && o.days.indexOf(day) < 0) o.days.push(day);
     var dt = kgTs_(r.Date_Time).slice(0, 16);
     if (dt > o.last) o.last = dt;
@@ -21913,14 +21918,16 @@ function kgStudentNilai_(email, data, courses) {
 /** Classes whose progress this staff member may see (same scoping as the rest of the dashboard). */
 function kgStaffCourses_(s, courses) {
   var email = normalizeEmail_(s.email), act = courses.filter(function (c) { return courseNameMatches_(c.name); });
-  if (isAdminRole_(s.role)) return act;
+  if (isAdminRole_(s.role) || s.role === VCFO_AMCHSTS_BOD_ROLE) return act; // r165: BOD sees every class, like Admin / Super Admin
   if (s.role === 'headmaster') return hmvpFilterCourses_({ role: s.role, email: email }, act);
   if (s.role === 'teacher') return act.filter(function (c) { return userHasCourseAccess_(email, c); });
   return [];
 }
+/** r165: the attempt number for the next Kahoot name (APSID_n): one more than both the attempts recorded and the highest number used. */
+function kgNextNo_(st) { return Math.max(st ? st.n || 0 : 0, st ? st.maxNo || 0 : 0) + 1; }
 function kgPublic_(nilai, l, st) {
-  var x = st || { n: 0, stars: 0, last: '' };
-  return { key: l.key, row: l.row, no: l.no, name: l.name, label: kgLabel_(nilai, l), image: l.image, url: l.url, available: !!l.url, attempts: x.n, stars: x.stars, last: x.last,
+  var x = st || { n: 0, stars: 0, last: '', maxNo: 0 };
+  return { key: l.key, row: l.row, no: l.no, name: l.name, label: kgLabel_(nilai, l), image: l.image, url: l.url, available: !!l.url, attempts: x.n, stars: x.stars, last: x.last, nextNo: kgNextNo_(x), // r165: Kahoot name = APSID_<nextNo>
     en: kgEnglish_(nilai, l) }; // r164: English meaning + search words (search only; the Tamil name stays the display name)
 }
 /** r164: English meaning of a lesson for search — by its name in the built-in list (also covers OTHER, which uses the Mazhalai names), else by Nilai + row. */
@@ -22016,7 +22023,7 @@ function getKahootGames(sessionToken, opts) {
     out.progress = studs.map(function (x) {
       var st = kgStatsFor_(rows, x.email), last = '';
       Object.keys(st).forEach(function (k) { if (st[k].last > last) last = st[k].last; });
-      return { name: personDisplayNameServer_(x.name) || x.email.split('@')[0], apsId: getAPSIdFromEmail(x.email),
+      return { name: personDisplayNameServer_(x.name) || x.email.split('@')[0], apsId: getAPSIdFromEmail(x.email), email: normalizeEmail_(x.email),
         stars: set2.lessons.map(function (l) { return st[l.key] ? st[l.key].stars : 0; }), played: set2.lessons.filter(function (l) { return st[l.key]; }).length, last: last };
     }).sort(function (a, b) { return naturalCompareJs_(a.name, b.name); });
   }
@@ -22026,6 +22033,59 @@ function getKahootGames(sessionToken, opts) {
       named: l.filter(function (x) { return x.name; }).length, problems: l.filter(function (x) { return x.status !== 'OK'; }).length, pdfDown: data.byNilai[k].pdfDown };
   });
   return out;
+}
+
+/* ---------- r165: Kahoot progress — class overview + one student's progress, for every role (server-scoped) ---------- */
+/** opts = { studentEmail? }.
+ *  Student: always their own progress (any studentEmail sent is ignored).
+ *  Staff: with studentEmail → that student, only when the student is in one of the classes the viewer may see
+ *  (Teacher / class VP-HM: own classes; HM/VP Access: assigned classes; Admin / Super Admin / BOD: every class);
+ *  without → one row per class in scope (students, active, lessons played, stars, last practice). Read-only. */
+function getKahootProgress(sessionToken, opts) {
+  var s = apsRequireTabForToken_(sessionToken, 'kahootGames'), email = normalizeEmail_(s.email);
+  opts = opts || {};
+  var data = kgLessons_(), courses = readAllCoursesFromCache_();
+  if (!data.available) return { ok: false, message: KG_MSG_.sheet };
+  if (s.role === 'student') return kgStudentProgress_(email, data, courses, courses.filter(function (c) { return courseNameMatches_(c.name) && courseHasStudentEmail_(c, email); }));
+  var scope = kgStaffCourses_(s, courses);
+  var want = normalizeEmail_(opts.studentEmail || '');
+  if (want) {
+    var inScope = scope.filter(function (c) { return courseHasStudentEmail_(c, want); });
+    if (!inScope.length) throw new Error('This student is not in your classes.'); // refused on the server
+    return kgStudentProgress_(want, data, courses, inScope);
+  }
+  var emails = {}; scope.forEach(function (c) { (c.students || []).forEach(function (x) { if (x && x.email) emails[normalizeEmail_(x.email)] = 1; }); });
+  var rows = kgAttemptRows_(Object.keys(emails)), byEmail = {};
+  rows.forEach(function (r) { var e = normalizeEmail_(r.Student_Email); (byEmail[e] = byEmail[e] || []).push(r); });
+  var list = scope.map(function (c) {
+    var nilai = kgResolve_(extractNilaiFromCourseName_(c.name), data), L = nilai ? data.byNilai[nilai].lessons : [];
+    var studs = (c.students || []).filter(function (x) { return x && x.email; }), active = 0, played = 0, stars = 0, last = '';
+    studs.forEach(function (x) {
+      var st = kgStatsFor_(byEmail[normalizeEmail_(x.email)] || [], x.email), p = 0;
+      L.forEach(function (l) { var y = st[l.key]; if (y) { p++; stars += y.stars; if (y.last > last) last = y.last; } });
+      if (p) active++; played += p;
+    });
+    return { courseId: String(c.id), name: String(c.name).split('|')[0].trim(), nilai: nilai || '', nilaiLabel: nilai ? kgNilaiTa_(nilai) : '—', lessons: L.length,
+      students: studs.length, active: active, avgPlayed: studs.length ? Math.round(played / studs.length * 10) / 10 : 0, stars: stars, last: last };
+  }).sort(function (a, b) { return kgNilaiOrder_(a.nilai) - kgNilaiOrder_(b.nilai) || naturalCompareJs_(a.name, b.name); });
+  return { ok: true, role: s.role, scope: isAdminRole_(s.role) || s.role === VCFO_AMCHSTS_BOD_ROLE ? 'ALL' : s.role === 'headmaster' ? 'HMVP' : 'OWN', classes: list };
+}
+/** One student's progress: per lesson of their class's Nilai — stars, attempts, first / last day, days played; totals. */
+function kgStudentProgress_(email, data, courses, theirCourses) {
+  var c = theirCourses.slice().sort(function (a, b) { return naturalCompareJs_(a.name, b.name); })[0];
+  var nilai = c ? kgResolve_(extractNilaiFromCourseName_(c.name), data) : '';
+  if (!c || !nilai) return { ok: true, student: { email: email, apsId: getAPSIdFromEmail(email), name: kgStudentName_(email, c) }, lessons: [], message: KG_MSG_.noClass };
+  var st = kgStatsFor_(kgAttemptRows_([email]), email), L = data.byNilai[nilai].lessons;
+  var lessons = L.map(function (l) { var y = st[l.key] || { n: 0, stars: 0, last: '', days: [] }, d = (y.days || []).slice().sort();
+    return { key: l.key, no: l.no || String(l.row), name: l.name || '', stars: y.stars, attempts: y.n, first: d[0] || '', last: y.last || '', days: d.length }; });
+  var pl = lessons.filter(function (l) { return l.attempts; });
+  return { ok: true, student: { email: email, apsId: getAPSIdFromEmail(email), name: kgStudentName_(email, c), className: String(c.name).split('|')[0].trim(), nilai: nilai, nilaiLabel: kgNilaiTa_(nilai) },
+    lessons: lessons, totals: { lessons: lessons.length, played: pl.length, stars: pl.reduce(function (t, l) { return t + l.stars; }, 0), attempts: pl.reduce(function (t, l) { return t + l.attempts; }, 0),
+      points: pl.reduce(function (t, l) { return t + [0, 5, 8, 10][l.stars]; }, 0), last: pl.reduce(function (t, l) { return l.last > t ? l.last : t; }, '') } };
+}
+function kgStudentName_(email, c) {
+  var x = c ? (c.students || []).filter(function (y) { return y && normalizeEmail_(y.email) === email; })[0] : null;
+  return (x && personDisplayNameServer_(x.name)) || email.split('@')[0];
 }
 
 /* ---------- attempts ---------- */
@@ -22044,13 +22104,15 @@ function recordKahootAttempt(sessionToken, req) {
   try {
     var sh = kgSheet_(KG_.ATTEMPTS_SHEET, KG_ATTEMPT_HEADER_), rows = kgAttemptRows_([email]), now = new Date();
     var st = kgStatsFor_(rows, email)[key] || { n: 0, stars: 0, last: '', days: [] }, day = Utilities.formatDate(now, APS_TZ, 'yyyy-MM-dd');
-    var lastMin = 0; rows.forEach(function (r) { if (String(r.Lesson_Key) === key) { var t = kgMinutes_(kgTs_(r.Date_Time)); if (t > lastMin) lastMin = t; } });
-    if (lastMin && kgMinutes_(rosterTs_(now)) - lastMin < KG_.REPEAT_MIN) return { ok: true, recorded: false, lesson: kgPublic_(nilai, lesson, st), note: 'Already counted a moment ago.' };
+    // r165: every Continue is its own attempt — the student joins Kahoot as APSID_<Attempt_No> (a Kahoot challenge refuses a nickname used
+    // before, so APS1132_1, APS1132_2 …). Stars still come only from a NEW day (max 3), so quick repeats never add stars or points.
+    // the number in the Kahoot name: the next free one, or a higher one the student moved to because Kahoot said the name was taken
+    var next = kgNextNo_(st), ask = Math.floor(Number(req && req.nameNo) || 0), no = ask >= next && ask <= next + 20 ? ask : next;
     var star = st.days.indexOf(day) < 0 && st.days.length < KG_.MAX_STARS ? st.days.length + 1 : 0;
-    sh.getRange(sh.getLastRow() + 1, 1, 1, KG_ATTEMPT_HEADER_.length).setValues([[rosterTs_(now), day, email, getAPSIdFromEmail(email), nilai, own.className, key, kgLabel_(nilai, lesson), st.n + 1, star, 'DASHBOARD']]);
-    st.n++; if (star > st.stars) st.stars = star; st.last = rosterTs_(now).slice(0, 16); if (st.days.indexOf(day) < 0) st.days.push(day);
+    sh.getRange(sh.getLastRow() + 1, 1, 1, KG_ATTEMPT_HEADER_.length).setValues([[rosterTs_(now), day, email, getAPSIdFromEmail(email), nilai, own.className, key, kgLabel_(nilai, lesson), no, star, 'DASHBOARD']]);
+    st.n++; st.maxNo = no; if (star > st.stars) st.stars = star; st.last = rosterTs_(now).slice(0, 16); if (st.days.indexOf(day) < 0) st.days.push(day);
     if (star) { try { CacheService.getScriptCache().remove('td_v1_' + email + '_' + tdCurrentAy_()); } catch (eC) { /* Tamil Thadam refreshes within its cache time */ } }
-    return { ok: true, recorded: true, star: star, points: [0, 5, 3, 2][star], lesson: kgPublic_(nilai, lesson, st) };
+    return { ok: true, recorded: true, star: star, points: [0, 5, 3, 2][star], attemptNo: no, kahootName: getAPSIdFromEmail(email) + '_' + no, lesson: kgPublic_(nilai, lesson, st) };
   } finally { lock.releaseLock(); }
 }
 /** Tamil Thadam source: this student's star-earning attempts → [{ key, star, day, label }]. */

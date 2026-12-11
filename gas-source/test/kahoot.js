@@ -114,20 +114,25 @@ t('student: own Nilai only (server-side), Kahoot name = APS ID from the e-mail, 
   const none = get(T.stranger); assert.deepStrictEqual([none.lessons.length, none.message], [0, 'Kahoot Games open when you are in an active APS class.']);
   assert.strictEqual(get(T.nila).lessons.find(l => l.row === 22).available, false, 'NO_LINK lesson shown as unavailable');
 });
-t('attempts: ★ first, ★★ another day, ★★★ third day; same day no star; repeat within 5 min not counted; Thadam points', async () => {
+t('attempts: ★ first, ★★ another day, ★★★ third day; same day no star; every Continue = a numbered attempt (Kahoot name APSID_n); Thadam points', async () => {
   const k = 'NILAI 1|2';
-  let r = rec(T.migali, k); assert.deepStrictEqual([r.recorded, r.star, r.points, r.lesson.attempts, r.lesson.stars], [true, 1, 5, 1, 1]);
-  r = rec(T.migali, k); assert.deepStrictEqual([r.recorded, r.lesson.attempts], [false, 1], 'within 5 minutes: not counted again');
-  D.set('2026-12-11T20:10:00Z'); r = rec(T.migali, k); assert.deepStrictEqual([r.recorded, r.star, r.lesson.attempts, r.lesson.stars], [true, 0, 2, 1], 'same day: an attempt, no new star');
+  assert.strictEqual(J(G.getKahootGames(T.migali, {})).lessons.find(l => l.key === k).nextNo, 1, 'first Kahoot name: APS3427_1');
+  let r = rec(T.migali, k); assert.deepStrictEqual([r.recorded, r.star, r.points, r.lesson.attempts, r.lesson.stars, r.kahootName, r.lesson.nextNo], [true, 1, 5, 1, 1, 'APS3427_1', 2]);
+  r = rec(T.migali, k); assert.deepStrictEqual([r.recorded, r.star, r.lesson.attempts, r.kahootName], [true, 0, 2, 'APS3427_2'], 'r165: a quick replay is its own attempt (a new Kahoot name), never a new star');
+  D.set('2026-12-11T20:10:00Z'); r = rec(T.migali, k); assert.deepStrictEqual([r.recorded, r.star, r.lesson.attempts, r.lesson.stars], [true, 0, 3, 1], 'same day: an attempt, no new star');
   D.set('2026-12-12T15:00:00Z'); r = rec(T.migali, k); assert.deepStrictEqual([r.star, r.points, r.lesson.stars], [2, 3, 2]);
   D.set('2026-12-13T15:00:00Z'); r = rec(T.migali, k); assert.deepStrictEqual([r.star, r.points, r.lesson.stars], [3, 2, 3]);
-  D.set('2026-12-14T15:00:00Z'); r = rec(T.migali, k); assert.deepStrictEqual([r.star, r.lesson.attempts, r.lesson.stars], [0, 5, 3], 'max ★★★');
+  // "Nickname already taken" → the student moved to a higher number: recorded as used, and the next name continues after it
+  D.set('2026-12-14T15:00:00Z'); r = J(G.recordKahootAttempt(T.migali, { key: k, nameNo: 8 })); assert.deepStrictEqual([r.star, r.lesson.attempts, r.lesson.stars, r.kahootName, r.lesson.nextNo], [0, 6, 3, 'APS3427_8', 9], 'max ★★★');
+  assert.strictEqual(J(G.recordKahootAttempt(T.migali, { key: k, nameNo: 999 })).kahootName, 'APS3427_9', 'an out-of-range number is ignored');
+  assert.strictEqual(J(G.recordKahootAttempt(T.migali, { key: k, nameNo: 'x' })).kahootName, 'APS3427_10');
   const A = rows('KAHOOT_ATTEMPTS'), H = G.KG_ATTEMPT_HEADER_;
-  assert.strictEqual(A.length, 5); assert.deepStrictEqual(A.map(x => x[H.indexOf('Star')]), [1, 0, 2, 3, 0]);
+  assert.strictEqual(A.length, 8); assert.deepStrictEqual(A.map(x => x[H.indexOf('Star')]), [1, 0, 0, 2, 3, 0, 0, 0]);
+  assert.deepStrictEqual(A.map(x => Number(x[H.indexOf('Attempt_No')])), [1, 2, 3, 4, 5, 8, 9, 10], 'Attempt_No = the number in the Kahoot name');
   assert.deepStrictEqual([A[0][H.indexOf('APSID')], String(A[0][H.indexOf('Date_Time')]), A[0][H.indexOf('Lesson_Label')], A[0][H.indexOf('Class_Name')]], ['APS3427', '2026-12-11 15:00:00', 'நிலை 1 : பாடம் 2 : காய்கறித் தோட்டம்', 'NILAI 1 - EA | FRI 6:30 - 8:00 PM EST | AY26-27']);
   // the Day column may come back as a Date (Sheets converts date-like text); stars are counted from Date_Time, never from it
   const d = get(T.migali); assert.deepStrictEqual([d.totals.played, d.totals.stars, d.totals.points], [1, 3, 10]);
-  assert.deepStrictEqual([d.lessons[1].attempts, d.lessons[1].stars, d.lessons[1].last], [5, 3, '2026-12-14 10:00']);
+  assert.deepStrictEqual([d.lessons[1].attempts, d.lessons[1].stars, d.lessons[1].last], [8, 3, '2026-12-14 10:00']);
 });
 t('attempts are refused for another Nilai, a missing link or a made-up key; staff previews are not recorded', async () => {
   assert.throws(() => rec(T.migali, 'NILAI 3|1'), /currently unavailable/);
@@ -152,7 +157,7 @@ t('staff: preview any Nilai, progress only for their classes; HM / Admin see the
   const t1n3 = get(T.t1, { nilai: 'NILAI 3' }); assert.deepStrictEqual([t1n3.nilai, t1n3.lessons.length, t1n3.classes.length], ['NILAI 3', 22, 0], 'teacher can preview NILAI 3 but sees no NILAI 3 progress');
   const a = get(T.admin, { nilai: 'NILAI 3' }); assert.deepStrictEqual(a.classes.map(c => c.courseId), ['C3']);
   assert.ok(a.importStatus.find(x => x.nilai === 'NILAI 4').pdfDown);
-  assert.strictEqual(get(T.bod).classes.length, 0, 'BOD: preview only');
+  assert.deepStrictEqual(get(T.bod).classes.map(c => c.courseId), ['C1'], 'r165: BOD sees every class (here the NILAI 1 class)');
 });
 t('Azure copy: getKahootGames and kgStarActivities_ need no Google service (sheets only)', async () => {
   const src = fs.readFileSync(__dirname + '/../Code.gs', 'utf8');
@@ -218,6 +223,38 @@ t('r164: Report Kahoot Game Problem → a KAHOOT ticket built from server data (
   assert.ok(nl.ok); assert.match(String(tk()[tk().length - 1][head.indexOf('Description')]), /Kahoot Game URL: \(no working link — no link in the PDF\)/);
   // the Tickets tab is not needed — only Kahoot Games
   assert.strictEqual(typeof G.tkCreateCore_, 'function');
+});
+t('r164 fix: the very first import into an EMPTY names tab already shows the built-in names', async () => {
+  const sh = env.wb.getSheetByName('KAHOOT_GAME_LESSON_NAMES'), keep = sh.data; sh.data = [G.KG_NAMES_HEADER_.slice()];
+  try {
+    J(await G.importKahootGames(T.admin, { force: true }));
+    const g = J(G.getKahootGames(T.admin, { nilai: 'NILAI 1' }));
+    assert.strictEqual(g.lessons.find(l => l.row === 2).name, 'காய்கறித் தோட்டம்'); assert.ok(g.lessons.every(l => l.name), 'every lesson named after one import');
+  } finally { sh.data = keep; await G.importKahootGames(T.admin, { force: true }); }
+});
+t('r165: Kahoot progress by role — student own; teacher own classes; HM/VP their classes; Admin / Super Admin / BOD every class; refusals', async () => {
+  const P = (tk, o) => J(G.getKahootProgress(tk, o || {}));
+  // student: own progress only — another student's email is ignored
+  const me = P(T.migali, { studentEmail: 'nila_aps2356' + DOM });
+  assert.strictEqual(me.student.apsId, 'APS3427'); assert.strictEqual(me.student.className, 'NILAI 1 - EA');
+  const l2 = me.lessons.find(l => l.key === 'NILAI 1|2'); assert.strictEqual(l2.stars, 3); assert.ok(l2.attempts >= 3 && l2.days >= 3 && /^\d{4}-\d{2}-\d{2}/.test(l2.first) && l2.last >= l2.first, JSON.stringify(l2));
+  assert.strictEqual(me.totals.lessons, me.lessons.length); assert.ok(me.totals.stars >= 3 && me.totals.points >= 10);
+  assert.ok(!('classes' in me), 'no class overview for students');
+  // teacher: own classes only
+  const t1 = P(T.t1); assert.strictEqual(t1.scope, 'OWN'); assert.deepStrictEqual(t1.classes.map(c => c.courseId), ['C1']);
+  const c1 = t1.classes[0]; assert.strictEqual(c1.students, 2); assert.ok(c1.active >= 1 && c1.stars >= 3 && c1.lessons === 21, JSON.stringify(c1));
+  assert.strictEqual(P(T.t1, { studentEmail: 'kavin_aps213' + DOM }).student.apsId, 'APS213', 'a student of their class');
+  assert.throws(() => G.getKahootProgress(T.t1, { studentEmail: 'nila_aps2356' + DOM }), /not in your classes/, 'another class\'s student is refused');
+  // Admin / Super Admin / BOD: every active-AY class (not the old AY25-26 class)
+  for (const k of ['admin', 'sa', 'bod']) { const r = P(T[k]); assert.strictEqual(r.scope, 'ALL', k); assert.deepStrictEqual(r.classes.map(c => c.courseId).sort(), ['C1', 'C3', 'CM', 'CT'], k); }
+  assert.strictEqual(P(T.bod, { studentEmail: 'nila_aps2356' + DOM }).student.className, 'NILAI 3 - EH', 'BOD can open any student');
+  // HM / VP with Head Master & VP Access limited to NILAI 3
+  const hv = env.wb.insertSheet(G.HMVP_SHEET_); hv.data = [J(G.HMVP_HEADER_), ['HM-1', 'hm_aps600' + DOM, 'HM', 'HM', 'NILAI 3', true, '', '', '', '']]; env.ctx.CacheService.getScriptCache().remove(G.HMVP_CACHE_KEY_);
+  const hm = P(T.hm); assert.strictEqual(hm.scope, 'HMVP'); assert.deepStrictEqual(hm.classes.map(c => c.courseId), ['C3']);
+  assert.throws(() => G.getKahootProgress(T.hm, { studentEmail: 'migali_aps3427' + DOM }), /not in your classes/);
+  hv.data = [J(G.HMVP_HEADER_)]; env.ctx.CacheService.getScriptCache().remove(G.HMVP_CACHE_KEY_);
+  // class progress rows carry the student's email (to open their progress) — staff, own scope only
+  assert.ok(get(T.t1).progress.every(p => /@avvaiyarpadasalai\.org$/.test(p.email)));
 });
 (async () => {
   let pass = 0;

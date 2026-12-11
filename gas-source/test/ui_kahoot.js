@@ -63,7 +63,8 @@ const acOn = () => { const sh = env.wb.insertSheet(G.AC_SHEET_); sh.data = [G.AC
     await clean(p); await p.screenshot({ path: out('student_laptop') });
     // overlay → Continue opens the exact PDF link in a new tab; the attempt is recorded and the card updates
     await p.click('.kg-card[data-kg-key="NILAI 1|2"]'); await p.waitForSelector('#kgModal.open');
-    assert.strictEqual(await p.textContent('#kgNick'), 'APS3427'); assert.match(await p.textContent('#kgModalTitle'), /காய்கறித் தோட்டம்/);
+    assert.strictEqual(await p.textContent('#kgNick'), 'APS3427_2', 'r165: APSID_<attempt no.> — lesson 2 was played once'); assert.match(await p.textContent('#kgNickBox'), /attempt 2/);
+    await p.click('#kgBump'); assert.strictEqual(await p.textContent('#kgNick'), 'APS3427_3', '"Nickname already taken" → the next name'); assert.match(await p.textContent('#kgModalTitle'), /காய்கறித் தோட்டம்/);
     await clean(p); await p.screenshot({ path: out('overlay_laptop') });
     await p.click('#kgGo'); await p.waitForFunction(() => window.__opened.length === 1);
     assert.strictEqual(await p.evaluate(() => window.__opened[0]), 'https://kahoot.it/challenge/004520405?challenge-id=6aae1113-5edf-40db-9315-aa99aca4e446_1730141149465');
@@ -84,8 +85,8 @@ const acOn = () => { const sh = env.wb.insertSheet(G.AC_SHEET_); sh.data = [G.AC
   });
   await t('Teacher: preview + class progress (stars per student per lesson); preview attempts are not recorded', async () => {
     const S = await open(T.teacher), p = S.page;
-    await p.click('#tabKahoot'); await p.waitForSelector('.kg-prog');
-    const rowsTxt = await p.textContent('.kg-prog'); assert.ok(/APS3427/.test(rowsTxt) && /APS2356/.test(rowsTxt));
+    await p.click('#tabKahoot'); await p.waitForSelector('#kgProgSec .kg-prog');
+    const rowsTxt = await p.textContent('#kgProgSec .kg-prog'); assert.ok(/APS3427/.test(rowsTxt) && /APS2356/.test(rowsTxt));
     await clean(p); await p.screenshot({ path: out('teacher_laptop'), fullPage: true });
     const n = J(G.getKahootGames(T.student, {})).lessons[0].attempts;
     await p.click('.kg-card[data-kg-key="NILAI 1|1"]'); await p.waitForSelector('#kgModal.open'); assert.ok(!(await p.isVisible('#kgNickBox')));
@@ -202,6 +203,40 @@ const acOn = () => { const sh = env.wb.insertSheet(G.AC_SHEET_); sh.data = [G.AC
     const S = await open(T.student), p = S.page;
     assert.strictEqual(await p.isVisible('#tabKahoot'), true);
     assert.deepStrictEqual(S.errors, []); await S.ctx.close();
+  });
+  await t('r165: student — 📈 My progress: every lesson with stars, times played, days, first / last date', async () => {
+    const S = await open(T.student), p = S.page;
+    await p.click('#tabKahoot'); await p.waitForSelector('.kg-mypbtn');
+    await p.click('.kg-mypbtn'); await p.waitForSelector('#kgProgModal.open'); await p.waitForSelector('#kgProgBody table');
+    assert.match(await p.textContent('#kgProgTitle'), /My Kahoot progress/); assert.match(await p.textContent('#kgProgSub'), /APS3427 · NILAI 1 - EA/);
+    assert.strictEqual((await p.$$('#kgProgBody tbody tr')).length, 21);
+    const r1 = await p.textContent('#kgProgBody tbody tr:first-child'); assert.ok(/உறவுகள்/.test(r1) && /★★/.test(r1) && /12\/04\/2026/.test(r1), r1);
+    assert.ok(!(await p.$('#kgOvSec')), 'no class overview for students');
+    await clean(p); await p.locator('#kgProgModal .modal').screenshot({ path: out('my_progress') });
+    assert.deepStrictEqual(S.errors, []); await S.ctx.close();
+  });
+  await t('r165: teacher — class overview (own classes) → class → tap a student → that student\'s progress; phone', async () => {
+    const S = await open(T.teacher, { width: 390, height: 844 }), p = S.page;
+    await p.click('#tabKahoot'); await p.waitForSelector('#kgOverview table');
+    assert.match(await p.textContent('#kgOverview'), /The classes you teach or support · 1 class/);
+    assert.strictEqual((await p.$$('#kgOverview tbody tr')).length, 1);
+    await clean(p); await p.locator('#kgOvSec').screenshot({ path: out('overview_teacher_phone') });
+    await p.click('#kgOverview [data-kg-cls]'); await p.waitForTimeout(600); await p.waitForSelector('.kg-plink');
+    await p.click('.kg-plink >> text=Nila P'); await p.waitForSelector('#kgProgModal.open'); await p.waitForSelector('#kgProgBody table');
+    assert.match(await p.textContent('#kgProgTitle'), /Nila P/); assert.match(await p.textContent('#kgProgSub'), /APS2356/);
+    assert.ok(await p.evaluate(() => document.querySelector('#kgProgModal .modal').getBoundingClientRect().width <= window.innerWidth));
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+    await clean(p); await p.screenshot({ path: out('student_progress_phone') });
+    assert.deepStrictEqual(S.errors, []); await S.ctx.close();
+  });
+  await t('r165: BOD — every class in the overview; Admin too', async () => {
+    for (const [tk, label] of [[tok('bod_aps9001' + DOM, 'vcfo_amchsts_bod'), 'BOD'], [T.admin, 'Admin']]) {
+      const S = await open(tk), p = S.page;
+      await p.click('#tabKahoot'); await p.waitForSelector('#kgOverview table');
+      assert.match(await p.textContent('#kgOverview'), /Every class in APS/, label);
+      if (label === 'BOD') { await clean(p); await p.locator('#kgOvSec').screenshot({ path: out('overview_bod') }); }
+      assert.deepStrictEqual(S.errors, []); await S.ctx.close();
+    }
   });
   await browser.close();
   console.log('ALL ' + passed + ' KAHOOT GAMES UI TESTS PASSED');
