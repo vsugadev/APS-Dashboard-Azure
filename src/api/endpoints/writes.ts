@@ -60,6 +60,8 @@ export const WRITE_THROUGH: string[] = [
   'recordKahootAttempt', 'importKahootGames',
   // v0.56.2 (Apps Script r164): Report Kahoot Game Problem — a KAHOOT ticket (Azure SQL when Tickets are owned here, else Apps Script)
   'reportKahootProblem',
+  // v0.57.0 (Apps Script r166): availability reminder — Admin switch / test email (Script Property + Gmail: Apps Script)
+  'setAvailabilityReminderEnabled', 'sendAvailabilityReminderTest',
 ];
 
 /**

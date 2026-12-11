@@ -239,7 +239,7 @@ export function createApp(ctx: AppContext, page: DashboardPage | null, reg: Regi
     res.setHeader('Cache-Control', 'no-store');
     const parallel = ctx.cfg.parallelRunOn ? { officialUrl: ctx.cfg.parallelRunOfficialUrl || ctx.cfg.appsScriptBridgeUrl }
       : ctx.cfg.reportProblems ? { officialUrl: '', mode: 'live' as const } : null; // v0.25.2: live "Report a problem"
-    res.type('html').send(page.render({ authUrl, ...boot, ticket, parallel, suga: sugaReady(ctx), attSql: !!ctx.attSql, transcript: !!ctx.transcript, community: !!ctx.community, processing: ctx.cfg.globalProcessing ? { portrait: ctx.cfg.processingPortraitUrl } : null, errors: ctx.cfg.errorNotices, header: (ctx.cfg.headerV2 || ctx.cfg.onlineNow) ? { hero: ctx.cfg.headerV2, online: ctx.cfg.onlineNow } : null, smoke: ctx.cfg.smokeAccounts.length > 0 })); // v0.38.0: chat panel script; v0.40.0: attendance SQL panel
+    res.type('html').send(page.render({ authUrl, ...boot, ticket, parallel, suga: sugaReady(ctx), attSql: !!ctx.attSql, transcript: !!ctx.transcript, lang: !!ctx.cfg.langToggle, community: !!ctx.community, processing: ctx.cfg.globalProcessing ? { portrait: ctx.cfg.processingPortraitUrl } : null, errors: ctx.cfg.errorNotices, header: (ctx.cfg.headerV2 || ctx.cfg.onlineNow) ? { hero: ctx.cfg.headerV2, online: ctx.cfg.onlineNow } : null, smoke: ctx.cfg.smokeAccounts.length > 0 })); // v0.38.0: chat panel script; v0.40.0: attendance SQL panel
   };
 
   app.get('/', async (req, res) => {

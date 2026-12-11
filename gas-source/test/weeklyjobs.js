@@ -63,7 +63,9 @@ t('each job runs in the first hourly check at or after its hour, once a week (Su
   assert.deepStrictEqual(at('2026-11-11', '21:03').ran, []);
   assert.ok(G.SpreadsheetApp || true);
   const log = env.wb.sheets.APS_WEEKLY_JOBS_LOG.data.slice(1).filter(r => r && r[0]);
-  assert.strictEqual(log.length, 8); assert.ok(log.every(r => /^OK/.test(r[3])));
+  assert.strictEqual(log.length, 9, 'r166: + AVAIL_REMINDER_WED (off by default → recorded as done)');
+  assert.ok(!log.some(r => r[1] === 'AVAIL_REMINDER_TUE'), 'r166: a missed Tue 7 PM reminder is not caught up the next morning (3-hour window)');
+  assert.ok(log.some(r => r[1] === 'AVAIL_REMINDER_WED' && /^2026-11-11 19:/.test(r[0]))); assert.ok(log.every(r => /^OK/.test(r[3])));
 });
 t('a missed run is caught up within 24 hours, not later', () => {
   assert.deepStrictEqual(at('2026-11-16', '15:30').ran, ['MULTIPLE_CLASSROOM_REPORT'], 'Monday 7 AM missed → caught up in the afternoon');
@@ -121,7 +123,7 @@ t('status (Admin Control → Backup & Archive): every job, last run, next run, t
   D.set(est('2026-12-07', '12:00'));
   const s = J(G.wjStatus_(new D()));
   assert.strictEqual(s.installed, true); assert.strictEqual(s.limit, 20); assert.strictEqual(s.triggersUsed, 14);
-  assert.strictEqual(s.jobs.length, 8);
+  assert.strictEqual(s.jobs.length, 12); // r166: + 4 availability reminder slots
   const m = s.jobs.find(j => j.id === 'WEEKLY_MAINTENANCE'); assert.strictEqual(m.lastResult, 'OK'); assert.strictEqual(m.next, '2026-12-13');
   assert.ok(s.jobs.find(j => j.id === 'CLASS_CONSOLIDATION_EMAIL').when.includes('after class consolidation analysis'));
   assert.ok(s.handlers.some(h => h.handler === 'apsWeeklyJobs'));

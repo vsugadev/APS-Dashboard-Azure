@@ -16008,6 +16008,7 @@ function getClassTeacherAvailabilityView(sessionToken) {
     out.mine = sel ? { nilai: sel.nilai, times: sel.times, status: sel.status, updatedAt: ctaFmtTs_(sel.updatedAt, cfg.tz) } : null;
   }
   if (out.canViewReport) out.report = ctaBuildReport_(now, { courses: courses });
+  if (f.admin) out.reminder = arStatus_(); // r166
   return out;
 }
 
@@ -28498,7 +28499,12 @@ var WJ_JOBS_ = [
   { id: 'TEACHER_APPRECIATION', label: 'Weekly Teacher Appreciation', dow: 3, hour: 19, old: 'apsTeacherAppreciationWeekly',
     run: function (now) { return taRun_(now, 'trigger', 'system', {}); } },
   { id: 'CLASS_CONSOLIDATION_EMAIL', label: 'Class consolidation email', dow: 3, hour: 19, old: 'apsClassConsolidationEmail', leave: 'CLASS_CONSOLIDATION', after: 'CLASS_CONSOLIDATION_ANALYSIS', afterMinutes: 25,
-    run: function (now) { return ccwRunEmail_(now, 'trigger'); } }
+    run: function (now) { return ccwRunEmail_(now, 'trigger'); } },
+  // r166: Class Teacher Availability reminder (off until Script Property APS_AVAIL_REMINDER_ENABLED=true; school-leave classes are dropped per class in ctaBuildReport_)
+  { id: 'AVAIL_REMINDER_TUE', label: 'Availability reminder (Tue 7 PM)', dow: 2, hour: 19, windowMin: 180, run: function (now) { return arRun_(now, 'trigger', {}); } },
+  { id: 'AVAIL_REMINDER_WED', label: 'Availability reminder (Wed 7 PM)', dow: 3, hour: 19, windowMin: 180, run: function (now) { return arRun_(now, 'trigger', {}); } },
+  { id: 'AVAIL_REMINDER_THU', label: 'Availability reminder (Thu 7 PM)', dow: 4, hour: 19, windowMin: 180, run: function (now) { return arRun_(now, 'trigger', {}); } },
+  { id: 'AVAIL_REMINDER_FRI', label: 'Availability reminder (Fri 12 PM)', dow: 5, hour: 12, windowMin: 180, run: function (now) { return arRun_(now, 'trigger', {}); } }
 ];
 var WJ_OFF_PROP_ = 'APS_WEEKLY_JOBS_OFF';
 function wjOff_() { var o = {}; try { (JSON.parse(PropertiesService.getScriptProperties().getProperty(WJ_OFF_PROP_) || '[]') || []).forEach(function (id) { o[id] = true; }); } catch (e) { o = {}; } return o; }
@@ -28553,7 +28559,7 @@ function wjRun_(now, by, opts) {
       var sl = wjSlot_(j, now), st = state.jobs[j.id] || {};
       var done = st.slot === sl.date && (st.result !== 'ERROR' || (st.attempts || 0) >= WJ_MAX_ATTEMPTS_);
       if (!opts.force) {
-        if (done || sl.sinceMin < 0 || sl.sinceMin > WJ_WINDOW_MIN_) continue;
+        if (done || sl.sinceMin < 0 || sl.sinceMin > (j.windowMin || WJ_WINDOW_MIN_)) continue; // r166: a job may have a shorter catch-up window
         if (j.after) { // wait for the job it follows (same week) and a short gap
           var dep = state.jobs[j.after] || {};
           if (dep.slot !== sl.date || dep.result === 'ERROR' || !dep.at || wjMin_(wjNowParts_(now).text) - wjMin_(dep.at) < (j.afterMinutes || 0)) continue;
@@ -28586,6 +28592,157 @@ function wjRun_(now, by, opts) {
     if (!opts.only) { try { cache.remove('wj_running'); } catch (eR) { /* best effort */ } }
   }
   return { ran: out };
+}
+
+/* ==========================================================================
+ *  r166 — 📨 Class Teacher Availability REMINDER (docs/AVAILABILITY_REMINDER_PLAN.md, agreed 12/09)
+ *  Tue / Wed / Thu at 7 PM ET and Fri at 12 PM ET (weekly-jobs entries AVAIL_REMINDER_*; hourly scheduler, no new trigger).
+ *  One email per class teacher, From donotreply@ (apsGmailSend_('TICKETS'), apsEmailShell_), listing only their classes whose
+ *  Class Teacher Availability is still Not Set this week. Classes and class teacher = ctaBuildReport_ (the Tue–Fri Admin
+ *  report: active-AY classes, school leave dropped, Description Primary Teacher first, report exclusions). Skipped and logged:
+ *  no / invalid email, approved Apply-Leave covering the class date, Friday classes already started, reminded already today.
+ *  A missed slot is NOT caught up after 3 hours (windowMin 180) — no morning reminders. Status is read fresh in the run (a teacher who confirmed gets nothing). Off by default: Script Property
+ *  APS_AVAIL_REMINDER_ENABLED=true (Admin switch in Classes → Teacher Availability). Log: Teacher_Availability_Reminder_Log.
+ * ========================================================================== */
+var AR_ENABLED_PROP_ = 'APS_AVAIL_REMINDER_ENABLED';
+var AR_LAST_PROP_ = 'APS_AVAIL_REMINDER_LAST';
+var AR_LOG_SHEET_ = 'Teacher_Availability_Reminder_Log';
+var AR_LOG_HEADER_ = ['Run_At (ET)', 'Run_By', 'Week_ID', 'Teacher_Email', 'Teacher_Name', 'Classes', 'Result', 'Reason'];
+var AR_DAYS_ = [2, 3, 4, 5]; // Tue..Fri
+var AR_SUBJECT_ = 'Action Required: Please Confirm Your Class Teacher Availability';
+function arEnabled_() { return String(rosterProp_(AR_ENABLED_PROP_, 'false')).trim().toLowerCase() === 'true'; }
+function arValidEmail_(e) { return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(e || '')); }
+/** One class of the reminder: { courseId, name, short, date (yyyy-MM-dd), when ('Fri 12/11 · 6:30–8:00 PM EST'), startMin } */
+function arClassInfo_(c, weekId) {
+  var p = examQpParseClassName_(c.name), date = apsClassDateInWeek_(weekId, p.dayOfWeek);
+  var md = date ? date.slice(5, 7) + '/' + date.slice(8, 10) : '', time = p.startLabel ? p.startLabel.replace(/ (AM|PM)$/, p.endLabel && p.startLabel.slice(-2) === p.endLabel.slice(-2) ? '' : ' $1') + (p.endLabel ? '–' + p.endLabel : '') + ' ' + (p.timeZone || 'EST') : '';
+  return { courseId: String(c.id), name: String(c.name), short: String(c.name).split('|')[0].trim(), date: date,
+    when: [p.day ? p.day.charAt(0) + p.day.slice(1).toLowerCase() + ' ' + md : md, time].filter(Boolean).join(' · '),
+    startMin: date && p.start ? wjMin_(date + ' ' + ('0' + p.start.hour).slice(-2) + ':' + ('0' + p.start.minute).slice(-2)) : null };
+}
+/** { email: [{start, end}] } of APPROVED Apply-Leave (any role) — one read. */
+function arLeaveIndex_() {
+  var out = {};
+  try { lvRows_().forEach(function (r) { if (r.Status !== LV_STATUS_.APPROVED || !lvIsDate_(r.Leave_Start_Date) || !lvIsDate_(r.Leave_End_Date)) return; var e = normalizeEmail_(r.User_Email); (out[e] = out[e] || []).push({ start: r.Leave_Start_Date, end: r.Leave_End_Date }); }); }
+  catch (e) { console.warn('[AvailReminder] leave not read: ' + saSafeErr_(e)); }
+  return out;
+}
+/** Who gets a reminder now (no sending): { weekId, teachers: [{ email, name, classes }], skipped: [{ email, name, classes, reason }] } */
+function arPlan_(now, opts) {
+  opts = opts || {};
+  var m = ctaBuildReport_(now), weekId = m.weekId || getCurrentWeekId_(now), courses = readAllCoursesFromCache_(), byName = {};
+  courses.forEach(function (c) { byName[String(c.name)] = c; });
+  var leave = arLeaveIndex_(), nowMin = wjMin_(wjNowParts_(now).text), friday = Number(Utilities.formatDate(now, APS_TZ, 'u')) % 7 === 5;
+  var teachers = {}, skipped = [];
+  (m.attention || []).forEach(function (a) {
+    if (a.status !== 'Not Set') return; // Not Available (any arrangement) or Available → no reminder
+    var c = byName[a.classroom]; if (!c) return;
+    var info = arClassInfo_(c, weekId), email = normalizeEmail_(a.email);
+    if (!email || !arValidEmail_(email)) { skipped.push({ email: email || '', name: a.name, classes: [info.short], reason: 'NO_VALID_EMAIL' }); return; }
+    if (friday && !opts.ignoreStarted && info.startMin !== null && info.startMin <= nowMin) { skipped.push({ email: email, name: a.name, classes: [info.short], reason: 'CLASS_ALREADY_STARTED' }); return; }
+    if (info.date && (leave[email] || []).some(function (l) { return l.start <= info.date && info.date <= l.end; })) { skipped.push({ email: email, name: a.name, classes: [info.short], reason: 'APPROVED_LEAVE' }); return; }
+    var t = teachers[email] || (teachers[email] = { email: email, name: a.name, classes: [] });
+    t.classes.push(info);
+  });
+  var list = Object.keys(teachers).map(function (k) { var t = teachers[k]; t.classes.sort(function (x, y) { return (x.startMin || 0) - (y.startMin || 0) || naturalCompareJs_(x.name, y.name); }); return t; })
+    .sort(function (a, b) { return String(a.name).toLowerCase().localeCompare(String(b.name).toLowerCase()); });
+  return { weekId: weekId, weekLabel: getWeekLabel_(weekId), teachers: list, skipped: skipped };
+}
+function arEmail_(t, weekLabel) {
+  var esc = htmlEscape_, td = 'padding:10px 12px;border-bottom:1px solid #eee;font-size:14px;';
+  var rows = t.classes.map(function (c) { return '<tr><td style="' + td + 'font-weight:700;">' + esc(c.short) + '</td><td style="' + td + '">' + esc(c.when || '—') + '</td><td style="' + td + '"><span style="background:#f1f3f4;border-radius:12px;padding:3px 10px;font-weight:600;color:#5f6368;">⚪ Not Set</span></td></tr>'; }).join('');
+  var body = '<p style="font-size:15px;line-height:1.55;margin:0 0 12px;">Vanakkam <b>' + esc(t.name || t.email) + '</b>,</p>' +
+    '<p style="font-size:15px;line-height:1.55;margin:0 0 12px;">This is a friendly reminder that your <b>Class Teacher Availability is not yet set</b> for the class(es) below.</p>' +
+    '<p style="margin:0 0 12px;"><span style="display:inline-block;background:#fdf3d9;border:1px solid #f0d38a;color:#7a4b00;border-radius:16px;padding:5px 12px;font-weight:700;font-size:14px;">This week · ' + esc(weekLabel) + '</span></p>' +
+    '<table role="presentation" style="width:100%;border-collapse:collapse;margin:0 0 14px;"><thead><tr style="background:#f8f5f0;"><th style="' + td + 'text-align:left;">Class</th><th style="' + td + 'text-align:left;">Class day &amp; time</th><th style="' + td + 'text-align:left;">Status</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+    '<p style="font-size:15px;line-height:1.55;margin:0 0 12px;">Please sign in to the <b>APS Dashboard</b> and confirm whether you are available to conduct your class.</p>' +
+    '<div style="background:#fdf2ec;border:1px solid #f3c9b4;border-left:5px solid #c4410f;border-radius:10px;padding:12px 16px;margin:0 0 14px;">' +
+    '<div style="font-weight:700;color:#a83a0c;font-size:15px;margin-bottom:6px;">If you are NOT available this week</div><ol style="margin:0;padding-left:20px;font-size:14px;line-height:1.6;">' +
+    '<li><b>Speak to the parents of your class\'s students</b> and ask a parent to help handle this week\'s class in your absence.</li>' +
+    '<li>Share the lesson plan / topic for the week with the parent who will handle the class.</li>' +
+    '<li>In the dashboard, choose <b>I\'m Not Available → Parent Teacher Arranged</b>.</li>' +
+    '<li>If no parent is able to help, choose <b>Need HM Support</b> so your HM can arrange an alternative teacher.</li></ol></div>' +
+    '<p style="font-size:14px;line-height:1.55;margin:0 0 12px;background:#f6f8fc;border-radius:8px;padding:10px 12px;"><b>How:</b> Classes tab → find your class card → 📅 <b>Class Teacher Availability</b> → <b>I\'m Available</b> or <b>I\'m Not Available</b> (then pick <b>Parent Teacher Arranged</b> or <b>Need HM Support</b>).</p>' +
+    '<p style="font-size:15px;line-height:1.55;margin:0 0 12px;">Thank you for your continued support and commitment to our students.</p>' +
+    '<p style="font-size:14px;line-height:1.5;margin:16px 0 0;"><b>APS Tech Support Team</b><br>Avvaiyar Padasalai Tamil Virtual School</p>' +
+    '<p style="font-size:12px;color:#6b6b6b;line-height:1.5;margin:14px 0 0;">You are receiving this because your availability for this week is not set. Reminders stop as soon as you confirm. Sent Tuesday–Friday only. This mailbox is not monitored — for help use <b>Raise Service Request</b> in the dashboard.</p>';
+  var html = apsEmailShell_('Please confirm your Class Teacher Availability', body, { buttonUrl: ctaDashboardUrl_(), buttonLabel: 'OPEN APS DASHBOARD → CLASSES', preheader: 'Your Class Teacher Availability is not set for ' + t.classes.length + ' class(es) this week.' });
+  var text = ['Vanakkam ' + (t.name || t.email) + ',', '', 'Your Class Teacher Availability is not yet set for this week (' + weekLabel + '):']
+    .concat(t.classes.map(function (c) { return '• ' + c.short + ' — ' + (c.when || '') + ' — Not Set'; }))
+    .concat(['', 'Please sign in to the APS Dashboard (' + ctaDashboardUrl_() + ') → Classes → your class card → Class Teacher Availability → I\'m Available or I\'m Not Available.',
+      '', 'If you are NOT available: speak to the parents of your class\'s students and ask a parent to handle this week\'s class, share the lesson plan, then choose I\'m Not Available → Parent Teacher Arranged. If no parent can help, choose Need HM Support.',
+      '', 'Thank you,', 'APS Tech Support Team']).join('\n');
+  return { html: html, text: text };
+}
+function arLog_(rows) {
+  if (!rows.length) return;
+  try { var sh = ctaSheet_(AR_LOG_SHEET_, AR_LOG_HEADER_); sh.getRange(sh.getLastRow() + 1, 1, rows.length, AR_LOG_HEADER_.length).setNumberFormat('@').setValues(rows); }
+  catch (e) { console.warn('[AvailReminder] log not written: ' + saSafeErr_(e)); }
+}
+/** Teachers already sent a reminder today (one log read). */
+function arSentToday_(today) {
+  var out = {};
+  try { var sh = getWorkbook_().getSheetByName(AR_LOG_SHEET_); if (sh && sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, AR_LOG_HEADER_.length).getValues().forEach(function (r) { if (String(r[0]).slice(0, 10) === today && String(r[6]) === 'SENT' && String(r[1]) !== 'test') out[normalizeEmail_(r[3])] = true; }); }
+  catch (e) { /* no log yet */ }
+  return out;
+}
+/** The scheduled run (and an Admin "send now"). opts: { force: send even when switched off / not Tue–Fri } */
+function arRun_(now, by, opts) {
+  opts = opts || {}; now = now || new Date();
+  if (!opts.force && !arEnabled_()) return { skipped: 'OFF (Script Property ' + AR_ENABLED_PROP_ + ')' };
+  var dow = Number(Utilities.formatDate(now, APS_TZ, 'u')) % 7;
+  if (!opts.force && AR_DAYS_.indexOf(dow) < 0) return { skipped: 'NOT_A_REMINDER_DAY' };
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) return { busy: true };
+  try {
+    var plan = arPlan_(now, {}), stamp = rosterTs_(now), today = stamp.slice(0, 10), done = arSentToday_(today), log = [], sent = 0, failed = 0, skippedN = plan.skipped.length;
+    plan.skipped.forEach(function (x) { log.push([stamp, by, plan.weekId, x.email, x.name, x.classes.join(', '), 'SKIPPED', x.reason]); });
+    plan.teachers.forEach(function (t) {
+      var cls = t.classes.map(function (c) { return c.short; }).join(', ');
+      if (done[t.email]) { skippedN++; log.push([stamp, by, plan.weekId, t.email, t.name, cls, 'SKIPPED', 'ALREADY_REMINDED_TODAY']); return; }
+      var r = { ok: false };
+      try { var mail = arEmail_(t, plan.weekLabel); r = apsGmailSend_('TICKETS', { to: [t.email], replyTo: attMailAdminCc_(), subject: AR_SUBJECT_, html: mail.html, text: mail.text }); }
+      catch (e) { r = { ok: false, error: saSafeErr_(e) }; }
+      if (r.ok) { sent++; log.push([stamp, by, plan.weekId, t.email, t.name, cls, 'SENT', '']); }
+      else { failed++; log.push([stamp, by, plan.weekId, t.email, t.name, cls, 'FAILED', String(r.error || r.mode || 'send failed').slice(0, 200)]); console.warn('[AvailReminder] ' + t.email + ': ' + (r.error || r.mode)); }
+    });
+    arLog_(log);
+    var res = { weekId: plan.weekId, sent: sent, skipped: skippedN, failed: failed, at: stamp };
+    try { PropertiesService.getScriptProperties().setProperty(AR_LAST_PROP_, JSON.stringify(res)); } catch (eP) { /* status only */ }
+    console.log('[AvailReminder] ' + plan.weekId + ': sent ' + sent + ', skipped ' + skippedN + ', failed ' + failed);
+    return res;
+  } finally { lock.releaseLock(); }
+}
+function arRequireAdmin_(sessionToken) {
+  apsRequireTabForToken_(sessionToken, 'classes.teacherAvail');
+  var s = requireValidSession_(sessionToken);
+  if (!isAdminRole_(s.role)) throw new Error('Only an Admin can change the availability reminder.');
+  return s;
+}
+/** Admin: switch the reminder on / off (Script Property; recorded in the log sheet). */
+function setAvailabilityReminderEnabled(sessionToken, on) {
+  var s = arRequireAdmin_(sessionToken), v = on === true;
+  PropertiesService.getScriptProperties().setProperty(AR_ENABLED_PROP_, v ? 'true' : 'false');
+  arLog_([[rosterTs_(new Date()), normalizeEmail_(s.email), '', '', '', '', v ? 'SWITCHED_ON' : 'SWITCHED_OFF', '']]);
+  return arStatus_();
+}
+/** Admin: send ME one sample reminder (built from this week's real data; the first teacher's classes, or a sample class) and show who would get one now. Nothing is sent to teachers. */
+function sendAvailabilityReminderTest(sessionToken) {
+  var s = arRequireAdmin_(sessionToken), me = normalizeEmail_(s.email), cache = CacheService.getScriptCache();
+  if (cache.get('arTestSent_' + me)) throw new Error('A test reminder was sent less than a minute ago. Please wait a moment.');
+  cache.put('arTestSent_' + me, '1', 60);
+  var plan = arPlan_(new Date(), { ignoreStarted: false });
+  var sample = plan.teachers[0] || { email: me, name: 'Sample Teacher', classes: [{ short: 'NILAI 1 - EA', when: 'Fri · 6:30–8:00 PM EST' }] };
+  var mail = arEmail_({ email: me, name: sample.name, classes: sample.classes }, plan.weekLabel), r;
+  try { r = apsGmailSend_('TICKETS', { to: [me], subject: '[TEST] ' + AR_SUBJECT_, html: mail.html, text: mail.text }); } catch (e) { r = { ok: false, error: saSafeErr_(e) }; }
+  if (!r.ok) { cache.remove('arTestSent_' + me); throw new Error('The test reminder could not be sent. Please check the Tickets email setup.'); }
+  arLog_([[rosterTs_(new Date()), 'test', plan.weekId, me, sample.name, sample.classes.map(function (c) { return c.short; }).join(', '), 'TEST_SENT', 'to the Admin only']]);
+  return { sent: true, to: me, weekLabel: plan.weekLabel, wouldRemind: plan.teachers.map(function (t) { return { name: t.name, email: t.email, classes: t.classes.map(function (c) { return c.short; }) }; }),
+    skipped: plan.skipped.map(function (x) { return { name: x.name, email: x.email, classes: x.classes, reason: x.reason }; }) };
+}
+function arStatus_() {
+  var last = null; try { last = JSON.parse(PropertiesService.getScriptProperties().getProperty(AR_LAST_PROP_) || 'null'); } catch (e) { last = null; }
+  return { enabled: arEnabled_(), schedule: 'Tue, Wed, Thu 7 PM ET · Fri 12 PM ET', from: apsMailFrom_('TICKETS'), last: last };
 }
 
 /* ---------- trigger management ---------- */

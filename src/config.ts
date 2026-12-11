@@ -91,6 +91,7 @@ export interface AppConfig {
   processingPortraitUrl: string;       // PROCESSING_PORTRAIT_URL — optional https image for that overlay (default: the APS Avvaiyar illustration)
   community: boolean;                  // COMMUNITY_ENABLED=on — v0.49.0 APS Community & Culture card (Azure only)
   transcript: boolean;                 // TRANSCRIPT_ENABLED=on — v0.46.0 Student Transcript tab (Azure only)
+  langToggle: boolean;                 // LANG_TOGGLE=on — v0.57.0 Tamil / English switch, Stage 1 (public/aps-lang.js + public/i18n/ta.json); off = page unchanged
   transcriptLogoUrl: string;           // TRANSCRIPT_LOGO_URL — the logo on the transcript (https)
   attReadsSql: boolean;                // ATT_READS_SQL=on — v0.44.0: attendance reads only from Azure SQL (wait, never the Google mirror) while TABLES_OWNER has attendance
   attSqlMinutes: number;               // ATT_SQL_MINUTES — v0.40.0: attendance week sheets imported into dbo.attendance_record and checked every N minutes (default 15; 0 = off)
@@ -249,6 +250,7 @@ export function loadConfig(envIn: NodeJS.ProcessEnv = process.env): AppConfig {
     processingPortraitUrl: /^https:\/\/[^\s"'<>]{1,400}$/.test(String(env.PROCESSING_PORTRAIT_URL || '').trim()) ? String(env.PROCESSING_PORTRAIT_URL).trim() : '',
     community: /^(on|true|1|yes)$/i.test(String(env.COMMUNITY_ENABLED || '').trim()),
     transcript: /^(on|true|1|yes)$/i.test(String(env.TRANSCRIPT_ENABLED || '').trim()),
+    langToggle: /^(on|true|1|yes)$/i.test(String(env.LANG_TOGGLE || '').trim()),
     transcriptLogoUrl: /^https:\/\/[^\s"'<>]+$/.test(String(env.TRANSCRIPT_LOGO_URL || '').trim()) ? String(env.TRANSCRIPT_LOGO_URL).trim() : 'https://www.avvaiyarpadasalai.org/media/aps-logo.jpg',
     attReadsSql: /^(on|true|1|yes)$/i.test(String(env.ATT_READS_SQL || '').trim()),
     attSqlMinutes: env.ATT_SQL_MINUTES === undefined || String(env.ATT_SQL_MINUTES).trim() === '' ? 15 : Math.min(1440, Math.max(0, Math.floor(Number(env.ATT_SQL_MINUTES) || 0))),

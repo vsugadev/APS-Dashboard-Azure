@@ -1,14 +1,14 @@
 {
   "copiedAt": "2026-12-10T00:00:00.000Z",
-  "from": "APS-Classroom-Dashboard (release r165 = r164 + Kahoot progress for every role (class overview, one student progress, BOD all classes) and Kahoot name APSID_<attempt no.>; Code.gs, Dashboard.html)",
+  "from": "APS-Classroom-Dashboard (release r166 = r165 + Class Teacher Availability reminder email (off by default); Code.gs, Dashboard.html, AzureBridge.gs)",
   "files": {
     "Code.gs": {
-      "bytes": 2140507,
-      "md5": "5122c91d04698e7773f834528699b543"
+      "bytes": 2156704,
+      "md5": "4a65b03aaad4173a13a3b388d3d8157a"
     },
     "Dashboard.html": {
-      "bytes": 1538800,
-      "md5": "08cbd2bb4e4871d4a77093947d200284"
+      "bytes": 1541836,
+      "md5": "0827d262d3deb35eaab123b7e7128d94"
     },
     "PdfLib.gs": {
       "bytes": 527280,
@@ -23,8 +23,8 @@
       "md5": "b6a5417adbb0a22730b0c4c8700266f2"
     },
     "AzureBridge.gs": {
-      "bytes": 102076,
-      "md5": "6ccdd671573e766cd8d308843f49206a"
+      "bytes": 102289,
+      "md5": "649349e5f44a3e68dd420e30c9456eeb"
     }
   }
 }

@@ -1629,6 +1629,7 @@
     #ctaView .cta-fs legend { font-size:13px; font-weight:700; padding:0 4px; }
     #ctaView .cta-checks { display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:4px 12px; font-size:13px; }
     #ctaView .cta-checks label { display:flex; align-items:center; gap:6px; cursor:pointer; }
+    #ctaView .ar-box{border:1px solid #f0d38a;background:#fffaf0;border-radius:10px;padding:10px 12px;margin:0 0 10px} #ctaView .ar-row{display:flex;gap:12px;align-items:center;flex-wrap:wrap} #ctaView .ar-row>div{flex:1 1 260px} #ctaView .ar-sw{display:flex;gap:6px;align-items:center;font-weight:600;cursor:pointer}
     #ctaView .cta-tiles { display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:8px; }
     #ctaView .cta-tile { background:#f8f9fa; border:1px solid var(--border); border-radius:10px; padding:8px 10px; }
     #ctaView .cta-tile b { display:block; font-size:20px; line-height:1.2; }
@@ -4590,6 +4591,10 @@ NO</textarea>
       <div class="cta-head"><div><div class="cta-title">Weekly Class Teacher Availability</div><div class="cta-week">Upcoming Week: <b id="ctaRepWeek"></b></div></div>
         <div class="gtr-btn-row" style="margin:0;"><button class="gtr-btn" type="button" id="ctaTestBtn" hidden>Send Test Email</button><button class="gtr-btn" type="button" id="ctaRefreshBtn">Refresh</button></div></div>
       <div class="gtr-msg-block info" id="ctaSchedNote" role="note" style="margin:0 0 10px;"></div>
+      <!-- r166: Class Teacher Availability reminder (Admin only) -->
+      <div class="ar-box" id="ctaRemBox" hidden><div class="ar-row"><div><b>📨 Reminder email to teachers whose availability is Not Set</b><div class="class-meta" id="ctaRemInfo"></div></div>
+        <label class="ar-sw"><input type="checkbox" id="ctaRemOn"> <span id="ctaRemOnLbl">Off</span></label><button class="gtr-btn" type="button" id="ctaRemTest">Send a test reminder to me</button></div>
+        <div id="ctaRemOut" class="class-meta" role="status"></div></div>
       <div id="ctaTiles" class="cta-tiles"></div>
       <div class="exam-seg" id="ctaViews" role="tablist" aria-label="Report views" style="margin:10px 0;"></div>
       <div class="report-filters" id="ctaFilters">
@@ -15327,6 +15332,7 @@ NO</textarea>
       var m = d.report, s = m.summary;
       ctaEl_('ctaRepWeek').textContent = m.weekLabel.replace(/^Week of /, '') + ' · ' + m.academicYear;
       ctaEl_('ctaTestBtn').hidden = !d.canSendTest;
+      ctaRemRender_(d.reminder); // r166
       var sch = d.schedule || {};
       ctaEl_('ctaSchedNote').textContent = sch.enabled
         ? 'This report is emailed automatically ' + sch.days + ' at ' + ((sch.hour % 12) || 12) + ':00 ' + (sch.hour < 12 ? 'AM' : 'PM') + ' EST' + (sch.to && sch.to.length ? ' to ' + sch.to.join(', ') : '') + (sch.cc && sch.cc.length ? ' (CC ' + sch.cc.join(', ') + ')' : '') + (sch.from ? ' from ' + sch.from : '') + '. Data as of ' + m.generatedAt + '.'
@@ -15421,6 +15427,28 @@ NO</textarea>
       ctaEl_('ctaPane').innerHTML = html;
       ctaEl_('ctaCount').textContent = 'Showing ' + rows.length + ' of ' + m.rows.length + ' teachers.';
     }
+    /* r166: availability reminder controls (Admin; the server checks the role again) */
+    function ctaRemRender_(r) {
+      var box = ctaEl_('ctaRemBox'); box.hidden = !r; if (!r) return;
+      ctaEl_('ctaRemOn').checked = !!r.enabled; ctaEl_('ctaRemOnLbl').textContent = r.enabled ? 'On' : 'Off';
+      var l = r.last;
+      ctaEl_('ctaRemInfo').textContent = r.schedule + ' · from ' + r.from + ' · one email per teacher, only their Not Set classes' +
+        (l ? ' · last run ' + l.at + ': sent ' + l.sent + ', skipped ' + l.skipped + (l.failed ? ', failed ' + l.failed : '') : ' · not run yet');
+    }
+    function ctaRemToggle_() {
+      var cb = ctaEl_('ctaRemOn'), on = cb.checked; cb.disabled = true;
+      apsScriptRun.withSuccessHandler(function (r) { cb.disabled = false; if (cta.data) cta.data.reminder = r; ctaRemRender_(r); showToast('Availability reminder switched ' + (r.enabled ? 'ON' : 'OFF') + '.'); })
+        .withFailureHandler(function (err) { cb.disabled = false; cb.checked = !on; showToast(examErrMsg_(err), true); }).setAvailabilityReminderEnabled(on);
+    }
+    function ctaRemTest_() {
+      var b = ctaEl_('ctaRemTest'), out = ctaEl_('ctaRemOut'); b.disabled = true; out.textContent = 'Sending a test reminder to you…';
+      apsScriptRun.withSuccessHandler(function (r) {
+        b.disabled = false;
+        var who = (r.wouldRemind || []).map(function (t) { return t.name + ' (' + t.classes.join(', ') + ')'; });
+        out.textContent = 'Test sent to ' + r.to + '. Right now ' + who.length + ' teacher(s) would get a reminder' + (who.length ? ': ' + who.join('; ') : '') + '.' +
+          ((r.skipped || []).length ? ' Skipped: ' + r.skipped.map(function (x) { return (x.name || x.email || 'No teacher') + ' – ' + x.reason.replace(/_/g, ' ').toLowerCase(); }).join('; ') + '.' : '');
+      }).withFailureHandler(function (err) { b.disabled = false; out.textContent = ''; showToast(examErrMsg_(err), true); }).sendAvailabilityReminderTest();
+    }
     function ctaSendTest_() {
       if (!cta.data || !cta.data.canSendTest) return;
       var btn = ctaEl_('ctaTestBtn');
@@ -15438,6 +15466,8 @@ NO</textarea>
       ctaEl_('ctaSubmitBtn').addEventListener('click', ctaSubmit_);
       ctaEl_('ctaRefreshBtn').addEventListener('click', loadTeacherAvailabilityTab);
       ctaEl_('ctaTestBtn').addEventListener('click', ctaSendTest_);
+      ctaEl_('ctaRemOn').addEventListener('change', ctaRemToggle_); // r166
+      ctaEl_('ctaRemTest').addEventListener('click', ctaRemTest_);
       ctaEl_('ctaSearch').addEventListener('input', ctaRenderPane_);
       ['ctaNilaiFilter', 'ctaTimeFilter', 'ctaStatusFilter'].forEach(function (id) { ctaEl_(id).addEventListener('change', ctaRenderPane_); });
       ctaEl_('ctaClearBtn').addEventListener('click', function () { ['ctaSearch', 'ctaNilaiFilter', 'ctaTimeFilter', 'ctaStatusFilter'].forEach(function (id) { ctaEl_(id).value = ''; }); ctaRenderPane_(); });

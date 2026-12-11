@@ -71,7 +71,7 @@ env.ctx.CacheService.getScriptCache().remove('aps_whatsapp_map_v1'); // r49: dir
     assert.ok(/Class_Access_Audit\s*32Timestamp/.test(row.replace(/\s+/g, ' ').replace(/ /g, '')) || (row.includes('Class_Access_Audit') && row.includes('Timestamp')), row);
     const jobs = await p.textContent('#maintJobs'); // r117: one weekly-jobs scheduler
     ['Weekly automatic jobs', 'apsWeeklyJobs', 'of 20', 'Teacher Appreciation', 'Grading Help Team report', 'Continuous student absence'].forEach(x => assert.ok(jobs.includes(x), x + ' in jobs table: ' + jobs.slice(0, 400)));
-    assert.strictEqual(await p.$$eval('#maintJobs tbody tr', r => r.length), 8); // r119: + person-data prune
+    assert.strictEqual(await p.$$eval('#maintJobs tbody tr', r => r.length), 12); // r119: + person-data prune; r166: + 4 availability reminder slots
     assert.strictEqual(await p.getAttribute('#maintFolderLink', 'href'), 'https://drive.google.com/drive/folders/1B9qATFrfcqbafzqYMBnbshGo0mA4nQTY');
     for (const id of ['maintBackupBtn', 'maintArchiveBtn', 'maintRefreshBtn']) assert.ok(await p.getAttribute('#' + id, 'data-tooltip'), id + ' tooltip');
     await p.click('#maintArchiveBtn');

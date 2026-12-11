@@ -35,7 +35,7 @@
  * ========================================================================== */
 var AZURE_BRIDGE_LIVE_KEYS_ = [
   'APS_CLASSES_ALWAYS_SHOW_EMAILS', 'APS_CLASSES_PRIMARY_ONLY_PREFIXES', 'APS_CLASSROOM_ROSTER_ACADEMIC_YEAR',
-  'APS_CLASSROOM_ROSTER_ENABLED', 'APS_CLASS_TEACHER_AVAILABILITY_ACADEMIC_YEAR',
+  'APS_CLASSROOM_ROSTER_ENABLED', 'APS_CLASS_TEACHER_AVAILABILITY_ACADEMIC_YEAR', 'APS_AVAIL_REMINDER_ENABLED', 'APS_AVAIL_REMINDER_LAST',
   'APS_CLASS_TEACHER_AVAILABILITY_EMAIL_ENABLED', 'APS_CLASS_TEACHER_AVAILABILITY_EMAIL_TO',
   'APS_CLASS_TEACHER_AVAILABILITY_EXCLUDE_EMAILS', 'APS_CLASS_TEACHER_AVAILABILITY_EXCLUDE_PREFIXES',
   'APS_CLASS_TEACHER_AVAILABILITY_HOUR', 'APS_CLASS_TEACHER_AVAILABILITY_TIMEZONE', 'APS_COUNTRY_FEATURE',
@@ -116,7 +116,9 @@ var AZURE_BRIDGE_CALLS_ = [
   // r162: 🎮 Kahoot Games — a student's attempt (written here) and the Admin import from the Nilai PDFs (Drive + pdf-lib)
   'recordKahootAttempt', 'importKahootGames',
   // r164: Report Kahoot Game Problem — a KAHOOT ticket (when Tickets are not owned by Azure SQL)
-  'reportKahootProblem'
+  'reportKahootProblem',
+  // r166: Class Teacher Availability reminder — Admin switch and "send a test to me"
+  'setAvailabilityReminderEnabled', 'sendAvailabilityReminderTest'
 ];
 /** r133 — read screens that need Google services / locks Azure does not use yet (Phase 2 "still not on Azure"). */
 var AZURE_BRIDGE_READS_ = [

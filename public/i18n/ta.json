@@ -1,0 +1,1150 @@
+[
+{
+"en": "Sign in with Google",
+"ta": "Google மூலம் உள்நுழைக"
+},
+{
+"en": "Verifying APS access…",
+"ta": "APS அணுகல் சரிபார்க்கப்படுகிறது…"
+},
+{
+"en": "Access Denied",
+"ta": "அணுகல் மறுக்கப்பட்டது"
+},
+{
+"en": "Return to Login",
+"ta": "உள்நுழைவுக்குத் திரும்புக"
+},
+{
+"en": "We couldn't verify your account",
+"ta": "உங்கள் கணக்கைச் சரிபார்க்க முடியவில்லை"
+},
+{
+"en": "Review Access Again",
+"ta": "அணுகலை மீண்டும் சரிபார்க்கவும்"
+},
+{
+"en": "Name",
+"ta": "பெயர்"
+},
+{
+"en": "APS Email",
+"ta": "APS மின்னஞ்சல்"
+},
+{
+"en": "Role",
+"ta": "பங்கு"
+},
+{
+"en": "Country detected from your browser and selected automatically.",
+"ta": "உங்கள் உலாவியிலிருந்து நாடு கண்டறியப்பட்டு தானாகத் தேர்ந்தெடுக்கப்பட்டது."
+},
+{
+"en": "Please select your country to continue.",
+"ta": "தொடர உங்கள் நாட்டைத் தேர்ந்தெடுக்கவும்."
+},
+{
+"en": "Continue to Dashboard",
+"ta": "டாஷ்போர்டுக்குத் தொடரவும்"
+},
+{
+"en": "No dashboard session has been started.",
+"ta": "டாஷ்போர்டு அமர்வு எதுவும் தொடங்கப்படவில்லை."
+},
+{
+"en": "Change Your Country",
+"ta": "உங்கள் நாட்டை மாற்றுக"
+},
+{
+"en": "Please select a country.",
+"ta": "ஒரு நாட்டைத் தேர்ந்தெடுக்கவும்."
+},
+{
+"en": "Search country…",
+"ta": "நாட்டைத் தேடுக…"
+},
+{
+"en": "Avvaiyar Padasalai Tamil Virtual School — Classroom Dashboard",
+"ta": "ஔவையார் பாடசாலை தமிழ் இணையவழிப் பள்ளி — வகுப்பறை டாஷ்போர்டு"
+},
+{
+"en": "A registered 501(c)(3) non-profit public charity, run entirely by volunteers. Fully accredited by WASC, California, USA.",
+"ta": "பதிவுசெய்யப்பட்ட 501(c)(3) இலாப நோக்கற்ற பொது அறக்கட்டளை; முழுவதும் தன்னார்வலர்களால் நடத்தப்படுகிறது. அமெரிக்காவின் கலிபோர்னியா WASC அமைப்பால் முழு அங்கீகாரம் பெற்றது."
+},
+{
+"en": "Google Classroom - Data last synced",
+"ta": "Google Classroom - தரவு கடைசியாக ஒத்திசைக்கப்பட்டது"
+},
+{
+"en": "min ago",
+"ta": "நிமிடங்களுக்கு முன்"
+},
+{
+"en": "syncs automatically daily at 5 PM EST (Admin: Force Sync anytime).",
+"ta": "தினமும் மாலை 5 மணிக்கு (EST) தானாக ஒத்திசைகிறது (நிர்வாகி: எப்போது வேண்டுமானாலும் Force Sync செய்யலாம்)."
+},
+{
+"en": "Live status",
+"ta": "நேரலை நிலை"
+},
+{
+"en": "Sign Out",
+"ta": "வெளியேறு"
+},
+{
+"en": "School Calendar",
+"ta": "பள்ளி நாட்காட்டி"
+},
+{
+"en": "Syllabus",
+"ta": "பாடத்திட்டம்"
+},
+{
+"en": "Live Tech Support (Zoom)",
+"ta": "நேரலை தொழில்நுட்ப உதவி (Zoom)"
+},
+{
+"en": "Raise Service Request",
+"ta": "சேவைக் கோரிக்கை எழுப்புக"
+},
+{
+"en": "Share Your Idea",
+"ta": "உங்கள் யோசனையைப் பகிருங்கள்"
+},
+{
+"en": "Review APS on Google",
+"ta": "Google-இல் APS-ஐ மதிப்பிடுங்கள்"
+},
+{
+"en": "Google Review",
+"ta": "Google மதிப்பாய்வு"
+},
+{
+"en": "Help",
+"ta": "உதவி"
+},
+{
+"en": "online now",
+"ta": "இப்போது இணைப்பில்"
+},
+{
+"en": "ADMIN ONLY",
+"ta": "நிர்வாகிக்கு மட்டும்"
+},
+{
+"en": "Online now by role",
+"ta": "பங்கு வாரியாக இப்போது இணைப்பில்"
+},
+{
+"en": "Super Admin",
+"ta": "உயர் நிர்வாகி"
+},
+{
+"en": "Admin",
+"ta": "நிர்வாகி"
+},
+{
+"en": "Head Master (HM)",
+"ta": "தலைமை ஆசிரியர் (HM)"
+},
+{
+"en": "Vice Principal (VP)",
+"ta": "துணை முதல்வர் (VP)"
+},
+{
+"en": "BOD",
+"ta": "இயக்குநர் குழு (BOD)"
+},
+{
+"en": "Teacher",
+"ta": "ஆசிரியர்"
+},
+{
+"en": "Student",
+"ta": "மாணவர்"
+},
+{
+"en": "Other",
+"ta": "மற்றவர்"
+},
+{
+"en": "Total",
+"ta": "மொத்தம்"
+},
+{
+"en": "Active in the last 5 min · click for the list",
+"ta": "கடந்த 5 நிமிடங்களில் செயலில் · பட்டியலுக்குச் சொடுக்கவும்"
+},
+{
+"en": "people on the APS Dashboard now",
+"ta": "பேர் இப்போது APS டாஷ்போர்டில்"
+},
+{
+"en": "Nobody else is online right now.",
+"ta": "இப்போது வேறு யாரும் இணைப்பில் இல்லை."
+},
+{
+"en": "Visible only to Admin and Super Admin · names are never shown to other roles",
+"ta": "நிர்வாகி மற்றும் உயர் நிர்வாகிக்கு மட்டுமே தெரியும் · பிற பங்குகளுக்குப் பெயர்கள் காட்டப்படாது"
+},
+{
+"en": "just now",
+"ta": "இப்போதுதான்"
+},
+{
+"en": "More ›",
+"ta": "மேலும் ›"
+},
+{
+"en": "Less ‹",
+"ta": "குறைவாக ‹"
+},
+{
+"en": "Share this kural",
+"ta": "இந்தக் குறளைப் பகிருங்கள்"
+},
+{
+"en": "Hide for this visit",
+"ta": "இந்த முறை மறைக்கவும்"
+},
+{
+"en": "Show the kural",
+"ta": "குறளைக் காட்டுக"
+},
+{
+"en": "Settings (Admin)",
+"ta": "அமைப்புகள் (நிர்வாகி)"
+},
+{
+"en": "Meaning:",
+"ta": "பொருள்:"
+},
+{
+"en": "Copied — paste it anywhere.",
+"ta": "நகலெடுக்கப்பட்டது — எங்கு வேண்டுமானாலும் ஒட்டலாம்."
+},
+{
+"en": "Connect With APS",
+"ta": "APS-உடன் இணைந்திருங்கள்"
+},
+{
+"en": "Website",
+"ta": "இணையதளம்"
+},
+{
+"en": "DASHBOARD NAVIGATION",
+"ta": "டாஷ்போர்டு வழிசெலுத்தல்"
+},
+{
+"en": "Classes",
+"ta": "வகுப்புகள்"
+},
+{
+"en": "Active Directory",
+"ta": "செயலில் உள்ளோர் பட்டியல்"
+},
+{
+"en": "Knowledge Base – Videos",
+"ta": "அறிவுக் களஞ்சியம் – காணொளிகள்"
+},
+{
+"en": "தமிழ்த் தடம் · Tamil Thadam",
+"ta": "தமிழ்த் தடம்"
+},
+{
+"en": "சிறப்பு வகுப்புகள் · Special Classes",
+"ta": "சிறப்பு வகுப்புகள்"
+},
+{
+"en": "Assignment Monitoring",
+"ta": "ஒப்படைப்புக் கண்காணிப்பு"
+},
+{
+"en": "Volunteer/Teacher Management",
+"ta": "தன்னார்வலர்/ஆசிரியர் மேலாண்மை"
+},
+{
+"en": "Apply Leave",
+"ta": "விடுப்பு விண்ணப்பம்"
+},
+{
+"en": "Class Change Requests",
+"ta": "வகுப்பு மாற்றக் கோரிக்கைகள்"
+},
+{
+"en": "Assign Classroom",
+"ta": "வகுப்பறை ஒதுக்கீடு"
+},
+{
+"en": "User Roles & Permissions",
+"ta": "பயனர் பங்குகள் & அனுமதிகள்"
+},
+{
+"en": "Letters",
+"ta": "கடிதங்கள்"
+},
+{
+"en": "Reference Letter Approvals",
+"ta": "பரிந்துரைக் கடித ஒப்புதல்கள்"
+},
+{
+"en": "Attendance",
+"ta": "வருகைப் பதிவு"
+},
+{
+"en": "Examination",
+"ta": "தேர்வு"
+},
+{
+"en": "GCM - Preview",
+"ta": "GCM - முன்னோட்டம்"
+},
+{
+"en": "Zoho CRM Sync",
+"ta": "Zoho CRM ஒத்திசைவு"
+},
+{
+"en": "Tickets",
+"ta": "உதவிச் சீட்டுகள்"
+},
+{
+"en": "Student Transcript",
+"ta": "மாணவர் மதிப்பெண் சான்று"
+},
+{
+"en": "Backup & Archive",
+"ta": "காப்புப் பிரதி & காப்பகம்"
+},
+{
+"en": "Admin Control",
+"ta": "நிர்வாகக் கட்டுப்பாடு"
+},
+{
+"en": "Teacher Availability Report",
+"ta": "ஆசிரியர் கிடைப்பு அறிக்கை"
+},
+{
+"en": "Temporary Class Coverage",
+"ta": "தற்காலிக வகுப்பு மாற்று ஏற்பாடு"
+},
+{
+"en": "Class Coverage Tracking",
+"ta": "வகுப்பு மாற்று ஏற்பாடு கண்காணிப்பு"
+},
+{
+"en": "Temp Teacher",
+"ta": "தற்காலிக ஆசிரியர்"
+},
+{
+"en": "Student Onboarding Status",
+"ta": "மாணவர் சேர்க்கை நிலை"
+},
+{
+"en": "Add/Remove Student",
+"ta": "மாணவரைச் சேர்/நீக்கு"
+},
+{
+"en": "Head Master & Vice Principal Access",
+"ta": "தலைமை ஆசிரியர் & துணை முதல்வர் அணுகல்"
+},
+{
+"en": "School Leave Management",
+"ta": "பள்ளி விடுமுறை மேலாண்மை"
+},
+{
+"en": "My Attendance",
+"ta": "என் வருகை"
+},
+{
+"en": "On-Call Teacher Attendance",
+"ta": "அழைப்புநிலை ஆசிரியர் வருகை"
+},
+{
+"en": "Classwork",
+"ta": "வகுப்புப் பணி"
+},
+{
+"en": "Exam Question Paper",
+"ta": "தேர்வு வினாத்தாள்"
+},
+{
+"en": "Grading",
+"ta": "மதிப்பீடு"
+},
+{
+"en": "My Tickets",
+"ta": "என் சீட்டுகள்"
+},
+{
+"en": "Assigned to Me",
+"ta": "எனக்கு ஒதுக்கப்பட்டவை"
+},
+{
+"en": "Create Ticket",
+"ta": "சீட்டு உருவாக்கு"
+},
+{
+"en": "All Tickets",
+"ta": "அனைத்துச் சீட்டுகள்"
+},
+{
+"en": "Ticket Reports",
+"ta": "சீட்டு அறிக்கைகள்"
+},
+{
+"en": "Ticket Settings",
+"ta": "சீட்டு அமைப்புகள்"
+},
+{
+"en": "Student Issues",
+"ta": "மாணவர் சிக்கல்கள்"
+},
+{
+"en": "Teacher Grading",
+"ta": "ஆசிரியர் மதிப்பீடு"
+},
+{
+"en": "Class Monitoring",
+"ta": "வகுப்புக் கண்காணிப்பு"
+},
+{
+"en": "Email / Notification History",
+"ta": "மின்னஞ்சல் / அறிவிப்பு வரலாறு"
+},
+{
+"en": "Assignment Health",
+"ta": "ஒப்படைப்பு நிலவரம்"
+},
+{
+"en": "this week",
+"ta": "இந்த வாரம்"
+},
+{
+"en": "Completed",
+"ta": "முடிந்தவை"
+},
+{
+"en": "Awaiting Grading",
+"ta": "மதிப்பீட்டுக்குக் காத்திருப்பவை"
+},
+{
+"en": "Missing",
+"ta": "சமர்ப்பிக்காதவை"
+},
+{
+"en": "Require Attention",
+"ta": "கவனம் தேவை"
+},
+{
+"en": "Submission Rate",
+"ta": "சமர்ப்பிப்பு விகிதம்"
+},
+{
+"en": "Grading Completion",
+"ta": "மதிப்பீடு நிறைவு"
+},
+{
+"en": "View Assignment Monitoring",
+"ta": "ஒப்படைப்புக் கண்காணிப்பைப் பார்"
+},
+{
+"en": "Search class or teacher by name, email, or APSID",
+"ta": "பெயர், மின்னஞ்சல் அல்லது APSID மூலம் வகுப்பு / ஆசிரியரைத் தேடுக"
+},
+{
+"en": "Find student by name, email, or APSID",
+"ta": "பெயர், மின்னஞ்சல் அல்லது APSID மூலம் மாணவரைக் கண்டறிக"
+},
+{
+"en": "Find Student",
+"ta": "மாணவரைக் கண்டறி"
+},
+{
+"en": "All Nilai",
+"ta": "அனைத்து நிலைகளும்"
+},
+{
+"en": "All Class Timing",
+"ta": "அனைத்து வகுப்பு நேரங்களும்"
+},
+{
+"en": "All Teacher Availability",
+"ta": "அனைத்து ஆசிரியர் கிடைப்பும்"
+},
+{
+"en": "Available to Take Classes",
+"ta": "வகுப்பெடுக்கக் கிடைக்கிறார்"
+},
+{
+"en": "Not Available to Take Classes",
+"ta": "வகுப்பெடுக்கக் கிடைக்கவில்லை"
+},
+{
+"en": "Not Set",
+"ta": "அமைக்கப்படவில்லை"
+},
+{
+"en": "Need Action (Need HM Support / no arrangement)",
+"ta": "நடவடிக்கை தேவை (தலைமை ஆசிரியர் உதவி தேவை / ஏற்பாடு இல்லை)"
+},
+{
+"en": "Covered (Sub-Teacher Arranged)",
+"ta": "ஏற்பாடு செய்யப்பட்டது (மாற்று ஆசிரியர்)"
+},
+{
+"en": "Parent-Teacher Arranged",
+"ta": "பெற்றோர்-ஆசிரியர் ஏற்பாடு"
+},
+{
+"en": "On-Call Assigned",
+"ta": "அழைப்புநிலை ஆசிரியர் ஒதுக்கப்பட்டார்"
+},
+{
+"en": "All Status",
+"ta": "அனைத்து நிலைகளும்"
+},
+{
+"en": "Scheduled",
+"ta": "திட்டமிடப்பட்டது"
+},
+{
+"en": "Yet to Start",
+"ta": "இன்னும் தொடங்கவில்லை"
+},
+{
+"en": "Class Started",
+"ta": "வகுப்பு தொடங்கியது"
+},
+{
+"en": "Class Ended",
+"ta": "வகுப்பு முடிந்தது"
+},
+{
+"en": "Cancelled",
+"ta": "ரத்து செய்யப்பட்டது"
+},
+{
+"en": "Rescheduled",
+"ta": "மறு நேரம் அமைக்கப்பட்டது"
+},
+{
+"en": "Clear filters",
+"ta": "வடிகட்டிகளை நீக்கு"
+},
+{
+"en": "Live only",
+"ta": "நேரலை மட்டும்"
+},
+{
+"en": "No students only",
+"ta": "மாணவர் இல்லாதவை மட்டும்"
+},
+{
+"en": "Teacher NOT in Class",
+"ta": "ஆசிரியர் வகுப்பில் இல்லை"
+},
+{
+"en": "Needs Tech Support",
+"ta": "தொழில்நுட்ப உதவி தேவை"
+},
+{
+"en": "Refresh",
+"ta": "புதுப்பி"
+},
+{
+"en": "Hide HM/ADMIN",
+"ta": "தலைமை ஆசிரியர்/நிர்வாகியை மறை"
+},
+{
+"en": "Hide Staff From Rosters",
+"ta": "பட்டியல்களில் பணியாளர்களை மறை"
+},
+{
+"en": "Total classes",
+"ta": "மொத்த வகுப்புகள்"
+},
+{
+"en": "Live now",
+"ta": "இப்போது நேரலையில்"
+},
+{
+"en": "Students in Meet now",
+"ta": "இப்போது Meet-இல் உள்ள மாணவர்கள்"
+},
+{
+"en": "No students joined",
+"ta": "மாணவர் யாரும் சேரவில்லை"
+},
+{
+"en": "No teacher assigned",
+"ta": "ஆசிரியர் ஒதுக்கப்படவில்லை"
+},
+{
+"en": "On-Call Teachers",
+"ta": "அழைப்புநிலை ஆசிரியர்கள்"
+},
+{
+"en": "Loading classrooms…",
+"ta": "வகுப்பறைகள் ஏற்றப்படுகின்றன…"
+},
+{
+"en": "Students",
+"ta": "மாணவர்கள்"
+},
+{
+"en": "Teachers",
+"ta": "ஆசிரியர்கள்"
+},
+{
+"en": "Class / Section",
+"ta": "வகுப்பு / பிரிவு"
+},
+{
+"en": "Teacher and HM Contact",
+"ta": "ஆசிரியர் & தலைமை ஆசிரியர் தொடர்பு"
+},
+{
+"en": "Latest APS school calendar (EST schedule).",
+"ta": "சமீபத்திய APS பள்ளி நாட்காட்டி (EST நேரப்படி)."
+},
+{
+"en": "Open full calendar",
+"ta": "முழு நாட்காட்டியைத் திற"
+},
+{
+"en": "All grades",
+"ta": "அனைத்து வகுப்புநிலைகளும்"
+},
+{
+"en": "Close",
+"ta": "மூடு"
+},
+{
+"en": "Cancel",
+"ta": "ரத்து"
+},
+{
+"en": "Save",
+"ta": "சேமி"
+},
+{
+"en": "Save settings",
+"ta": "அமைப்புகளைச் சேமி"
+},
+{
+"en": "Continue",
+"ta": "தொடர்க"
+},
+{
+"en": "Confirm",
+"ta": "உறுதிசெய்"
+},
+{
+"en": "Submit",
+"ta": "சமர்ப்பி"
+},
+{
+"en": "Apply",
+"ta": "பயன்படுத்து"
+},
+{
+"en": "Reset",
+"ta": "மீட்டமை"
+},
+{
+"en": "Clear",
+"ta": "அழி"
+},
+{
+"en": "Clear All",
+"ta": "அனைத்தையும் அழி"
+},
+{
+"en": "Select All",
+"ta": "அனைத்தையும் தேர்ந்தெடு"
+},
+{
+"en": "Search",
+"ta": "தேடு"
+},
+{
+"en": "Preview",
+"ta": "முன்னோட்டம்"
+},
+{
+"en": "Edit",
+"ta": "திருத்து"
+},
+{
+"en": "Modify",
+"ta": "மாற்று"
+},
+{
+"en": "Delete",
+"ta": "நீக்கு"
+},
+{
+"en": "Add",
+"ta": "சேர்"
+},
+{
+"en": "Back",
+"ta": "பின்செல்"
+},
+{
+"en": "Next",
+"ta": "அடுத்து"
+},
+{
+"en": "Previous",
+"ta": "முந்தைய"
+},
+{
+"en": "Yes",
+"ta": "ஆம்"
+},
+{
+"en": "No",
+"ta": "இல்லை"
+},
+{
+"en": "Export to Excel",
+"ta": "Excel-க்கு ஏற்றுமதி"
+},
+{
+"en": "Export CSV",
+"ta": "CSV ஏற்றுமதி"
+},
+{
+"en": "Download",
+"ta": "பதிவிறக்கு"
+},
+{
+"en": "Print / Save as PDF",
+"ta": "அச்சிடு / PDF-ஆகச் சேமி"
+},
+{
+"en": "Run now",
+"ta": "இப்போது இயக்கு"
+},
+{
+"en": "Retry failed",
+"ta": "தோல்வியடைந்தவற்றை மீண்டும் முயல்"
+},
+{
+"en": "Look up",
+"ta": "தேடிப் பார்"
+},
+{
+"en": "Maybe Later",
+"ta": "பிறகு பார்க்கலாம்"
+},
+{
+"en": "Submit Idea",
+"ta": "யோசனையைச் சமர்ப்பி"
+},
+{
+"en": "Thank You!",
+"ta": "நன்றி!"
+},
+{
+"en": "Please Confirm",
+"ta": "உறுதிசெய்யவும்"
+},
+{
+"en": "Review & Confirm",
+"ta": "சரிபார்த்து உறுதிசெய்"
+},
+{
+"en": "Save Draft",
+"ta": "வரைவாகச் சேமி"
+},
+{
+"en": "Date",
+"ta": "தேதி"
+},
+{
+"en": "Time (EST)",
+"ta": "நேரம் (EST)"
+},
+{
+"en": "Status",
+"ta": "நிலை"
+},
+{
+"en": "Type",
+"ta": "வகை"
+},
+{
+"en": "Details",
+"ta": "விவரங்கள்"
+},
+{
+"en": "Action",
+"ta": "செயல்"
+},
+{
+"en": "Actions",
+"ta": "செயல்கள்"
+},
+{
+"en": "Result",
+"ta": "முடிவு"
+},
+{
+"en": "Submitted",
+"ta": "சமர்ப்பிக்கப்பட்டது"
+},
+{
+"en": "Updated",
+"ta": "புதுப்பிக்கப்பட்டது"
+},
+{
+"en": "Email",
+"ta": "மின்னஞ்சல்"
+},
+{
+"en": "Country",
+"ta": "நாடு"
+},
+{
+"en": "Class",
+"ta": "வகுப்பு"
+},
+{
+"en": "Section",
+"ta": "பிரிவு"
+},
+{
+"en": "Week",
+"ta": "வாரம்"
+},
+{
+"en": "Nilai",
+"ta": "நிலை"
+},
+{
+"en": "Course",
+"ta": "பாடநெறி"
+},
+{
+"en": "Classroom",
+"ta": "வகுப்பறை"
+},
+{
+"en": "Reason",
+"ta": "காரணம்"
+},
+{
+"en": "Subject",
+"ta": "தலைப்பு"
+},
+{
+"en": "Description",
+"ta": "விளக்கம்"
+},
+{
+"en": "Priority",
+"ta": "முன்னுரிமை"
+},
+{
+"en": "All",
+"ta": "அனைத்தும்"
+},
+{
+"en": "Any",
+"ta": "ஏதேனும்"
+},
+{
+"en": "All roles",
+"ta": "அனைத்துப் பங்குகளும்"
+},
+{
+"en": "All classes",
+"ta": "அனைத்து வகுப்புகளும்"
+},
+{
+"en": "All teachers",
+"ta": "அனைத்து ஆசிரியர்களும்"
+},
+{
+"en": "All students",
+"ta": "அனைத்து மாணவர்களும்"
+},
+{
+"en": "Active students",
+"ta": "செயலில் உள்ள மாணவர்கள்"
+},
+{
+"en": "Inactive students",
+"ta": "செயலில் இல்லாத மாணவர்கள்"
+},
+{
+"en": "Present",
+"ta": "வருகை"
+},
+{
+"en": "Partial",
+"ta": "பகுதி வருகை"
+},
+{
+"en": "Absent",
+"ta": "வருகையின்மை"
+},
+{
+"en": "Excused",
+"ta": "அனுமதி பெற்ற விடுப்பு"
+},
+{
+"en": "Assigned",
+"ta": "ஒதுக்கப்பட்டது"
+},
+{
+"en": "Turned in",
+"ta": "சமர்ப்பிக்கப்பட்டது"
+},
+{
+"en": "Graded",
+"ta": "மதிப்பிடப்பட்டது"
+},
+{
+"en": "Ungraded",
+"ta": "மதிப்பிடப்படாதது"
+},
+{
+"en": "Submitted, not graded",
+"ta": "சமர்ப்பிக்கப்பட்டது, மதிப்பிடப்படவில்லை"
+},
+{
+"en": "Due soon (not started)",
+"ta": "விரைவில் கெடு (தொடங்கவில்லை)"
+},
+{
+"en": "Requires action",
+"ta": "நடவடிக்கை தேவை"
+},
+{
+"en": "Needs attention",
+"ta": "கவனம் தேவை"
+},
+{
+"en": "On track",
+"ta": "சரியான பாதையில்"
+},
+{
+"en": "Open (not resolved)",
+"ta": "திறந்தவை (தீர்க்கப்படாதவை)"
+},
+{
+"en": "Failed",
+"ta": "தோல்வி"
+},
+{
+"en": "Sent",
+"ta": "அனுப்பப்பட்டது"
+},
+{
+"en": "Loading…",
+"ta": "ஏற்றப்படுகிறது…"
+},
+{
+"en": "Refreshing…",
+"ta": "புதுப்பிக்கப்படுகிறது…"
+},
+{
+"en": "Publishing…",
+"ta": "வெளியிடப்படுகிறது…"
+},
+{
+"en": "Please wait…",
+"ta": "சிறிது நேரம் காத்திருக்கவும்…"
+},
+{
+"en": "Saved.",
+"ta": "சேமிக்கப்பட்டது."
+},
+{
+"en": "Not saved.",
+"ta": "சேமிக்கப்படவில்லை."
+},
+{
+"en": "Something went wrong. Please try again.",
+"ta": "ஏதோ தவறு நடந்துவிட்டது. மீண்டும் முயலவும்."
+},
+{
+"en": "No data available.",
+"ta": "தரவு எதுவும் இல்லை."
+},
+{
+"en": "No results found.",
+"ta": "முடிவுகள் எதுவும் கிடைக்கவில்லை."
+},
+{
+"en": "Your session has expired. Please sign in again.",
+"ta": "உங்கள் அமர்வு காலாவதியாகிவிட்டது. மீண்டும் உள்நுழையவும்."
+},
+{
+"en": "We would love your feedback",
+"ta": "உங்கள் கருத்தை அறிய விரும்புகிறோம்"
+},
+{
+"en": "Help Us Improve APS Dashboard",
+"ta": "APS டாஷ்போர்டை மேம்படுத்த உதவுங்கள்"
+},
+{
+"en": "Please enter your idea or suggestion...",
+"ta": "உங்கள் யோசனை அல்லது பரிந்துரையை உள்ளிடவும்..."
+},
+{
+"en": "Live Tech Support — Zoom",
+"ta": "நேரலை தொழில்நுட்ப உதவி — Zoom"
+},
+{
+"en": "Join Zoom Meeting →",
+"ta": "Zoom கூட்டத்தில் சேர்க →"
+},
+{
+"en": "Meeting ID",
+"ta": "கூட்ட அடையாள எண் (Meeting ID)"
+},
+{
+"en": "Passcode",
+"ta": "கடவுக்குறியீடு"
+},
+{
+"en": "Found a problem?",
+"ta": "சிக்கல் உள்ளதா?"
+},
+{
+"en": "Report a problem",
+"ta": "சிக்கலைத் தெரிவிக்கவும்"
+},
+{
+"en": "Apply for leave for yourself. Times and dates use Eastern Time.",
+"ta": "உங்களுக்கான விடுப்புக்கு விண்ணப்பிக்கவும். நேரமும் தேதியும் கிழக்கு நேரப்படி (ET)."
+},
+{
+"en": "Leave Start Date",
+"ta": "விடுப்பு தொடக்கத் தேதி"
+},
+{
+"en": "Leave End Date",
+"ta": "விடுப்பு முடிவுத் தேதி"
+},
+{
+"en": "My Leave History",
+"ta": "என் விடுப்பு வரலாறு"
+},
+{
+"en": "Why do you need leave? (required)",
+"ta": "விடுப்பு ஏன் தேவை? (கட்டாயம்)"
+},
+{
+"en": "Please wait — APS is working on it",
+"ta": "சிறிது காத்திருக்கவும் — APS செயல்படுத்துகிறது"
+},
+{
+"en": "Still working… thank you for your patience.",
+"ta": "இன்னும் செயல்படுகிறது… உங்கள் பொறுமைக்கு நன்றி."
+},
+{
+"en": "This is taking longer than usual.",
+"ta": "இது வழக்கத்தைவிட அதிக நேரம் எடுக்கிறது."
+},
+{
+"en": "Try again",
+"ta": "மீண்டும் முயல்க"
+},
+{
+"en": "Go to the Dashboard",
+"ta": "டாஷ்போர்டுக்குச் செல்க"
+},
+{
+"en": "Contact support",
+"ta": "உதவியைத் தொடர்புகொள்க"
+},
+{
+"en": "Page not found",
+"ta": "பக்கம் கிடைக்கவில்லை"
+},
+{
+"en": "You do not have access to this page.",
+"ta": "இந்தப் பக்கத்தை அணுக உங்களுக்கு அனுமதி இல்லை."
+},
+{
+"en": "The APS Dashboard is temporarily unavailable.",
+"ta": "APS டாஷ்போர்டு தற்காலிகமாகக் கிடைக்கவில்லை."
+},
+{
+"en": "Ask Suga",
+"ta": "சுகாவிடம் கேளுங்கள்"
+},
+{
+"en": "Type your question…",
+"ta": "உங்கள் கேள்வியைத் தட்டச்சு செய்க…"
+},
+{
+"en": "Send",
+"ta": "அனுப்பு"
+},
+{
+"en": "Enter the code sent to your email",
+"ta": "உங்கள் மின்னஞ்சலுக்கு அனுப்பப்பட்ட குறியீட்டை உள்ளிடவும்"
+},
+{
+"en": "Send code",
+"ta": "குறியீட்டை அனுப்பு"
+},
+{
+"en": "Verify",
+"ta": "சரிபார்"
+},
+{
+"en": "How was this week’s Tamil class?",
+"ta": "இந்த வாரத் தமிழ் வகுப்பு எப்படி இருந்தது?"
+},
+{
+"en": "Students absent more than 5 weeks in a row",
+"ta": "தொடர்ந்து 5 வாரங்களுக்கு மேல் வராத மாணவர்கள்"
+},
+{
+"en": "Teachers not grading homework",
+"ta": "வீட்டுப்பாடம் மதிப்பிடாத ஆசிரியர்கள்"
+},
+{
+"en": "How can we improve the classes?",
+"ta": "வகுப்புகளை எப்படி மேம்படுத்தலாம்?"
+},
+{
+"en": "© Avvaiyar Padasalai | World's First Online Tamil School",
+"ta": "© ஔவையார் பாடசாலை | உலகின் முதல் இணையவழித் தமிழ்ப் பள்ளி"
+},
+{
+"en": "APS Dashboard on Microsoft Azure",
+"ta": "Microsoft Azure-இல் APS டாஷ்போர்டு"
+},
+{
+"en": "(ADMIN)",
+"ta": "(நிர்வாகி)"
+},
+{
+"en": "(STUDENT)",
+"ta": "(மாணவர்)"
+},
+{
+"en": "(TEACHER)",
+"ta": "(ஆசிரியர்)"
+},
+{
+"en": "(HM)",
+"ta": "(தலைமை ஆசிரியர்)"
+},
+{
+"en": "(VP)",
+"ta": "(துணை முதல்வர்)"
+},
+{
+"en": "(SUPER ADMIN)",
+"ta": "(உயர் நிர்வாகி)"
+}
+]
