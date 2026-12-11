@@ -31,7 +31,7 @@ test('user payload: name, APSID, permissions, tab access from saved Access Contr
   assert.ok(s.ok); if (!s.ok) return;
   assert.equal(s.user.name, 'Meena'); assert.equal(s.user.apsId, 'APS5555');
   assert.deepEqual(s.user.permissions, { readOnly: false, buttons: true, filters: false, tabs: true });
-  assert.deepEqual(s.user.tabAccess, { kb: false, kahootGames: false, assignMon: false }, 'saved switch + the N (off-by-default) cells (v0.56.0: Kahoot Games is off for students until switched on)');
+  assert.deepEqual(s.user.tabAccess, { kb: false, assignMon: false }, 'saved switch + the N (off-by-default) cell (v0.56.2: Kahoot Games is on for students)');
   const t = await signInWithClaims(ctx, { email: 'priya_aps8001' + D, email_verified: true });
   assert.ok(t.ok); if (!t.ok) return;
   assert.equal(t.user.tabAccess['tickets'], false); assert.equal(t.user.tabAccess['tickets.self'], false, 'child tab follows its parent');

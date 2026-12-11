@@ -24,7 +24,7 @@ t('defaults: 40 rows x 7 roles; locked cells off, always-on cells on, N cells (r
   assert.ok(d.rows.every(r => r.cells.superadmin !== 'Y'), 'Super Admin column is never editable');
   const offN = { specialClasses: false }; // r79: off by default for these roles
   const offAm = { assignMon: false }; // r85: Assignment Monitoring off by default for Teacher / Student / BOD / Authorized
-  [['superadmin', {}], ['admin', {}], ['headmaster', offN], ['teacher', Object.assign({}, offN, offAm)], ['student', Object.assign({}, offAm, { kahootGames: false })], ['vcfo_amchsts_bod', Object.assign({}, offN, offAm)], ['authorized', Object.assign({}, offN, offAm)], ['none', {}]].forEach(x => assert.deepStrictEqual(J(F.G.acEffectiveForRole_(x[0])), x[1], x[0]));
+  [['superadmin', {}], ['admin', {}], ['headmaster', offN], ['teacher', Object.assign({}, offN, offAm)], ['student', offAm], ['vcfo_amchsts_bod', Object.assign({}, offN, offAm)], ['authorized', Object.assign({}, offN, offAm)], ['none', {}]].forEach(x => assert.deepStrictEqual(J(F.G.acEffectiveForRole_(x[0])), x[1], x[0]));
   assert.strictEqual(d.lastSaved, null);
 });
 t('only Admin / Super Admin can open or save Access Control (server-enforced)', () => {
@@ -42,7 +42,7 @@ t('hiding a tab: audited, sent to the browser, and refused on the server; other 
   const d = J(G.saveAccessControl(F.A, [{ role: 'student', key: 'kb', visible: false }, { role: 'teacher', key: 'attendance', visible: false }]));
   assert.strictEqual(d.saved, 2); assert.ok(d.lastSaved && /admin@aps.org/.test(d.lastSaved.by));
   assert.strictEqual(cell(d, 'kb').values.student, false); assert.strictEqual(cell(d, 'kb').values.teacher, true);
-  assert.deepStrictEqual(J(G.acEffectiveForRole_('student')), { kb: false, assignMon: false, kahootGames: false }); // r162: Kahoot off for Student until turned on; r85: assignMon off by default
+  assert.deepStrictEqual(J(G.acEffectiveForRole_('student')), { kb: false, assignMon: false }); // r164: Kahoot Games on for students by default; r85: assignMon off by default
   assert.throws(() => G.getKnowledgeBaseVideos(F.S), /ACCESS_OFF/);
   assert.doesNotThrow(() => G.getKnowledgeBaseVideos(F.T));
   assert.throws(() => G.getAttendanceWeekOptions(F.T), /ACCESS_OFF/);

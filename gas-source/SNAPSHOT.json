@@ -1,14 +1,14 @@
 {
   "copiedAt": "2026-12-10T00:00:00.000Z",
-  "from": "APS-Classroom-Dashboard (release r163 = r162 + Kahoot Games fixes: built-in lesson names fill blank names, newest Nilai answer wins, import time in APS time, varied pictures; Code.gs and Dashboard.html)",
+  "from": "APS-Classroom-Dashboard (release r164 = r163 + Report Kahoot Game Problem (a KAHOOT ticket), multilingual lesson search, Kahoot Games on for every role; Code.gs, Dashboard.html, AzureBridge.gs)",
   "files": {
     "Code.gs": {
-      "bytes": 2121305,
-      "md5": "cd0b7b9627c2509ebd7639bc83dc5cb1"
+      "bytes": 2134642,
+      "md5": "7454934bdd7148e2f0b9f5a84289f82e"
     },
     "Dashboard.html": {
-      "bytes": 1511657,
-      "md5": "63c87f546ad5e8581cb23fb25dee91c7"
+      "bytes": 1528507,
+      "md5": "365b4f9061454663273a381ad9f3966c"
     },
     "PdfLib.gs": {
       "bytes": 527280,
@@ -23,8 +23,8 @@
       "md5": "b6a5417adbb0a22730b0c4c8700266f2"
     },
     "AzureBridge.gs": {
-      "bytes": 101879,
-      "md5": "2a895f56931a14b21ed86f758f9bc62a"
+      "bytes": 102076,
+      "md5": "6ccdd671573e766cd8d308843f49206a"
     }
   }
 }

@@ -58,6 +58,8 @@ export const WRITE_THROUGH: string[] = [
   'saveHmVpAssignment', 'setHmVpAssignmentStatus', 'addDefaultHmVpAssignments',
   // v0.56.0 (Apps Script r162): Kahoot Games — attempts are written by Apps Script; the import reads the Nilai PDFs in Drive (pdf-lib)
   'recordKahootAttempt', 'importKahootGames',
+  // v0.56.2 (Apps Script r164): Report Kahoot Game Problem — a KAHOOT ticket (Azure SQL when Tickets are owned here, else Apps Script)
+  'reportKahootProblem',
 ];
 
 /**

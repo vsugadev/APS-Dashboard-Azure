@@ -114,7 +114,9 @@ var AZURE_BRIDGE_CALLS_ = [
   // r144: Admin Control → Head Master & Vice Principal Access (Admin / Super Admin; the role is decided here as for every call)
   'saveHmVpAssignment', 'setHmVpAssignmentStatus', 'addDefaultHmVpAssignments',
   // r162: 🎮 Kahoot Games — a student's attempt (written here) and the Admin import from the Nilai PDFs (Drive + pdf-lib)
-  'recordKahootAttempt', 'importKahootGames'
+  'recordKahootAttempt', 'importKahootGames',
+  // r164: Report Kahoot Game Problem — a KAHOOT ticket (when Tickets are not owned by Azure SQL)
+  'reportKahootProblem'
 ];
 /** r133 — read screens that need Google services / locks Azure does not use yet (Phase 2 "still not on Azure"). */
 var AZURE_BRIDGE_READS_ = [
@@ -841,7 +843,7 @@ var APS_TABLES_ = {
   ctaSelection: { book: 'main', sheets: ['Teacher_Availability_Selection'], fns: ['submitClassTeacherAvailability'] },
   // r150 (Azure v0.32.0): Tickets — owned only when named (TABLES_OWNER=all,tickets); saves send email, attachments go to Drive here
   tickets: { book: 'main', sheets: ['APS_TICKETS', 'APS_TICKET_MESSAGES', 'APS_TICKET_PARTICIPANTS', 'APS_TICKET_AUDIT_LOG', 'APS_TICKET_CONFIG'],
-    fns: ['createTicket', 'replyTicket', 'updateTicket', 'assignTicket', 'addTicketParticipant', 'removeTicketParticipant', 'saveTicketSettings'], optIn: true },
+    fns: ['createTicket', 'replyTicket', 'updateTicket', 'assignTicket', 'addTicketParticipant', 'removeTicketParticipant', 'saveTicketSettings', 'reportKahootProblem'], optIn: true }, // r164: + reportKahootProblem (a KAHOOT ticket)
   // r151 (Azure v0.33.0): Apply Leave — owned only when named (TABLES_OWNER=all,tickets,leave); a student's attendance is marked here (lvAttendance)
   leave: { book: 'main', sheets: ['APS_LEAVE_REQUESTS', 'APS_LEAVE_AUDIT'], fns: ['submitLeaveRequest', 'retryLeaveNotification'], optIn: true },
   // r152 (Azure v0.34.0): School Leave (announcement emails — by name only), parent feedback, Teacher Appreciation settings

@@ -95,7 +95,7 @@ export const TABLES: TableDef[] = [
   // upload attachments to Drive (through Apps Script, action tkAttach). Switched on by name only (config OPT_IN_TABLES).
   { key: 'tickets', book: 'main', sheets: [{ name: 'APS_TICKETS', keyCols: [0], atCol: 25 }, { name: 'APS_TICKET_MESSAGES', keyCols: [0], atCol: 8 },
     { name: 'APS_TICKET_PARTICIPANTS', keyCols: [0, 2], atCol: 8 }, { name: 'APS_TICKET_AUDIT_LOG', keyCols: null, atCol: 0 }, { name: 'APS_TICKET_CONFIG', keyCols: [0], atCol: 3 }],
-    fns: ['createTicket', 'replyTicket', 'updateTicket', 'assignTicket', 'addTicketParticipant', 'removeTicketParticipant', 'saveTicketSettings'] },
+    fns: ['createTicket', 'replyTicket', 'updateTicket', 'assignTicket', 'addTicketParticipant', 'removeTicketParticipant', 'saveTicketSettings', 'reportKahootProblem'] }, // v0.56.2 (r164): Report Kahoot Game Problem = a KAHOOT ticket
   // v0.33.0 (Apps Script r151) — Phase 5 step 4: Apply Leave. Saves send email (from Azure, after the store); a student's captured attendance
   // is marked Excused in Apps Script (action lvAttendance — the attendance spreadsheet stays Apps Script's). By name only (OPT_IN_TABLES).
   { key: 'leave', book: 'main', sheets: [{ name: 'APS_LEAVE_REQUESTS', keyCols: [0], atCol: 18 }, { name: 'APS_LEAVE_AUDIT', keyCols: null, atCol: 0 }],

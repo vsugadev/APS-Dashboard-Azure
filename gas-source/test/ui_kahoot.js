@@ -31,12 +31,12 @@ const acOn = () => { const sh = env.wb.insertSheet(G.AC_SHEET_); sh.data = [G.AC
     ['2026-12-06 10:20:00', '2026-12-06', 'migali_aps3427' + DOM, 'APS3427', 'NILAI 1', 'NILAI 1 - EA', 'NILAI 1|2', 'நிலை 1 : பாடம் 2 : காய்கறித் தோட்டம்', 1, 1, 'DASHBOARD']];
   const browser = await chromium.launch();
   const html = fs.readFileSync(__dirname + '/../Dashboard.html', 'utf8').replace(/<\?!?=.*?\?>/gs, 'null');
-  const calls = []; let passed = 0, slowNilai = ''; const t = async (name, fn) => { await fn(); passed++; console.log('PASS', name); };
+  const calls = []; let passed = 0, slowNilai = '', slowFn = ''; const t = async (name, fn) => { await fn(); passed++; console.log('PASS', name); };
   async function open(token, vp) {
     const ctx = await browser.newContext({ viewport: vp || { width: 1366, height: 1000 }, deviceScaleFactor: 2 }); const page = await ctx.newPage();
     const errors = []; page.on('pageerror', e => errors.push(e.message));
     await page.route(/^https:\/\/(?!aps\.test\/).*/, r => r.abort());
-    await page.exposeFunction('__gas', async (fn, args) => { calls.push(fn); if (fn === 'getKahootGames' && slowNilai && args[1] && args[1].nilai === slowNilai) await new Promise(r => setTimeout(r, 1200)); try { const out = G[fn].apply(null, args); return JSON.stringify({ ok: out === undefined ? null : J(out) }); } catch (e) { return JSON.stringify({ err: e.message }); } });
+    await page.exposeFunction('__gas', async (fn, args) => { calls.push(fn); if (fn === 'getKahootGames' && slowNilai && args[1] && args[1].nilai === slowNilai) await new Promise(r => setTimeout(r, 1200)); if (slowFn && fn === slowFn) await new Promise(r => setTimeout(r, 900)); try { const out = G[fn].apply(null, args); return JSON.stringify({ ok: out === undefined ? null : J(out) }); } catch (e) { return JSON.stringify({ err: e.message }); } });
     await page.addInitScript(() => { function runner(s, f) { return new Proxy({}, { get(_, p) { if (p === 'withSuccessHandler') return h => runner(h, f); if (p === 'withFailureHandler') return h => runner(s, h); if (p === 'withUserObject') return () => runner(s, f);
       return (...args) => { window.__gas(p, args).then(r => { r = JSON.parse(r); if ('err' in r) { f && f(new Error(r.err)); } else { s && s(r.ok); } }); }; } }); }
       window.google = { script: { run: runner(null, null), history: {}, url: { getLocation(cb) { cb({ parameter: {}, parameters: {} }); } } } };
@@ -123,6 +123,84 @@ const acOn = () => { const sh = env.wb.insertSheet(G.AC_SHEET_); sh.data = [G.AC
     const pics = await p.$$eval('.kg-card svg', a => a.slice(0, 6).map(x => x.innerHTML));
     assert.ok(new Set(pics).size >= 5, 'pictures differ');
     await clean(p); await p.screenshot({ path: out('noname_pictures') });
+    assert.deepStrictEqual(S.errors, []); await S.ctx.close();
+  });
+  await t('r164: search in Tamil / English / Tanglish, only the student\'s own Nilai; "No Kahoot lessons found."', async () => {
+    const S = await open(T.student), p = S.page;
+    await p.click('#tabKahoot'); await p.waitForSelector('.kg-card');
+    const first = async q => { await p.fill('#kgSearch', q); await p.waitForTimeout(350); return p.$$eval('.kg-card', c => c.map(x => x.getAttribute('data-kg-key'))); };
+    for (const q of ['vegetable garden', 'kaaykari thottam', 'காய்கறி', 'Vegetable   GARDEN!']) assert.strictEqual((await first(q))[0], 'NILAI 1|2', q);
+    assert.deepStrictEqual((await first('vehicles')).slice(0, 2), ['NILAI 1|7', 'NILAI 1|8']);
+    assert.strictEqual((await first('colours'))[0], 'NILAI 1|10');
+    await clean(p); await p.locator('.kg-grid').screenshot({ path: out('search_colours') });
+    assert.deepStrictEqual(await first('veedu enge'), [], 'a Nilai 2 lesson is never searched for a Nilai 1 student');
+    assert.match(await p.textContent('#kgGrid'), /No Kahoot lessons found\./);
+    await p.fill('#kgSearch', ''); await p.waitForTimeout(300); assert.strictEqual((await p.$$('.kg-card')).length, 21);
+    assert.deepStrictEqual(S.errors, []); await S.ctx.close();
+  });
+  await t('r164: Report Kahoot Game Problem — link in the pop-up, form with server context, chips, validation, Submitting…, ticket, success', async () => {
+    const S = await open(T.student), p = S.page;
+    await p.click('#tabKahoot'); await p.waitForSelector('.kg-card');
+    await p.click('.kg-card[data-kg-key="NILAI 1|2"]'); await p.waitForSelector('#kgModal.open');
+    assert.match(await p.textContent('#kgRepLink'), /Game not working\?/);
+    await clean(p); await p.locator('#kgModal .modal').screenshot({ path: out('overlay_report_link') });
+    await p.click('#kgRepLink'); await p.waitForSelector('#kgRepModal.open');
+    assert.ok(!(await p.isVisible('#kgModal.open')), 'the play pop-up closes');
+    const ctx = await p.textContent('#kgRepCtx'); assert.ok(/நிலை 1/.test(ctx) && /பாடம் 2/.test(ctx) && /APS3427/.test(ctx) && /migali_aps3427@/.test(ctx), ctx);
+    assert.strictEqual(await p.textContent('#kgRepTitle'), 'காய்கறித் தோட்டம்');
+    await p.click('#kgRepSubmit'); assert.match(await p.textContent('#kgRepErr'), /Please describe the Kahoot Game problem/);
+    await p.click('.kg-rchip[data-kg-reason="Challenge has ended"]'); assert.strictEqual(await p.inputValue('#kgRepText'), 'Challenge has ended.');
+    await p.click('.kg-rchip[data-kg-reason="The link does not open"]'); assert.strictEqual(await p.inputValue('#kgRepText'), 'The link does not open.', 'a chip replaces the text another chip wrote');
+    await p.fill('#kgRepText', 'The link does not open. It says the challenge is closed.');
+    await clean(p); await p.locator('#kgRepModal .modal').screenshot({ path: out('report_form') });
+    const n0 = (env.wb.getSheetByName('APS_TICKETS') || { data: [] }).data.length;
+    slowFn = 'reportKahootProblem';
+    await p.click('#kgRepSubmit');
+    assert.strictEqual(await p.textContent('#kgRepSubmit'), 'Submitting…'); assert.strictEqual(await p.$eval('#kgRepSubmit', b => b.disabled), true);
+    await p.click('#kgRepSubmit', { force: true }).catch(() => {}); // a second click does nothing
+    await p.waitForFunction(() => !document.querySelector('#kgRepModal').classList.contains('open'), null, { timeout: 8000 });
+    slowFn = '';
+    assert.match(await p.textContent('#toast'), /Kahoot Game Problem Reported Successfully/);
+    const tk = env.wb.getSheetByName('APS_TICKETS').data; assert.strictEqual(tk.length, n0 + (n0 ? 1 : 2), 'one ticket, not two');
+    assert.match(String(tk[tk.length - 1][tk[0].indexOf('Description')]), /It says the challenge is closed\./);
+    assert.strictEqual(calls.filter(c => c === 'reportKahootProblem').length, 1);
+    assert.deepStrictEqual(S.errors, []); await S.ctx.close();
+  });
+  await t('r164: a failed report says so (no technical text) and keeps the form', async () => {
+    const S = await open(T.student), p = S.page, orig = G.reportKahootProblem;
+    G.reportKahootProblem = () => { throw new Error('Service invoked too many times: gmail'); };
+    try {
+      await p.click('#tabKahoot'); await p.waitForSelector('.kg-card');
+      await p.click('.kg-card[data-kg-key="NILAI 1|3"]'); await p.waitForSelector('#kgModal.open'); await p.click('#kgRepLink');
+      await p.fill('#kgRepText', 'The game is not loading at all.'); await p.click('#kgRepSubmit');
+      await p.waitForFunction(() => /could not submit your report/.test(document.querySelector('#kgRepErr').textContent));
+      assert.ok(!/gmail|Service/.test(await p.textContent('#kgRepErr'))); assert.ok(await p.isVisible('#kgRepModal.open'));
+      assert.strictEqual(await p.textContent('#kgRepSubmit'), 'Submit Report'); assert.strictEqual(await p.$eval('#kgRepSubmit', b => b.disabled), false);
+      assert.ok(!/Reported Successfully/.test(await p.textContent('#toast')));
+    } finally { G.reportKahootProblem = orig; }
+    assert.deepStrictEqual(S.errors, []); await S.ctx.close();
+  });
+  await t('r164: back from Kahoot → "Did it open and play?" — No opens the report for that lesson; phone layout', async () => {
+    const S = await open(T.student, { width: 390, height: 844 }), p = S.page;
+    await p.click('#tabKahoot'); await p.waitForSelector('.kg-card');
+    await p.click('.kg-card[data-kg-key="NILAI 1|5"]'); await p.waitForSelector('#kgModal.open'); await p.click('#kgGo');
+    await p.waitForTimeout(400);
+    await p.evaluate(() => { kg.pending.at -= 60000; document.dispatchEvent(new Event('visibilitychange')); });
+    await p.waitForSelector('#kgBack.open');
+    assert.match(await p.textContent('#kgBackQ'), /நண்பர்களுடன் ஒரு விளையாட்டு/);
+    await p.waitForTimeout(350); await clean(p); await p.screenshot({ path: out('back_prompt_phone') });
+    await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); assert.ok(await p.isVisible('#kgBack.open'), 'asked once');
+    await p.click('#kgBackNo'); await p.waitForSelector('#kgRepModal.open');
+    assert.match(await p.textContent('#kgRepTitle'), /நண்பர்களுடன் ஒரு விளையாட்டு/);
+    assert.ok(await p.evaluate(() => document.querySelector('#kgRepModal .modal').getBoundingClientRect().width <= window.innerWidth));
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+    await clean(p); await p.screenshot({ path: out('report_form_phone') });
+    assert.deepStrictEqual(S.errors, []); await S.ctx.close();
+  });
+  await t('r164: Kahoot Games is on for students by default (no Access Control row)', async () => {
+    env.wb.getSheetByName(G.AC_SHEET_).data = [G.AC_HEADER_.slice()]; delete env.cache[G.AC_CACHE_KEY_];
+    const S = await open(T.student), p = S.page;
+    assert.strictEqual(await p.isVisible('#tabKahoot'), true);
     assert.deepStrictEqual(S.errors, []); await S.ctx.close();
   });
   await browser.close();

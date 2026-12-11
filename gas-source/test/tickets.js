@@ -54,7 +54,7 @@ const CHAIN = [PT, HM, VP].sort();
 const RULES = {
   'BOOKS': ['simplysuga_aps501@' + D], 'TECH SUPPORT': ['info1@' + D, 'info@' + D], 'ATTENDANCE': CHAIN, 'LEAVE': CHAIN,
   'EXAMINATION': CHAIN.concat('examinations_aps9021@' + D).sort(), 'CLASS ROOM': CHAIN.concat('info@' + D, 'info1@' + D).sort(),
-  'KAHOOT': CHAIN.concat('games_aps9020@' + D).sort(), 'EVENTS': CHAIN.concat('events_aps9018@' + D, 'competitions_aps9019@' + D).sort()
+  'KAHOOT': CHAIN.concat('games_aps9020@' + D, 'games@' + D).sort(), /* r164: + games@ */ 'EVENTS': CHAIN.concat('events_aps9018@' + D, 'competitions_aps9019@' + D).sort()
 };
 
 t('student lookup: resolves Student → APSID → Classroom → Primary Teacher → HM → VP from the existing class data', () => {

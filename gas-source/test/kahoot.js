@@ -44,10 +44,14 @@ const memo = () => { try { vm.runInContext('if (typeof APS_REQ_MEMO_ === "object
 const get = (tk, o) => { memo(); return J(G.getKahootGames(tk, o || {})); };
 const rec = (tk, key) => { memo(); return J(G.recordKahootAttempt(tk, { key })); };
 
-t('Access Control: kahootGames row — every role, Student OFF until switched on; the server refuses', async () => {
-  const item = J(G.AC_CATALOG_).find(x => x.key === 'kahootGames'); assert.strictEqual(item.cells, 'AYYYNYY');
+t('Access Control: kahootGames row — on for every role incl. students (r164); switched off → the server refuses', async () => {
+  const item = J(G.AC_CATALOG_).find(x => x.key === 'kahootGames'); assert.strictEqual(item.cells, 'AYYYYYY');
+  assert.strictEqual(G.apsTabAllowed_('student', 'kahootGames'), true, 'students see it by default');
+  const sh = env.wb.insertSheet(G.AC_SHEET_); sh.data = [G.AC_HEADER_.slice(), ['student', 'kahootGames', 'Kahoot Games', 'FALSE', '', 'info' + DOM]]; delete env.cache[G.AC_CACHE_KEY_];
   assert.throws(() => G.getKahootGames(T.migali, {}), /ACCESS_OFF/);
   assert.throws(() => G.recordKahootAttempt(T.migali, { key: 'NILAI 1|1' }), /ACCESS_OFF/);
+  assert.throws(() => G.reportKahootProblem(T.migali, { key: 'NILAI 1|1', description: 'The link does not open.' }), /ACCESS_OFF/);
+  sh.data = [G.AC_HEADER_.slice()]; delete env.cache[G.AC_CACHE_KEY_];
   assert.strictEqual(get(T.t1).ok, true, 'teacher sees it by default');
 });
 t('before any import: a calm message, no error', async () => {
@@ -173,6 +177,47 @@ t('r162 fix: blank lesson names are filled from the built-in list (typed names /
   const ls = env.wb.getSheetByName('KAHOOT_GAME_LESSONS'), col = G.KG_LESSON_HEADER_.indexOf('Imported_At');
   ls.data.slice(1).forEach(x => { x[col] = new Date('2026-12-10T21:32:46Z'); }); env.ctx.CacheService.getScriptCache().remove('kg_lessons_v1');
   assert.strictEqual(J(G.getKahootGames(T.admin, { nilai: 'NILAI 1' })).importedAt, '2026-12-10 16:32:46');
+});
+t('r164: Report Kahoot Game Problem → a KAHOOT ticket built from server data (student: own Nilai; staff: from preview)', async () => {
+  const tk = () => (env.wb.getSheetByName('APS_TICKETS') ? env.wb.getSheetByName('APS_TICKETS').data : []);
+  const before = tk().length, mails0 = env.stats.mails.length;
+  // a student, own Nilai; a URL sent by the browser is ignored — the link comes from the imported lesson
+  const r = J(G.reportKahootProblem(T.migali, { key: 'NILAI 1|2', reason: 'The link does not open', description: 'The link does not open.', url: 'https://evil.example/x', requestId: 'kgp-test-1' }));
+  assert.ok(r.ok && /^APS-\d{8}-\d{4}$/.test(r.ticketNumber), JSON.stringify(r));
+  const head = tk()[0], row = tk()[tk().length - 1], col = n => row[head.indexOf(n)];
+  assert.strictEqual(tk().length, before + (before ? 1 : 2));
+  assert.strictEqual(col('Type'), 'KAHOOT');
+  assert.strictEqual(col('Subject'), 'APS Dashboard – Kahoot Game Problem Report – Nilai 1 – Lesson 2');
+  const body = String(col('Description'));
+  ['Nilai: நிலை 1 (NILAI 1)', 'Lesson Number: 2', 'Lesson Name: காய்கறித் தோட்டம்', 'Reporting User Email: migali_aps3427@avvaiyarpadasalai.org', 'Student APS ID: APS3427',
+    'Academic Year: AY26-27', 'Class: NILAI 1 - EA', 'Source PDF: APS_AssignmentLink_Nilai1.pdf', 'Problem: The link does not open', 'Problem Description:\nThe link does not open.']
+    .forEach(x => assert.ok(body.includes(x), 'body has ' + x + '\n' + body));
+  assert.match(body, /Kahoot Game URL: https:\/\/kahoot\.it\/challenge\//); assert.ok(!body.includes('evil.example'), 'browser URL ignored');
+  assert.match(body, /Reported Date: 12\/14\/2026 /); // server clock (the mock's hh / z formatting is simplified)
+  const asg = String(col('Assigned_To'));
+  assert.ok(asg.includes('games_aps9020@avvaiyarpadasalai.org') && asg.includes('games@avvaiyarpadasalai.org'), 'both Games mailboxes: ' + asg);
+  assert.strictEqual(col('Student_Email'), 'migali_aps3427@avvaiyarpadasalai.org'); assert.match(String(col('Assignment_Flags')), /Primary Teacher not found/, 'the KAHOOT Teacher / HM / VP chain is tried for a student (this fixture has no teacher in the Course Description)');
+  assert.ok(r.email && [].concat(r.email.to || []).join(',').includes('games@avvaiyarpadasalai.org'), 'the standard ticket email is addressed to the Games team: ' + JSON.stringify(r.email));
+  // the same request again (double click) → the same ticket, not a second one
+  const again = J(G.reportKahootProblem(T.migali, { key: 'NILAI 1|2', reason: 'The link does not open', description: 'The link does not open.', requestId: 'kgp-test-1' }));
+  assert.ok(again.duplicate && again.ticketNumber === r.ticketNumber); assert.strictEqual(tk().length, before + (before ? 1 : 2));
+  // refused: another Nilai, a made-up key, no description
+  assert.throws(() => G.reportKahootProblem(T.migali, { key: 'NILAI 3|1', description: 'The link does not open.' }), /unavailable/);
+  assert.throws(() => G.reportKahootProblem(T.migali, { key: 'NILAI 1|99', description: 'The link does not open.' }), /unavailable/);
+  assert.throws(() => G.reportKahootProblem(T.migali, { key: 'NILAI 1|3', description: '  ' }), /describe the Kahoot Game problem/);
+  // staff from preview: any Nilai, no student → department only (no Teacher / HM / VP flag), no APS ID line
+  const st = J(G.reportKahootProblem(T.t1, { key: 'NILAI 3|5', reason: 'Challenge has ended', description: 'Challenge has ended for this game.' }));
+  assert.ok(st.ok, JSON.stringify(st));
+  const srow = tk()[tk().length - 1], scol = n => srow[head.indexOf(n)];
+  assert.strictEqual(scol('Subject'), 'APS Dashboard – Kahoot Game Problem Report – Nilai 3 – Lesson 5');
+  assert.deepStrictEqual(String(scol('Assigned_To')).split('; ').sort(), ['games@avvaiyarpadasalai.org', 'games_aps9020@avvaiyarpadasalai.org']);
+  assert.strictEqual(String(scol('Assignment_Flags')), '');
+  assert.ok(!String(scol('Description')).includes('Student APS ID') && /Reported by staff \(teacher\)/.test(scol('Description')));
+  // a lesson without a working link can still be reported (unavailable card)
+  const nl = J(G.reportKahootProblem(T.nila, { key: 'NILAI 3|22', reason: 'Other', description: 'There is no game for this lesson.' }));
+  assert.ok(nl.ok); assert.match(String(tk()[tk().length - 1][head.indexOf('Description')]), /Kahoot Game URL: \(no working link — no link in the PDF\)/);
+  // the Tickets tab is not needed — only Kahoot Games
+  assert.strictEqual(typeof G.tkCreateCore_, 'function');
 });
 (async () => {
   let pass = 0;

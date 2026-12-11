@@ -167,6 +167,43 @@ test('Tickets owned by Azure SQL: create / reply (with attachment) / status / as
   } finally { setTicketPorts(null); }
 });
 
+test('v0.56.2 (r164): Report Kahoot Game Problem runs on Azure (Tickets owned by Azure SQL) with the SAME answer, ticket rows and emails as Code.gs', { skip: !have && 'Apps Script fixture not found' }, async () => {
+  const F = setup(); const G = F.G;
+  // the imported Kahoot lessons (main workbook) — MEENA is a MAZHALAI student
+  const ls = F.env.wb.insertSheet('KAHOOT_GAME_LESSONS'); const H = J(G.KG_LESSON_HEADER_);
+  const row = (r: number, url: string, status: string) => H.map((h: string) => ({ Lesson_Key: 'MAZHALAI|' + r, Nilai: 'MAZHALAI', Row: r, Lesson_No: String(r), Lesson_Name: r === 1 ? 'என் வீட்டில்' : 'அம்மா இங்கே வா வா',
+    Image: '', Kahoot_URL: url, Status: status, Note: '', PDF_File_ID: 'P', PDF_Name: 'APS_AssignmentLink_Mazhalai.pdf', PDF_Updated: '', Imported_At: '2026-12-10 16:00:00', Imported_By: 'info@' + D } as any)[h]);
+  ls.data = [H, row(1, 'https://kahoot.it/challenge/01234567', 'OK'), row(2, '', 'NO_LINK')];
+  const { ctx, owner, reg } = await azureFor(F);
+  const { setTicketPorts } = await import('../src/db/tablesSave');
+  const sent: any[] = [];
+  setTicketPorts({ send: async (_from, _name, m) => { sent.push({ to: m.to, cc: m.cc, subject: m.subject }); return { ok: true }; }, upload: async () => [] });
+  try {
+    const tok = async (email: string, role: string) => ctx.sessions.create({ email, role });
+    const both = async (email: string, role: string, input: any) => {
+      const log = console.log, warn = console.warn; console.log = () => {}; console.warn = () => {};
+      let gas: any; try { gas = J(G.reportKahootProblem(F.tok(email, role), J(input))); } catch (e) { gas = { err: (e as Error).message }; } finally { console.log = log; console.warn = warn; }
+      const az: any = await reg.call(ctx, 'reportKahootProblem', [await tok(email, role), J(input)]);
+      return { gas, az: 'ok' in az ? az.ok : { err: az.err } };
+    };
+    const strip = (o: any) => JSON.parse(JSON.stringify(o, (k, v) => (k === 'ticketId' ? undefined : v)));
+    let r = await both(MEENA, 'student', { key: 'MAZHALAI|1', reason: 'The link does not open', description: 'The link does not open.', requestId: 'k1' });
+    assert.ok(!r.az.err && !r.gas.err, JSON.stringify(r.az).slice(0, 600));
+    assert.deepEqual(strip(r.az), strip(r.gas), 'student report: same answer (number, assignees, email)');
+    assert.ok(r.az.assignees.map((a: any) => a.email).includes('games@' + D) && r.az.assignees.map((a: any) => a.email).includes(PT), 'Games team + the class Teacher chain');
+    r = await both(PT, 'teacher', { key: 'MAZHALAI|2', reason: 'Other', description: 'There is no game for this lesson.', requestId: 'k2' });
+    assert.deepEqual(strip(r.az), strip(r.gas), 'staff report from the preview (no student): same answer');
+    assert.deepEqual(r.az.assignees.map((a: any) => a.email).sort(), ['games@' + D, 'games_aps9020@' + D]);
+    r = await both(MEENA, 'student', { key: 'NILAI 1|1', description: 'The link does not open.' });
+    assert.ok(r.az.err && r.az.err === r.gas.err, 'another Nilai: refused the same way: ' + JSON.stringify(r));
+    // the reported time is to the minute — blank it so a minute tick between the two runs cannot fail the test
+    const tidy = (n: string, g: unknown[][]) => norm(n, g).map((rw) => rw.map((v) => v.replace(/Reported Date: [^\n]*/, 'Reported Date: X')));
+    for (const n of SHEETS) assert.deepEqual(tidy(n, owner.gridOf('main', n)!.values as unknown[][]), tidy(n, J(F.env.wb.getSheetByName(n).data)), n + ' differs');
+    const key = (m: any) => JSON.stringify([m.subject, m.to.slice().sort(), m.cc.slice().sort()]);
+    assert.ok(F.mail.gmail.length >= 2); assert.deepEqual(sent.map(key).sort(), F.mail.gmail.map(key).sort(), 'Azure sent the same emails');
+  } finally { setTicketPorts(null); }
+});
+
 test('Tickets on Azure: an email Azure cannot send → EMAIL_FAILED in the audit log and Code.gs\'s own "could not be sent" message; the ticket is saved', { skip: !have && 'Apps Script fixture not found' }, async () => {
   const F = setup();
   const { ctx, owner, reg } = await azureFor(F);

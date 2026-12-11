@@ -53,7 +53,7 @@ const FEATURES = {
     'EXAMINATION_ACTIONS', 'EXAMINATION_STATUS', 'adsMemberships_', 'adsNormalizeApsEmail_', 'adsResolveStudent_', 'adsViewer_', 'callWithBackoff_', 'examAnnouncementBody_', 'examAnnouncementEditableBody_', 'examAnnouncementIdLine_', 'examAnnouncementRow_', 'examAuditRowsForAnnouncement_', 'examDescriptionFor_', 'examExtractAnnouncementId_', 'examFriendlyError_', 'examGradeGroups_', 'examListAnnouncementsWithId_', 'examNewBatchId_', 'examNormalizeClasswork_', 'examResolveCourses_', 'examValidAnnouncementId_', 'getExaminationCourses_'],
   // v0.36.0 (Phase 6 step 1): saves whose only store is a Script Property (+ an audit row) — run on Azure when the settings are owned
   settings: ['setRosterHiddenStaffVisible', 'acceptStudentLoginNotice', 'setTeacherAppreciationEmails', 'saveMissingGradingConfig', 'saveSpecialClassesSettings', 'generateAnnouncementId', 'AM_AUDIT_HEADER_', 'AM_AUDIT_SHEET_', 'examMaxAuditSeqForDay_', 'amAudit_', 'generateAnnouncementId_'],
-  reads3: ['getWeeklyPanelData', 'getMyExamQuestionPapers', 'getTamilThadam', 'getKahootGames', 'kgStarActivities_', 'kgDay_', 'kgTs_', 'kgIsDate_', 'KG_ATTEMPT_HEADER_', 'KG_LESSON_HEADER_', 'KG_URL_RE_', 'kgLabel_', 'kgRead_', 'KG_', 'KG_MSG_', 'kgAttemptRows_', 'kgLessons_', 'kgNilaiKey_', 'kgNilaiOrder_', 'kgNilaiTa_', 'kgPublic_', 'kgResolve_', 'kgStaffCourses_', 'kgStatsFor_', 'kgStudentNilai_', 'resolveTicketStudent', 'getAppreciationCertificateStudents',
+  reads3: ['getWeeklyPanelData', 'getMyExamQuestionPapers', 'getTamilThadam', 'getKahootGames', 'kgEnglish_', 'KG_EN_BY_NAME_', 'KG_DEFAULT_NAMES_', 'kgDefaultName_', 'kgStarActivities_', 'kgDay_', 'kgTs_', 'kgIsDate_', 'KG_ATTEMPT_HEADER_', 'KG_LESSON_HEADER_', 'KG_URL_RE_', 'kgLabel_', 'kgRead_', 'KG_', 'KG_MSG_', 'kgAttemptRows_', 'kgLessons_', 'kgNilaiKey_', 'kgNilaiOrder_', 'kgNilaiTa_', 'kgPublic_', 'kgResolve_', 'kgStaffCourses_', 'kgStatsFor_', 'kgStudentNilai_', 'resolveTicketStudent', 'getAppreciationCertificateStudents',
     'getTeacherAppreciationTeachers', 'exportExamQuestionPaperAudit', 'getDashboardEnvironment_', 'WEB_APP_DEPLOYMENT_NAME', 'WEB_APP_DEPLOYMENT_DATETIME',
     'examQpRandom_',
     'TD_BOOK_MEMO_', 'TEACHER_STAR_POINTS_SHEET_NAME', 'examQpClean_', 'examQpNewId_', 'tdBook_',
@@ -82,7 +82,7 @@ const FEATURES = {
     'LV_AUDIT_HEADER_', 'LV_AUDIT_SHEET_', 'LV_FIRST_MUTABLE_', 'amAppend_', 'amCell_', 'lvCoverageSteps_', 'lvEsc_', 'lvH_', 'lvList_', 'lvNames_', 'lvP_', 'lvRecipients_', 'lvRowsTable_', 'lvSheet_', 'lvSign_',
     'LV_MSG_', 'LV_OPEN_', 'lvAudit_', 'lvDays_', 'lvNotify_', 'lvOverrideLabel_', 'lvResend_', 'lvWriteLocked_', 'lvWrite_', 'srmSafeErr_',
     // v0.32.0 (Phase 5 step 3): Tickets
-    'createTicket', 'replyTicket', 'updateTicket', 'assignTicket', 'addTicketParticipant', 'removeTicketParticipant', 'saveTicketSettings',
+    'createTicket', 'replyTicket', 'updateTicket', 'assignTicket', 'addTicketParticipant', 'removeTicketParticipant', 'saveTicketSettings', 'reportKahootProblem', 'tkCreateCore_', // v0.56.2: + Kahoot report
     'tkAssigneeNames_', 'tkEmailWhen_',
     'TK_EMAIL_MSG_MAX_', 'TK_EVENT_TEXT_', 'TK_PRIORITY_COLOR_', 'TK_STATUS_COLOR_', 'tkEmailFacts_', 'tkEventText_', 'tkMessageLabel_', 'tkOneLine_', 'tkPill_', 'tkTitleCase_',
     'tkBuildRecipients_', 'tkEmailHtml_', 'tkEmailText_', 'tkRowValues_', 'tkSendMail_', 'tkSubject_',
