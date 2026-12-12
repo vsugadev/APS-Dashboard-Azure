@@ -16672,7 +16672,8 @@ function getMeetPreviewData(sessionToken) {
 var CLASS_MEET_LIVE_CACHE_KEY_ = 'aps_class_meet_live_v1';
 var CLASS_MEET_UID_EMAIL_KEY_ = 'aps_meet_uid_email_v1'; // r168: Meet user id -> e-mail found, kept 6 h
 var CLASS_MEET_JOIN_CACHE_PREFIX_ = 'aps_meet_join_v1_';
-var CLASS_MEET_SEEN_PREFIX_ = 'aps_meet_seen_v1_'; // r169: people seen in a STARTED class, kept for that class occurrence
+var CLASS_MEET_SEEN_PREFIX_ = 'aps_meet_seen_v1_';
+var CLASS_MEET_SETTLED_CHECK_KEY_ = 'aps_meet_settled_chk_v1'; // r170: {courseId: {o, at}} last light check of a settled class // r169: people seen in a STARTED class, kept for that class occurrence
 var CLASS_MEET_REST_NOACCESS_KEY_ = 'aps_meet_rest_noaccess_v1';
 var CLASS_MEET_ENDED_PROP_KEY = 'classMeetEndedMarkMap';   // { courseId: scheduledStartIso } — "seen ended" for this occurrence
 var CLASS_MEET_LIVE_DIAGNOSTIC_KEY = 'classMeetLiveDiagnostic';
@@ -16752,13 +16753,38 @@ function classMeetLiveSnapshot_(courses, now, force) {
   try {
     var out = { at: nowMs, byCourse: {} };
     // ---- 2. Meet audit log: one query for the whole evening ----
-    var rosterSet = {}, minWin = nowMs;
+    // r170: a class that is Class Started with its teacher seen in the Meet is "settled" — it is not re-checked with
+    // Google (no Meet REST / participant / Directory call); the people seen stay lit (classMeetApplyLive_) and the
+    // class ends by the schedule rule (quiet CLASS_MEET_ENDED_GRACE_MIN after the end time, or the hard stop).
+    // Script Property MEET_SKIP_STARTED_CLASSES=false turns this off (re-check every class as before).
+    // Only inside the class time: from the scheduled end time on, every class is checked as before, so Class Ended
+    // (and "still running after the end time") stays exact. While settled, ONE light "is the Meet still running?"
+    // call (Meet REST spaces.get — no participant list, no Directory) is made every MEET_SETTLED_CHECK_MINUTES
+    // (default 10) to catch a teacher who ends the Meet early.
+    var sp170 = PropertiesService.getScriptProperties();
+    var skipStarted = String(sp170.getProperty('MEET_SKIP_STARTED_CLASSES') || 'true').toLowerCase() !== 'false';
+    var lightMs = Math.max(2, Number(sp170.getProperty('MEET_SETTLED_CHECK_MINUTES')) || 10) * 60000;
+    var lightAt = classMeetJsonGet_(cache, CLASS_MEET_SETTLED_CHECK_KEY_) || {}, lightChanged = false;
+    diag.rest.settled = 0; diag.rest.settledChecked = 0;
     active.forEach(function (a) {
+      var sn = skipStarted && nowMs < a.occ.endMs ? classMeetJsonGet_(cache, CLASS_MEET_SEEN_PREFIX_ + a.c.id) : null;
+      a.settled = !!(sn && sn.o === a.occ.startIso && sn.t);
+      if (!a.settled) return;
+      diag.rest.settled++;
+      var k = String(a.c.id), last = Math.max(lightAt[k] && lightAt[k].o === a.occ.startIso ? lightAt[k].at : 0, Number(sn.s) || 0);
+      if (!last) { lightAt[k] = { o: a.occ.startIso, at: nowMs }; lightChanged = true; }
+      else if (nowMs - last >= lightMs) { a.lightCheck = true; lightAt[k] = { o: a.occ.startIso, at: nowMs }; lightChanged = true; diag.rest.settledChecked++; }
+    });
+    if (lightChanged) { try { cache.put(CLASS_MEET_SETTLED_CHECK_KEY_, JSON.stringify(lightAt), 21600); } catch (eLc) { /* best effort */ } }
+    var toCheck = active.filter(function (a) { return !a.settled; });
+    var rosterSet = {}, minWin = nowMs;
+    toCheck.forEach(function (a) {
       minWin = Math.min(minWin, a.occ.winStartMs);
       (a.c.teachers || []).concat(a.c.students || []).forEach(function (p) { var e = normalizeEmail_(p.email); if (e) rosterSet[e] = true; });
     });
-    var audit = fetchMeetAuditSessions_(new Date(minWin), new Date(nowMs), rosterSet, {});
-    diag.audit = audit.ok ? 'ok' : ('failed: ' + audit.error);
+    // r170: the one Meet audit-log query is skipped when every class in its window is settled
+    var audit = toCheck.length ? fetchMeetAuditSessions_(new Date(minWin), new Date(nowMs), rosterSet, {}) : { ok: false, error: 'skipped', byEmail: {} };
+    diag.audit = !toCheck.length ? 'skipped (all classes started)' : audit.ok ? 'ok' : ('failed: ' + audit.error);
     try { applyMeetLinks_(active.map(function (a) { return a.c; })); } catch (eLinks) { /* links are optional here */ }
     // ---- 1. Meet REST (live) for classes with a standard Meet code ----
     var noAccess = classMeetJsonGet_(cache, CLASS_MEET_REST_NOACCESS_KEY_) || {};
@@ -16772,6 +16798,7 @@ function classMeetLiveSnapshot_(courses, now, force) {
       var m = String(a.c.meetLink || '').match(/^https:\/\/meet\.google\.com\/([a-z]{3}-[a-z]{4}-[a-z]{3})$/i);
       a.code = m ? m[1].toLowerCase() : '';
       if (!a.code) diag.rest.noCode++;
+      if (a.settled && !a.lightCheck) return; // r170: started + teacher seen — no Google call for this class now
       var inTime = nowMs >= a.occ.startMs && nowMs <= a.occ.endMs; // r65: Meet live check only during the class's own class time
       if (a.code && !inTime) diag.rest.outsideClassTime++;
       if (a.code && inTime && token && noAccess[a.code] && nowMs - noAccess[a.code] < retryMs) diag.rest.skipped++;
@@ -16796,8 +16823,8 @@ function classMeetLiveSnapshot_(courses, now, force) {
       var conf = space.activeConference && space.activeConference.conferenceRecord;
       a.restKnown = true;
       a.live = !!conf;
-      if (conf) {
-        diag.rest.live++;
+      if (conf) diag.rest.live++;
+      if (conf && !a.settled) { // r170: a settled class's light check stops here (no participant list / Directory)
         partReq.push({ url: MEET_API_BASE_ + '/' + conf + '/participants?pageSize=100&filter=' + encodeURIComponent('latest_end_time IS NULL'), headers: { Authorization: 'Bearer ' + token }, muteHttpExceptions: true });
         partIdx.push(restIdx[k]);
       }
@@ -16958,6 +16985,8 @@ function classMeetApplyLive_(c, schedule, now, snapshot, cache, startedMark, end
   if (hasStarted && !ended) { // r169: remember who was seen (written only when someone new appears)
     var seenNew = false;
     Object.keys(people).forEach(function (e) { if (!seen.p[e]) { seen.p[e] = { f: people[e].first }; seenNew = true; } });
+    // r170: teacher seen in a started class -> the class is "settled": no more Google calls for it (classMeetLiveSnapshot_)
+    if (!seen.t && Object.keys(people).some(function (e) { return people[e].r === 'T'; })) { seen.t = true; seen.s = nowMs; seenNew = true; }
     if (seenNew) { try { cache.put(seenKey, JSON.stringify(seen), 21600); } catch (eSeen) { /* best effort */ } }
   }
   if (hasStarted && !ended) {

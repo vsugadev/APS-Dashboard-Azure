@@ -18,7 +18,7 @@ const OUT = path.join(ROOT, 'src', 'gas', 'jobs.generated.ts');
 const ENTRIES = ['syncClassroomData_', 'syncAttendanceForAllCourses_', 'gradingRunSync_', 'classMeetAutoMap_', 'apsDailySyncEnabled_', 'rosterEnabled_', 'readAllCoursesFromCache_',
   // v0.30.0: live Google Meet class status worked out on Azure (src/live/nativeClassLive.ts) — the r35/r65 LIVE CLASS MEET STATUS module
   'classMeetLiveSnapshot_', 'classMeetApplyLive_', 'classMeetOccurrence_', 'classMeetRoleOf_', 'classMeetNameMatch_', 'classMeetNameKey_', 'computeAutomaticClassStatus_', 'getClassStatusOverrideMap_',
-  'parseCourseSchedule_', 'normalizeEmail_', 'CLASS_STARTED_MARK_PROP_KEY', 'CLASS_MEET_ENDED_PROP_KEY', 'CLASS_MEET_JOIN_CACHE_PREFIX_', 'CLASS_MEET_LIVE_CACHE_KEY_', 'CLASS_MEET_SEEN_PREFIX_', 'CLASS_MEET_UID_EMAIL_KEY_'];
+  'parseCourseSchedule_', 'normalizeEmail_', 'CLASS_STARTED_MARK_PROP_KEY', 'CLASS_MEET_ENDED_PROP_KEY', 'CLASS_MEET_JOIN_CACHE_PREFIX_', 'CLASS_MEET_LIVE_CACHE_KEY_', 'CLASS_MEET_SEEN_PREFIX_', 'CLASS_MEET_UID_EMAIL_KEY_', 'CLASS_MEET_SETTLED_CHECK_KEY_'];
 /** Supplied by src/gas/jobsRuntime.ts. */
 const PROVIDED = APPS_SCRIPT_GLOBALS.concat(['console', 'getWorkbook_', 'getAttendanceWorkbook_', 'Date', 'apsGmailSend_']); // Date: one clock for the whole run (every pass sees the same "now")
 // apsGmailSend_ (v0.29.1): the shadow run records the email it would send (mail credentials are never copied to Azure)

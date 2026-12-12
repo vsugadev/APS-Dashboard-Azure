@@ -147,6 +147,44 @@ t('r169: once Class Started, the teacher / students seen stay in Meet for that c
   assert.strictEqual(c.classStatusLabel, 'Class Ended'); assert.ok(!c.teachers.find(x => x.email === TA).inMeet);
 });
 
+t('r170: a started class with its teacher seen is not re-checked with Google in class time (no participant / Directory / audit call; one light Meet check per 10 min), stays green; from the end time checked as before', () => {
+  const F = setup(); const { G, env } = F;
+  setNow(G, at('12:00'));
+  G.saveCourseMeetLinkMapping(F.tok('admin@aps.org', 'admin'), F.ids.N3EF, 'https://meet.google.com/abc-defg-hij', 'N3EF');
+  let dir = 0, spaces = 0, parts = 0, audit = 0, running = true;
+  env.ctx.AdminDirectory.Users.get = id => { if (id === 'TA' || id === 'UJ') dir++; return { primaryEmail: { TA: TA, UJ: JO }[id] }; };
+  const list0 = env.ctx.AdminReports.Activities.list; env.ctx.AdminReports.Activities.list = (...x) => { audit++; return list0(...x); };
+  const fetcher = reqs => reqs.map(r => {
+    if (/\/spaces\/abc-defg-hij$/.test(r.url)) { spaces++; return { getResponseCode: () => 200, getContentText: () => JSON.stringify(running ? { name: 'spaces/x', activeConference: { conferenceRecord: 'conferenceRecords/c6' } } : { name: 'spaces/x' }) }; }
+    if (/conferenceRecords\/c6\/participants/.test(r.url)) { parts++; return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ participants: [
+      { signedinUser: { user: 'users/TA' }, earliestStartTime: new RealDate(ms('18:28')).toISOString() }, { signedinUser: { user: 'users/UJ' }, earliestStartTime: new RealDate(ms('18:29')).toISOString() }] }) }; }
+    return { getResponseCode: () => 403, getContentText: () => 'denied' }; });
+  env.ctx.UrlFetchApp.fetchAll = fetcher;
+  let c = F.card(F.dash('admin@aps.org', 'admin', '18:35'), F.ids.N3EF);
+  assert.strictEqual(c.classStatusLabel, 'Class Started');
+  const s0 = spaces, p0 = parts, d0 = dir, a0 = audit;
+  for (const hm of ['18:36', '18:38', '18:41', '18:44', '18:47', '18:50', '18:53', '18:56', '18:59']) {
+    c = F.card(F.dash('admin@aps.org', 'admin', hm), F.ids.N3EF);
+    assert.strictEqual(c.classStatusLabel, 'Class Started', hm); assert.strictEqual(G.apsClassLiveBox_(c).tone, 'ok', hm);
+    assert.ok(c.teachers.find(x => x.email === TA).inMeet && c.students.find(x => x.email === JO).inMeet, hm);
+  }
+  assert.strictEqual(parts, p0, 'no participant list for the started class'); assert.strictEqual(dir, d0, 'no Directory lookup');
+  assert.ok(spaces - s0 <= 2, 'at most one light Meet check per 10 min: ' + (spaces - s0)); // before r170: 9 spaces + 9 participant calls
+  const dg = JSON.parse(G.PropertiesService.getScriptProperties().getProperty('classMeetLiveDiagnostic'));
+  assert.strictEqual(dg.rest.settled, 1); // (the audit-log query is skipped only when EVERY class in its window is settled — this fixture has 112)
+  // teacher ends the Meet early: the next light check (<= 10 min) sees it -> Class Ended
+  running = false;
+  c = F.card(F.dash('admin@aps.org', 'admin', '19:15'), F.ids.N3EF);
+  assert.strictEqual(c.classStatusLabel, 'Class Ended', c.classMeetDetail && c.classMeetDetail.text);
+  // MEET_SKIP_STARTED_CLASSES=false: every check as before
+  const F2 = setup(); const G2 = F2.G; G2.PropertiesService.getScriptProperties().setProperty('MEET_SKIP_STARTED_CLASSES', 'false');
+  setNow(G2, at('12:00')); G2.saveCourseMeetLinkMapping(F2.tok('admin@aps.org', 'admin'), F2.ids.N3EF, 'https://meet.google.com/abc-defg-hij', 'N3EF');
+  F2.env.ctx.AdminDirectory.Users.get = env.ctx.AdminDirectory.Users.get; F2.env.ctx.UrlFetchApp.fetchAll = fetcher; running = true;
+  F2.card(F2.dash('admin@aps.org', 'admin', '18:35'), F2.ids.N3EF); const p1 = parts;
+  F2.card(F2.dash('admin@aps.org', 'admin', '18:40'), F2.ids.N3EF);
+  assert.ok(parts > p1, 'MEET_SKIP_STARTED_CLASSES=false: re-checked');
+});
+
 t('teacher + student joined BEFORE the scheduled start -> Class Started (was stuck on Scheduled)', () => {
   const F = setup([ended(JO, '18:12', '18:20')]);
   F.G.recordMeetJoinClick(F.tok(TA, 'teacher'), F.ids.N3EF); // needs the clock inside the window
@@ -222,6 +260,7 @@ t('Google Meet REST (live): active conference with teacher + student -> Started;
 t('Meet REST refusal is re-checked after 45 s (r65; was 6 h), only for refused codes; success clears it; the audit log still works', () => {
   const F = setup([ended(TA, '18:29', '18:40'), ended(JO, '18:30', '18:41')]); const { G, env } = F;
   setNow(G, at('12:00')); G.saveCourseMeetLinkMapping(F.tok('admin@aps.org', 'admin'), F.ids.N3EF, 'https://meet.google.com/abc-defg-hij', 'N3EF');
+  env.props.MEET_SKIP_STARTED_CLASSES = 'false'; // r170: this test is about re-checking refused codes, so started classes are re-checked too
   let fetches = 0, allow = false;
   env.ctx.UrlFetchApp.fetchAll = reqs => reqs.map(r => { if (/\/spaces\//.test(r.url)) fetches++;
     return allow && /\/spaces\/abc-defg-hij$/.test(r.url) ? { getResponseCode: () => 200, getContentText: () => JSON.stringify({ name: 'spaces/x' }) }

@@ -367,6 +367,8 @@ These steps happen only after §3–5:
 
 **v0.56.3 + Apps Script r165 (2026-12-11) — Kahoot progress for every role; Kahoot name APSID_<attempt no.>.** New read `getKahootProgress` (Azure answers it from the workbook copy): student own; Teacher own classes; HM/VP Access their classes; Admin / Super Admin / BOD every class. Kahoot name APS1132_1, _2 … (every Continue is a numbered attempt; stars still once per new day). **Deploy:** Apps Script (replace `Code.gs`, `Dashboard.html` → New version; AzureBridge.gs unchanged since r164), then push Azure (healthz 0.56.3). Nothing to set.
 
+**v0.57.4 + Apps Script r170 (2026-12-11) — started classes not re-checked.** A class that is Class Started with its teacher seen makes no participant / Directory call in its class time; one light Meet check every 10 min (`MEET_SETTLED_CHECK_MINUTES`); normal checks from the end time. Off switch: Script Property `MEET_SKIP_STARTED_CLASSES=false`. **Deploy:** Apps Script `Code.gs` + `Dashboard.html` → New version; push Azure (healthz 0.57.4).
+
 **v0.57.3 + Apps Script r169 (2026-12-11) — a started class stays "Teacher in Meet".** People seen in a started class are remembered for that class (6 h cache) so a check that sees nobody never flips it to red. **Deploy:** Apps Script `Code.gs` → New version; push Azure (healthz 0.57.3).
 
 **v0.57.2 + Apps Script r168 (2026-12-11) — live Meet status follow-up.** Display-name match ignores "[TCS]" / "- TTS" tags and "APS - "; Meet user id → e-mail kept 6 h so the 45-second check stops repeating Directory lookups. **Deploy:** Apps Script `Code.gs` (+ `Dashboard.html` from r167 if not yet pasted) → New version; push Azure (healthz 0.57.2).
