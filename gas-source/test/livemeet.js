@@ -121,6 +121,32 @@ t('r168: a Meet user id found once is remembered (6 h) — the next check does n
   assert.strictEqual(c.classStatusLabel, 'Class Started'); assert.ok(dir - first <= first - 2, 'no new Directory lookups for the Meet people (' + first + ' -> ' + dir + ')');
 });
 
+t('r169: once Class Started, the teacher / students seen stay in Meet for that class — a later check that sees nobody never turns it red', () => {
+  const F = setup(); const { G, env } = F;
+  setNow(G, at('12:00'));
+  G.saveCourseMeetLinkMapping(F.tok('admin@aps.org', 'admin'), F.ids.N3EF, 'https://meet.google.com/abc-defg-hij', 'N3EF');
+  env.ctx.AdminDirectory.Users.get = id => ({ primaryEmail: { TA: TA, UJ: JO }[id] });
+  let mode = 'people';
+  env.ctx.UrlFetchApp.fetchAll = reqs => reqs.map(r => {
+    if (/\/spaces\/abc-defg-hij$/.test(r.url)) return { getResponseCode: () => mode === 'down' ? 500 : 200, getContentText: () => JSON.stringify(mode === 'over' ? { name: 'spaces/x' } : { name: 'spaces/x', activeConference: { conferenceRecord: 'conferenceRecords/c8' } }) };
+    if (/conferenceRecords\/c8\/participants/.test(r.url)) return { getResponseCode: () => mode === 'refused' ? 403 : 200, getContentText: () => JSON.stringify(mode === 'people' ? { participants: [
+      { signedinUser: { user: 'users/TA' }, earliestStartTime: new RealDate(ms('18:28')).toISOString() }, { signedinUser: { user: 'users/UJ' }, earliestStartTime: new RealDate(ms('18:29')).toISOString() }] } : { participants: [] }) };
+    return { getResponseCode: () => 403, getContentText: () => 'denied' }; });
+  const box = c => G.apsClassLiveBox_(c);
+  let c = F.card(F.dash('admin@aps.org', 'admin', '18:35'), F.ids.N3EF);
+  assert.strictEqual(c.classStatusLabel, 'Class Started'); assert.strictEqual(box(c).tone, 'ok');
+  for (const [m, hm] of [['refused', '18:40'], ['people0', '18:45'], ['down', '18:50']]) {
+    mode = m; c = F.card(F.dash('admin@aps.org', 'admin', hm), F.ids.N3EF);
+    assert.strictEqual(c.classStatusLabel, 'Class Started', m);
+    assert.ok(c.teachers.find(x => x.email === TA).inMeet && c.students.find(x => x.email === JO).inMeet, m + ': still in Meet');
+    assert.strictEqual(box(c).tone, 'ok', m + ': ' + box(c).line1); assert.ok(/Teacher in Meet · 👥 1 of/.test(box(c).line1), box(c).line1);
+    assert.ok(/^Teacher joined 6:28 PM · 1 student joined$/.test(c.classMeetDetail.text), c.classMeetDetail.text);
+  }
+  // the Meet really ended (Google: no active conference) -> Class Ended, nobody lit
+  mode = 'over'; c = F.card(F.dash('admin@aps.org', 'admin', '19:00'), F.ids.N3EF);
+  assert.strictEqual(c.classStatusLabel, 'Class Ended'); assert.ok(!c.teachers.find(x => x.email === TA).inMeet);
+});
+
 t('teacher + student joined BEFORE the scheduled start -> Class Started (was stuck on Scheduled)', () => {
   const F = setup([ended(JO, '18:12', '18:20')]);
   F.G.recordMeetJoinClick(F.tok(TA, 'teacher'), F.ids.N3EF); // needs the clock inside the window

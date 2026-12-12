@@ -16672,6 +16672,7 @@ function getMeetPreviewData(sessionToken) {
 var CLASS_MEET_LIVE_CACHE_KEY_ = 'aps_class_meet_live_v1';
 var CLASS_MEET_UID_EMAIL_KEY_ = 'aps_meet_uid_email_v1'; // r168: Meet user id -> e-mail found, kept 6 h
 var CLASS_MEET_JOIN_CACHE_PREFIX_ = 'aps_meet_join_v1_';
+var CLASS_MEET_SEEN_PREFIX_ = 'aps_meet_seen_v1_'; // r169: people seen in a STARTED class, kept for that class occurrence
 var CLASS_MEET_REST_NOACCESS_KEY_ = 'aps_meet_rest_noaccess_v1';
 var CLASS_MEET_ENDED_PROP_KEY = 'classMeetEndedMarkMap';   // { courseId: scheduledStartIso } — "seen ended" for this occurrence
 var CLASS_MEET_LIVE_DIAGNOSTIC_KEY = 'classMeetLiveDiagnostic';
@@ -16929,6 +16930,19 @@ function classMeetApplyLive_(c, schedule, now, snapshot, cache, startedMark, end
     else { people[x.e].first = Math.min(people[x.e].first, x.at); people[x.e].last = Math.max(people[x.e].last, x.at); }
     if (sources.indexOf('Dashboard Join') === -1) sources.push('Dashboard Join');
   });
+  // r169: once a class has STARTED, the teacher / students seen in its Meet stay "in Meet" for the rest of that class
+  // (until it ends) — a later check that cannot see them (participant list not readable, restart, Google delay)
+  // never turns a running class back to "Teacher not in Meet / Meet not started".
+  var seenKey = CLASS_MEET_SEEN_PREFIX_ + c.id;
+  var seen = classMeetJsonGet_(cache, seenKey);
+  if (!seen || seen.o !== occ.startIso || !seen.p) seen = { o: occ.startIso, p: {} };
+  Object.keys(seen.p).forEach(function (e) {
+    var s0 = seen.p[e], r0 = classMeetRoleOf_(c, e);
+    if (!r0 || !s0) return; // no longer on this class roster
+    if (people[e]) { people[e].first = Math.min(people[e].first, s0.f); return; }
+    people[e] = { r: r0, first: s0.f, last: s0.f, live: false };
+    if (sources.indexOf('Seen earlier in this class') === -1) sources.push('Seen earlier in this class');
+  });
   var teacherFirst = null, studentFirst = null, students = 0, teachers = 0, lastActivity = 0, liveTeacher = false, liveStudents = 0;
   Object.keys(people).forEach(function (e) {
     var p = people[e];
@@ -16941,6 +16955,11 @@ function classMeetApplyLive_(c, schedule, now, snapshot, cache, startedMark, end
   if (startedNow && startedMark[key] !== occ.startIso) { startedMark[key] = occ.startIso; startedMark.__changed = true; }
   var hasStarted = startedNow || startedMark[key] === occ.startIso;
   var ended = endedMark[key] === occ.startIso;
+  if (hasStarted && !ended) { // r169: remember who was seen (written only when someone new appears)
+    var seenNew = false;
+    Object.keys(people).forEach(function (e) { if (!seen.p[e]) { seen.p[e] = { f: people[e].first }; seenNew = true; } });
+    if (seenNew) { try { cache.put(seenKey, JSON.stringify(seen), 21600); } catch (eSeen) { /* best effort */ } }
+  }
   if (hasStarted && !ended) {
     var restEnded = entry.live === false && nowMs >= occ.startMs; // Meet REST: the conference is no longer running
     var quietAfterEnd = nowMs >= occ.endMs + CLASS_MEET_ENDED_GRACE_MIN * 60000 && entry.live !== true &&
