@@ -53,8 +53,15 @@ t('window open, nobody seen: "not started" ONLY when the live Meet check can see
   // conference running but nobody identifiable (anonymous / not signed in) → "running", not "not started"
   conf = true;
   c = F.card(F.dash('admin@aps.org', 'admin', '18:48'), F.ids.N3EF);
-  // r167: the guest is counted ("1 in the call") but never matched to a roster person
-  assert.strictEqual(c.classMeetDetail.text, 'Google Meet is running — 1 in the call, not matched to this class roster'); assert.strictEqual(c.classMeetDetail.statusUnknown, true);
+  // r171: Google says the Meet is running in class time and nobody in it matches the roster (a guest) -> Class Started, people "not known"
+  assert.strictEqual(c.classStatusLabel, 'Class Started');
+  assert.strictEqual(c.classMeetDetail.text, 'Google Meet is running — class started (Google does not show who is in this Meet)'); assert.strictEqual(c.classMeetDetail.statusUnknown, true);
+  assert.strictEqual(G.apsClassLiveBox_(c).tone, 'unknown', 'grey, never a false red');
+  // MEET_RUNNING_COUNTS_AS_STARTED=false: the r167 wording, still Yet to Start
+  F = setup(); { const G3 = F.G, e3 = F.env; setNow(G3, at('12:00')); G3.saveCourseMeetLinkMapping(F.tok('admin@aps.org', 'admin'), F.ids.N3EF, 'https://meet.google.com/abc-defg-hij', 'N3EF');
+    e3.props.MEET_RUNNING_COUNTS_AS_STARTED = 'false'; e3.ctx.UrlFetchApp.fetchAll = env.ctx.UrlFetchApp.fetchAll;
+    c = F.card(F.dash('admin@aps.org', 'admin', '18:48'), F.ids.N3EF);
+    assert.strictEqual(c.classStatus, 'yet_to_start'); assert.strictEqual(c.classMeetDetail.text, 'Google Meet is running — 1 in the call, not matched to this class roster'); }
 });
 
 t('r167: running Meet whose people Google cannot resolve to an e-mail -> matched by display name to the roster -> Class Started', () => {
@@ -86,7 +93,9 @@ t('r167: running Meet whose people Google cannot resolve to an e-mail -> matched
   G2.saveCourseMeetLinkMapping(F2.tok('admin@aps.org', 'admin'), F2.ids.N3EF, 'https://meet.google.com/abc-defg-hij', 'N3EF');
   e2.ctx.UrlFetchApp.fetchAll = env.ctx.UrlFetchApp.fetchAll; partCode = 403;
   c = F2.card(F2.dash('admin@aps.org', 'admin', '18:45'), F2.ids.N3EF);
-  assert.strictEqual(c.classMeetDetail.text, 'Google Meet is running — the participant list could not be read');
+  // r171: list refused but the Meet is running in class time -> Class Started (grey people box), reason recorded
+  assert.strictEqual(c.classStatusLabel, 'Class Started');
+  assert.strictEqual(c.classMeetDetail.text, 'Google Meet is running — class started (Google does not show who is in this Meet)');
   dg = JSON.parse(G2.PropertiesService.getScriptProperties().getProperty('classMeetLiveDiagnostic'));
   assert.strictEqual(dg.part.failed, 1); assert.ok(/^HTTP 403 for abc-defg-hij: .*caller does not have permission/.test(dg.part.lastError), dg.part.lastError);
 });
@@ -103,6 +112,32 @@ t('r167: a display name shared by two roster people is never guessed', () => {
   assert.strictEqual(G.classMeetNameMatch_(c2, 'Visali S [TCS]'), TA);
   assert.strictEqual(G.classMeetNameMatch_(c2, 'Visali S - TTS'), TA);
   assert.strictEqual(G.classMeetNameMatch_(c2, 'APS - Joshua Kumar'), JO);
+});
+
+t('r171: name match drops "(Teacher Role)" and a role after " - "; an HM / VP account counts only as the class teacher with the same name', () => {
+  const F = setup(); const { G } = F;
+  const c = { teachers: [{ name: 'Kalaivani Ganapathi (Teacher Role)', email: TA }], students: [{ name: 'Joshua Kumar', email: JO }] };
+  assert.strictEqual(G.classMeetNameMatch_(c, 'Kalaivani Ganapathi'), TA);
+  assert.strictEqual(G.classMeetNameMatch_(c, 'APS - Kalaivani Ganapathi - Headmaster Nilai 1', true), TA);
+  assert.strictEqual(G.classMeetNameMatch_(c, 'APS - Joshua Kumar - Vice Principal', true), '', 'teachers only');
+  assert.strictEqual(G.classMeetNameMatch_(c, 'APS - Premananth Ramasamy - Vice Principal', true), '');
+});
+
+t('r171: a refused participant list (403) is not asked again for 30 min; the class still shows Class Started', () => {
+  const F = setup(); const { G, env } = F;
+  env.props.MEET_SKIP_STARTED_CLASSES = 'false'; // count every check
+  setNow(G, at('12:00')); G.saveCourseMeetLinkMapping(F.tok('admin@aps.org', 'admin'), F.ids.N3EF, 'https://meet.google.com/abc-defg-hij', 'N3EF');
+  let parts = 0;
+  env.ctx.UrlFetchApp.fetchAll = reqs => reqs.map(r => {
+    if (/\/spaces\/abc-defg-hij$/.test(r.url)) return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ name: 'spaces/x', activeConference: { conferenceRecord: 'conferenceRecords/c4' } }) };
+    if (/conferenceRecords\/c4\/participants/.test(r.url)) { parts++; return { getResponseCode: () => 403, getContentText: () => '{"error":{"message":"The caller does not have permission"}}' }; }
+    return { getResponseCode: () => 403, getContentText: () => 'denied' }; });
+  let c = F.card(F.dash('admin@aps.org', 'admin', '18:35'), F.ids.N3EF);
+  assert.strictEqual(c.classStatusLabel, 'Class Started'); assert.strictEqual(parts, 1);
+  for (const hm of ['18:40', '18:50', '19:00']) { c = F.card(F.dash('admin@aps.org', 'admin', hm), F.ids.N3EF); assert.strictEqual(c.classStatusLabel, 'Class Started', hm); }
+  assert.strictEqual(parts, 1, 'not asked again within 30 min');
+  F.card(F.dash('admin@aps.org', 'admin', '19:06'), F.ids.N3EF);
+  assert.strictEqual(parts, 2, 'asked again after 30 min');
 });
 
 t('r168: a Meet user id found once is remembered (6 h) — the next check does not ask the Directory again', () => {

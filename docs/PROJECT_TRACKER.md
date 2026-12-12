@@ -37,6 +37,7 @@ Scheduled reminders in the Claude session: Fri 12/11 (build day), Sat 12/12 (wee
 
 | Version | Date | What |
 |---|---|---|
+| 0.57.5 (+ r171) | built 2026-12-12, not deployed | Live Meet: running Meet with unreadable list → Class Started; HM-account teacher; refused list re-asked after 30 min |
 | 0.57.4 (+ r170) | built 2026-12-11, not deployed | Live Meet: started classes with teacher seen not re-checked (≈ 3,600 → ≈ 130 Google calls an hour in a full slot) |
 | 0.57.3 (+ r169) | built 2026-12-11, not deployed | Live Meet: a started class keeps the people seen (no flip back to red) |
 | 0.57.2 (+ r168) | built 2026-12-11, not deployed | Live Meet: name match ignores [TCS] / TTS tags; Meet user id → e-mail cached 6 h |

@@ -17198,7 +17198,7 @@ NO</textarea>
       return 'Live Meet check' + (at ? ' (' + at + ')' : '') + ': ' + g.classesInWindow + ' class' + (g.classesInWindow === 1 ? '' : 'es') + ' in session · Meet readable ' + (r.ok || 0) + ' · refused ' + (r.noAccess || 0) +
         (r.skipped ? ' (+' + r.skipped + ' waiting to re-check)' : '') + ' · no Meet code ' + (r.noCode || 0) + ' · live now ' + (r.live || 0) + (r.settled ? ' · started, not re-checked ' + r.settled : '') + ' · audit log ' + (g.audit || '—') + (r.lastError ? ' · last refusal: ' + r.lastError : '') +
         (g.part ? ' · in-call lists ' + (g.part.calls || 0) + (g.part.failed ? ' (' + g.part.failed + ' not readable' + (g.part.lastError ? ': ' + g.part.lastError : '') + ')' : '') +
-          ' · people ' + (g.part.people || 0) + ' = by e-mail ' + (g.part.byEmail || 0) + ' + by name ' + (g.part.byName || 0) + ' + not matched ' + (g.part.notMatched || 0) : ''); // r167
+          ' · people ' + (g.part.people || 0) + ' = by e-mail ' + (g.part.byEmail || 0) + ' + by name ' + (g.part.byName || 0) + ' + not matched ' + (g.part.notMatched || 0) + (g.part.notAsked ? ' · list refused earlier, not asked ' + g.part.notAsked : '') : ''); // r167, r171
     }
     function gcmRender_() {
       var d = gcm.data || { items: [] }, list = gcmFiltered_();

@@ -1,14 +1,14 @@
 {
   "copiedAt": "2026-12-10T00:00:00.000Z",
-  "from": "APS-Classroom-Dashboard (release r170 = r169 + started classes not re-checked with Google; Code.gs, Dashboard.html, AzureBridge.gs)",
+  "from": "APS-Classroom-Dashboard (release r171 = r170 + running Meet shown as started, HM-account teacher, refused list cache; Code.gs, Dashboard.html, AzureBridge.gs)",
   "files": {
     "Code.gs": {
-      "bytes": 2164678,
-      "md5": "83df92cf28fabbe1e310fd452c1d02b2"
+      "bytes": 2167726,
+      "md5": "50b78ab46a7fae85b033de542df7cf79"
     },
     "Dashboard.html": {
-      "bytes": 1542276,
-      "md5": "5a3fbea63a83d28f18a62d6821f51edb"
+      "bytes": 1542366,
+      "md5": "fcd3e457f727a56d237c6ce832eee742"
     },
     "PdfLib.gs": {
       "bytes": 527280,

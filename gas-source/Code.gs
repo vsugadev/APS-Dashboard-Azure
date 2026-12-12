@@ -16673,6 +16673,7 @@ var CLASS_MEET_LIVE_CACHE_KEY_ = 'aps_class_meet_live_v1';
 var CLASS_MEET_UID_EMAIL_KEY_ = 'aps_meet_uid_email_v1'; // r168: Meet user id -> e-mail found, kept 6 h
 var CLASS_MEET_JOIN_CACHE_PREFIX_ = 'aps_meet_join_v1_';
 var CLASS_MEET_SEEN_PREFIX_ = 'aps_meet_seen_v1_';
+var CLASS_MEET_PART_NOACCESS_KEY_ = 'aps_meet_part_noaccess_v1'; // r171: {meetCode: ms} participant list refused
 var CLASS_MEET_SETTLED_CHECK_KEY_ = 'aps_meet_settled_chk_v1'; // r170: {courseId: {o, at}} last light check of a settled class // r169: people seen in a STARTED class, kept for that class occurrence
 var CLASS_MEET_REST_NOACCESS_KEY_ = 'aps_meet_rest_noaccess_v1';
 var CLASS_MEET_ENDED_PROP_KEY = 'classMeetEndedMarkMap';   // { courseId: scheduledStartIso } — "seen ended" for this occurrence
@@ -16699,12 +16700,18 @@ function classMeetOccurrence_(schedule, now) {
 function classMeetJsonGet_(cache, key) { try { var v = cache.get(key); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
 
 /** r167: a Meet display name -> the e-mail of the ONE roster person (teacher or student) with that name, else ''. */
-function classMeetNameKey_(n) { return String(teacherDisplayName_(n) || '').replace(/^\s*APS\s*[-–—:]\s*/i, '').toLowerCase().replace(/[^a-z\u0b80-\u0bff]+/g, ' ').trim(); }
-function classMeetNameMatch_(course, displayName) {
+// r171: also drops text in brackets ("Kalaivani Ganapathi (Teacher Role)") and a role after " - "
+// ("APS - Kalaivani Ganapathi - Headmaster Nilai 1" -> "kalaivani ganapathi").
+function classMeetNameKey_(n) {
+  var t = String(teacherDisplayName_(n) || '').replace(/^\s*APS\s*[-–—:]\s*/i, '').replace(/[(\[][^)\]]*[)\]]/g, ' ');
+  t = t.split(/\s+[-–—|]\s+/)[0];
+  return t.toLowerCase().replace(/[^a-z\u0b80-\u0bff]+/g, ' ').trim();
+}
+function classMeetNameMatch_(course, displayName, teachersOnly) {
   var key = classMeetNameKey_(displayName);
   if (key.length < 3) return '';
   var hits = [];
-  (course.teachers || []).concat(course.students || []).forEach(function (p) {
+  (course.teachers || []).concat(teachersOnly ? [] : (course.students || [])).forEach(function (p) {
     var e = normalizeEmail_(p.email);
     if (e && classMeetNameKey_(p.name) === key && hits.indexOf(e) === -1) hits.push(e);
   });
@@ -16768,7 +16775,7 @@ function classMeetLiveSnapshot_(courses, now, force) {
     diag.rest.settled = 0; diag.rest.settledChecked = 0;
     active.forEach(function (a) {
       var sn = skipStarted && nowMs < a.occ.endMs ? classMeetJsonGet_(cache, CLASS_MEET_SEEN_PREFIX_ + a.c.id) : null;
-      a.settled = !!(sn && sn.o === a.occ.startIso && sn.t);
+      a.settled = !!(sn && sn.o === a.occ.startIso && (sn.t || sn.r)); // r171: sn.r = started from "Meet running"
       if (!a.settled) return;
       diag.rest.settled++;
       var k = String(a.c.id), last = Math.max(lightAt[k] && lightAt[k].o === a.occ.startIso ? lightAt[k].at : 0, Number(sn.s) || 0);
@@ -16810,6 +16817,10 @@ function classMeetLiveSnapshot_(courses, now, force) {
     var restResp = [];
     if (restReq.length) { try { restResp = UrlFetchApp.fetchAll(restReq); } catch (eRest) { restResp = []; diag.restError = String(eRest && eRest.message || eRest); } }
     var partReq = [], partIdx = [];
+    // r171: a Meet whose participant list Google refuses (403 — the Meet belongs to another account) is not asked again
+    // for MEET_PART_RETRY_MINUTES (default 30); the class is shown as started from "Meet running" (classMeetApplyLive_).
+    var partNo = classMeetJsonGet_(cache, CLASS_MEET_PART_NOACCESS_KEY_) || {}, partNoChanged = false;
+    var partRetryMs = Math.max(5, Number(PropertiesService.getScriptProperties().getProperty('MEET_PART_RETRY_MINUTES')) || 30) * 60000;
     restResp.forEach(function (r, k) {
       var a = active[restIdx[k]];
       if (r.getResponseCode() !== 200) {
@@ -16824,6 +16835,7 @@ function classMeetLiveSnapshot_(courses, now, force) {
       a.restKnown = true;
       a.live = !!conf;
       if (conf) diag.rest.live++;
+      if (conf && !a.settled && partNo[a.code] && nowMs - partNo[a.code] < partRetryMs) { a.partFailed = true; diag.part0 = (diag.part0 || 0) + 1; return; } // r171
       if (conf && !a.settled) { // r170: a settled class's light check stops here (no participant list / Directory)
         partReq.push({ url: MEET_API_BASE_ + '/' + conf + '/participants?pageSize=100&filter=' + encodeURIComponent('latest_end_time IS NULL'), headers: { Authorization: 'Bearer ' + token }, muteHttpExceptions: true });
         partIdx.push(restIdx[k]);
@@ -16844,6 +16856,7 @@ function classMeetLiveSnapshot_(courses, now, force) {
       a.liveEmails = []; a.liveCount = 0; a.liveNotMatched = 0;
       if (r.getResponseCode() !== 200) {
         a.partFailed = true; diag.part.failed++;
+        if (r.getResponseCode() === 403 || r.getResponseCode() === 404) { partNo[a.code] = nowMs; partNoChanged = true; } // r171
         if (!diag.part.lastError) { var pt = ''; try { pt = String(r.getContentText() || ''); } catch (eT2) { pt = ''; } diag.part.lastError = 'HTTP ' + r.getResponseCode() + ' for ' + a.code + ': ' + pt.replace(/\s+/g, ' ').replace(/(Bearer|token|secret|private_key)[^\s,)]*/gi, '$1 [hidden]').slice(0, 160); }
         return;
       }
@@ -16852,7 +16865,13 @@ function classMeetLiveSnapshot_(courses, now, force) {
         var since = p.earliestStartTime ? new Date(p.earliestStartTime).getTime() : nowMs;
         var email = p.signedinUser ? resolveSignedInUserEmail_(p.signedinUser, userIdEmailCache) : null;
         var e = email ? normalizeEmail_(email) : '';
-        if (e && (attIsExcludedEmail_(e) || isRosterHiddenStaffEmail_(e))) return; // Admin / support accounts never count
+        if (e && (attIsExcludedEmail_(e) || isRosterHiddenStaffEmail_(e))) {
+          // r171: a class teacher who joined with their HM / VP / staff account ("APS - Kalaivani Ganapathi - Headmaster
+          // Nilai 1") counts as THIS class's teacher when the name is the class teacher's; anyone else never counts.
+          var asT = classMeetNameMatch_(a.c, (p.signedinUser || {}).displayName, true);
+          if (asT) { a.liveCount++; diag.part.people++; a.liveEmails.push({ email: asT, since: since, byName: true }); diag.part.byName++; }
+          return;
+        }
         a.liveCount++; diag.part.people++;
         if (e && classMeetRoleOf_(a.c, e)) { a.liveEmails.push({ email: e, since: since }); diag.part.byEmail++; return; }
         // r167: Google did not give a roster e-mail (personal / other account, or the Directory lookup failed):
@@ -16863,6 +16882,8 @@ function classMeetLiveSnapshot_(courses, now, force) {
         a.liveNotMatched++; diag.part.notMatched++;
       });
     });
+    if (diag.part0) { diag.part.notAsked = diag.part0; delete diag.part0; }
+    if (partNoChanged) { try { cache.put(CLASS_MEET_PART_NOACCESS_KEY_, JSON.stringify(partNo), 21600); } catch (ePn) { /* best effort */ } }
     var uidNew = 0;
     Object.keys(userIdEmailCache).forEach(function (k) { if (userIdEmailCache[k] && uidSaved[k] !== userIdEmailCache[k]) { uidSaved[k] = userIdEmailCache[k]; uidNew++; } });
     if (uidNew) { try { cache.put(CLASS_MEET_UID_EMAIL_KEY_, JSON.stringify(uidSaved), 21600); } catch (eUid) { /* only a speed-up */ } }
@@ -16978,6 +16999,13 @@ function classMeetApplyLive_(c, schedule, now, snapshot, cache, startedMark, end
     else { students++; studentFirst = studentFirst === null ? p.first : Math.min(studentFirst, p.first); if (p.live) liveStudents++; }
   });
   var startedNow = teachers > 0 && students > 0;
+  // r171: in the class time Google says the class's Meet IS running, but nobody in it can be identified (the participant
+  // list is refused, or no one matches the roster): the class has started — a Classroom Meet is opened by its teacher.
+  // Script Property MEET_RUNNING_COUNTS_AS_STARTED=false keeps the old "Yet to Start / not known".
+  var runningUnread = !startedNow && teachers === 0 && students === 0 && entry.live === true && nowMs >= occ.startMs && nowMs <= occ.endMs &&
+    (entry.partFailed || Number(entry.liveCount) > 0) &&
+    String(PropertiesService.getScriptProperties().getProperty('MEET_RUNNING_COUNTS_AS_STARTED') || 'true').toLowerCase() !== 'false';
+  if (runningUnread) startedNow = true;
   var key = String(c.id);
   if (startedNow && startedMark[key] !== occ.startIso) { startedMark[key] = occ.startIso; startedMark.__changed = true; }
   var hasStarted = startedNow || startedMark[key] === occ.startIso;
@@ -16987,6 +17015,7 @@ function classMeetApplyLive_(c, schedule, now, snapshot, cache, startedMark, end
     Object.keys(people).forEach(function (e) { if (!seen.p[e]) { seen.p[e] = { f: people[e].first }; seenNew = true; } });
     // r170: teacher seen in a started class -> the class is "settled": no more Google calls for it (classMeetLiveSnapshot_)
     if (!seen.t && Object.keys(people).some(function (e) { return people[e].r === 'T'; })) { seen.t = true; seen.s = nowMs; seenNew = true; }
+    if (runningUnread && !seen.r) { seen.r = true; seen.s = seen.s || nowMs; seenNew = true; } // r171: settled too (r170 light checks only)
     if (seenNew) { try { cache.put(seenKey, JSON.stringify(seen), 21600); } catch (eSeen) { /* best effort */ } }
   }
   if (hasStarted && !ended) {
@@ -17020,6 +17049,9 @@ function classMeetApplyLive_(c, schedule, now, snapshot, cache, startedMark, end
   };
   var text;
   if (code === 'completed') text = hasStarted ? 'Class ended' + (detail.endedAt ? ' around ' + detail.endedAt : '') : 'No Google Meet activity was detected for this class today';
+  else if (code === 'started' && teachers === 0 && students === 0) { // r171: started from "Meet running" only
+    text = 'Google Meet is running — class started (Google does not show who is in this Meet)'; detail.statusUnknown = true; detail.meetRunning = true;
+  }
   else if (code === 'started') text = 'Teacher joined' + (detail.teacherJoinedAt ? ' ' + detail.teacherJoinedAt : '') + ' · ' + students + ' student' + (students === 1 ? '' : 's') + ' joined';
   else if (teachers > 0) text = 'Meet started — teacher joined' + (detail.teacherJoinedAt ? ' ' + detail.teacherJoinedAt : '') + ', waiting for students';
   else if (students > 0) text = students + ' student' + (students === 1 ? '' : 's') + ' in Meet — waiting for the teacher';
