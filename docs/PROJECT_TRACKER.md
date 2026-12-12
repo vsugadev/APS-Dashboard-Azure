@@ -37,6 +37,7 @@ Scheduled reminders in the Claude session: Fri 12/11 (build day), Sat 12/12 (wee
 
 | Version | Date | What |
 |---|---|---|
+| 0.57.1 (+ r167) | built 2026-12-11, not deployed | Live Meet status: running Meets with "participants not identified" matched by display name; in-call counts on GCM - Preview |
 | 0.57.0 (+ r166) | built 2026-12-11, not deployed | Availability reminder email (off); Tamil / English switch Stage 1 (`LANG_TOGGLE`, off) |
 | 0.56.3 (+ r165) | **deployed 2026-12-11** (healthz) | Kahoot progress for every role (BOD all classes); Kahoot name APSID_<attempt no.> |
 | 0.56.2 (+ r164) | deployed by 2026-12-11 | Kahoot: Report Kahoot Game Problem (KAHOOT ticket), Tamil / English / Tanglish search, on for every role |

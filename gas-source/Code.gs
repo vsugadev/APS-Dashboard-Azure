@@ -16695,6 +16695,19 @@ function classMeetOccurrence_(schedule, now) {
 
 function classMeetJsonGet_(cache, key) { try { var v = cache.get(key); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
 
+/** r167: a Meet display name -> the e-mail of the ONE roster person (teacher or student) with that name, else ''. */
+function classMeetNameKey_(n) { return String(n || '').toLowerCase().replace(/[^a-z\u0b80-\u0bff]+/g, ' ').trim(); }
+function classMeetNameMatch_(course, displayName) {
+  var key = classMeetNameKey_(displayName);
+  if (key.length < 3) return '';
+  var hits = [];
+  (course.teachers || []).concat(course.students || []).forEach(function (p) {
+    var e = normalizeEmail_(p.email);
+    if (e && classMeetNameKey_(p.name) === key && hits.indexOf(e) === -1) hits.push(e);
+  });
+  return hits.length === 1 && classMeetRoleOf_(course, hits[0]) ? hits[0] : '';
+}
+
 /** Teacher / student evidence collector for one course occurrence. Excluded (support/admin/HM) accounts never count. */
 function classMeetRoleOf_(course, email) {
   var e = normalizeEmail_(email);
@@ -16791,20 +16804,37 @@ function classMeetLiveSnapshot_(courses, now, force) {
     var partResp = [];
     if (partReq.length) { try { partResp = UrlFetchApp.fetchAll(partReq); } catch (ePart) { partResp = []; } }
     var userIdEmailCache = {};
+    // r167: count what the live participant list held, so "participants not identified" can be explained
+    diag.part = { calls: partReq.length, failed: 0, people: 0, byEmail: 0, byName: 0, notMatched: 0, lastError: '' };
     partResp.forEach(function (r, k) {
       var a = active[partIdx[k]];
-      a.liveEmails = [];
-      if (r.getResponseCode() !== 200) return;
+      a.liveEmails = []; a.liveCount = 0; a.liveNotMatched = 0;
+      if (r.getResponseCode() !== 200) {
+        a.partFailed = true; diag.part.failed++;
+        if (!diag.part.lastError) { var pt = ''; try { pt = String(r.getContentText() || ''); } catch (eT2) { pt = ''; } diag.part.lastError = 'HTTP ' + r.getResponseCode() + ' for ' + a.code + ': ' + pt.replace(/\s+/g, ' ').replace(/(Bearer|token|secret|private_key)[^\s,)]*/gi, '$1 [hidden]').slice(0, 160); }
+        return;
+      }
       var body = {}; try { body = JSON.parse(r.getContentText()); } catch (eB) { body = {}; }
       (body.participants || []).forEach(function (p) {
+        var since = p.earliestStartTime ? new Date(p.earliestStartTime).getTime() : nowMs;
         var email = p.signedinUser ? resolveSignedInUserEmail_(p.signedinUser, userIdEmailCache) : null;
-        if (email) a.liveEmails.push({ email: normalizeEmail_(email), since: p.earliestStartTime ? new Date(p.earliestStartTime).getTime() : nowMs });
+        var e = email ? normalizeEmail_(email) : '';
+        if (e && (attIsExcludedEmail_(e) || isRosterHiddenStaffEmail_(e))) return; // Admin / support accounts never count
+        a.liveCount++; diag.part.people++;
+        if (e && classMeetRoleOf_(a.c, e)) { a.liveEmails.push({ email: e, since: since }); diag.part.byEmail++; return; }
+        // r167: Google did not give a roster e-mail (personal / other account, or the Directory lookup failed):
+        // match the Meet display name to exactly ONE person on this class's roster.
+        var who = p.signedinUser || p.anonymousUser || p.phoneUser || {};
+        var byName = e ? '' : classMeetNameMatch_(a.c, who.displayName);
+        if (byName) { a.liveEmails.push({ email: byName, since: since, byName: true }); diag.part.byName++; return; }
+        a.liveNotMatched++; diag.part.notMatched++;
       });
     });
     // ---- compose per class ----
     active.forEach(function (a) {
       var c = a.c, occ = a.occ;
       var entry = { startIso: occ.startIso, people: {}, live: a.restKnown ? !!a.live : null, sources: [] };
+      if (a.live) { entry.liveCount = a.liveCount || 0; entry.liveNotMatched = a.liveNotMatched || 0; if (a.partFailed) entry.partFailed = true; } // r167
       var add = function (email, first, last, isLive, src) {
         var role = classMeetRoleOf_(c, email);
         if (!role) return;
@@ -16821,7 +16851,7 @@ function classMeetLiveSnapshot_(courses, now, force) {
           (attr.sessionsByEmail[email] || []).forEach(function (s) { add(email, s.start, s.end, false, 'Meet audit log'); });
         });
       }
-      (a.liveEmails || []).forEach(function (x) { add(x.email, x.since, nowMs, true, 'Google Meet (live)'); });
+      (a.liveEmails || []).forEach(function (x) { add(x.email, x.since, nowMs, true, x.byName ? 'Google Meet (live, by name)' : 'Google Meet (live)'); });
       out.byCourse[String(c.id)] = entry;
     });
     cache.put(CLASS_MEET_LIVE_CACHE_KEY_, JSON.stringify(out), 21600);
@@ -16940,7 +16970,14 @@ function classMeetApplyLive_(c, schedule, now, snapshot, cache, startedMark, end
   // r65: during class time with NO evidence at all, only say "not started" when the live Meet check could
   // actually see this class (Meet REST: no active conference). Otherwise the dashboard simply cannot tell —
   // Classroom Meet links belong to the teachers, and the Meet audit log only records people when they LEAVE.
-  else if (code === 'yet_to_start' && entry.live === true) { text = 'Google Meet is running — participants not identified yet'; detail.statusUnknown = true; }
+  else if (code === 'yet_to_start' && entry.live === true) {
+    // r167: say what the live participant list held
+    var nIn = Number(entry.liveCount) || 0;
+    text = entry.partFailed ? 'Google Meet is running — the participant list could not be read'
+      : nIn > 0 ? 'Google Meet is running — ' + nIn + ' in the call, not matched to this class roster'
+      : 'Google Meet is running — participants not identified yet';
+    detail.statusUnknown = true; detail.liveCount = nIn;
+  }
   else if (code === 'yet_to_start' && entry.live !== false) { text = 'Live Google Meet status not available for this class'; detail.statusUnknown = true; }
   else text = 'Google Meet not started yet';
   detail.liveKnown = entry.live === true || entry.live === false; // r65: the live Meet check can see this class

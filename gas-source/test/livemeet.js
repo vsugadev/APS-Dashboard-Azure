@@ -53,7 +53,51 @@ t('window open, nobody seen: "not started" ONLY when the live Meet check can see
   // conference running but nobody identifiable (anonymous / not signed in) → "running", not "not started"
   conf = true;
   c = F.card(F.dash('admin@aps.org', 'admin', '18:48'), F.ids.N3EF);
-  assert.strictEqual(c.classMeetDetail.text, 'Google Meet is running — participants not identified yet'); assert.strictEqual(c.classMeetDetail.statusUnknown, true);
+  // r167: the guest is counted ("1 in the call") but never matched to a roster person
+  assert.strictEqual(c.classMeetDetail.text, 'Google Meet is running — 1 in the call, not matched to this class roster'); assert.strictEqual(c.classMeetDetail.statusUnknown, true);
+});
+
+t('r167: running Meet whose people Google cannot resolve to an e-mail -> matched by display name to the roster -> Class Started', () => {
+  const F = setup(); const { G, env } = F;
+  setNow(G, at('12:00'));
+  G.saveCourseMeetLinkMapping(F.tok('admin@aps.org', 'admin'), F.ids.N3EF, 'https://meet.google.com/abc-defg-hij', 'N3EF');
+  env.ctx.AdminDirectory.Users.get = () => { throw new Error('Resource Not Found: userKey'); };
+  let partCode = 200;
+  const iso = hm => new RealDate(ms(hm)).toISOString();
+  env.ctx.UrlFetchApp.fetchAll = reqs => reqs.map(r => {
+    if (/\/spaces\/abc-defg-hij$/.test(r.url)) return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ name: 'spaces/x', activeConference: { conferenceRecord: 'conferenceRecords/c5' } }) };
+    if (/conferenceRecords\/c5\/participants/.test(r.url)) return { getResponseCode: () => partCode, getContentText: () => partCode === 200 ? JSON.stringify({ participants: [
+      { signedinUser: { user: 'users/X1', displayName: 'TEACHER  A' }, earliestStartTime: iso('18:31') },
+      { signedinUser: { user: 'users/X2', displayName: 'joshua kumar' }, earliestStartTime: iso('18:32') },
+      { anonymousUser: { displayName: 'Raja' }, earliestStartTime: iso('18:33') },
+      { anonymousUser: { displayName: 'Somebody Else' }, earliestStartTime: iso('18:33') }] }) : '{"error":{"message":"The caller does not have permission"}}' };
+    return { getResponseCode: () => 403, getContentText: () => 'denied' }; });
+  let c = F.card(F.dash('admin@aps.org', 'admin', '18:45'), F.ids.N3EF);
+  assert.strictEqual(c.classStatusLabel, 'Class Started', c.classMeetDetail && c.classMeetDetail.text);
+  assert.ok(c.classMeetDetail.sources.indexOf('Google Meet (live, by name)') > -1, JSON.stringify(c.classMeetDetail.sources));
+  assert.ok(c.teachers.find(x => x.email === TA).inMeet, 'teacher lit');
+  assert.ok(c.students.find(x => x.email === JO).inMeet && c.students.find(x => x.email === RA).inMeet, 'students lit');
+  assert.strictEqual(c.classMeetDetail.studentsJoined, 2);
+  let dg = JSON.parse(env.props.getProperty ? env.props.getProperty('classMeetLiveDiagnostic') : G.PropertiesService.getScriptProperties().getProperty('classMeetLiveDiagnostic'));
+  assert.deepStrictEqual(J(dg.part), { calls: 1, failed: 0, people: 4, byEmail: 0, byName: 3, notMatched: 1, lastError: '' });
+  // the participant list itself refused: say so, and record why
+  const F2 = setup(); const G2 = F2.G, e2 = F2.env;
+  setNow(G2, at('12:00'));
+  G2.saveCourseMeetLinkMapping(F2.tok('admin@aps.org', 'admin'), F2.ids.N3EF, 'https://meet.google.com/abc-defg-hij', 'N3EF');
+  e2.ctx.UrlFetchApp.fetchAll = env.ctx.UrlFetchApp.fetchAll; partCode = 403;
+  c = F2.card(F2.dash('admin@aps.org', 'admin', '18:45'), F2.ids.N3EF);
+  assert.strictEqual(c.classMeetDetail.text, 'Google Meet is running — the participant list could not be read');
+  dg = JSON.parse(G2.PropertiesService.getScriptProperties().getProperty('classMeetLiveDiagnostic'));
+  assert.strictEqual(dg.part.failed, 1); assert.ok(/^HTTP 403 for abc-defg-hij: .*caller does not have permission/.test(dg.part.lastError), dg.part.lastError);
+});
+
+t('r167: a display name shared by two roster people is never guessed', () => {
+  const F = setup(); const { G } = F;
+  const c = { teachers: [{ name: 'Raja', email: TA }], students: [{ name: 'RAJA', email: RA }, { name: 'Joshua Kumar', email: JO }] };
+  assert.strictEqual(G.classMeetNameMatch_(c, 'raja'), '');
+  assert.strictEqual(G.classMeetNameMatch_(c, ' Joshua   KUMAR '), JO);
+  assert.strictEqual(G.classMeetNameMatch_(c, 'Jo'), '');
+  assert.strictEqual(G.classMeetNameMatch_(c, ''), '');
 });
 
 t('teacher + student joined BEFORE the scheduled start -> Class Started (was stuck on Scheduled)', () => {
