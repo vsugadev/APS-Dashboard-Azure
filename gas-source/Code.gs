@@ -17002,10 +17002,15 @@ function classMeetApplyLive_(c, schedule, now, snapshot, cache, startedMark, end
   // r171: in the class time Google says the class's Meet IS running, but nobody in it can be identified (the participant
   // list is refused, or no one matches the roster): the class has started — a Classroom Meet is opened by its teacher.
   // Script Property MEET_RUNNING_COUNTS_AS_STARTED=false keeps the old "Yet to Start / not known".
+  // r172: also when Google returns an EMPTY participant list for a running Meet (seen Sat 12/12 on MAZHALAI-LA: 5 students
+  // in the call, list empty) — Google answers that way for Meets the dashboard's account may not list.
   var runningUnread = !startedNow && teachers === 0 && students === 0 && entry.live === true && nowMs >= occ.startMs && nowMs <= occ.endMs &&
-    (entry.partFailed || Number(entry.liveCount) > 0) &&
     String(PropertiesService.getScriptProperties().getProperty('MEET_RUNNING_COUNTS_AS_STARTED') || 'true').toLowerCase() !== 'false';
   if (runningUnread) startedNow = true;
+  // r172: a class already settled for this occurrence (r169 list: teacher seen, or started from "Meet running") IS started,
+  // even when the started mark was not saved by the caller — a settled class is not re-checked, so without this it fell
+  // back to "Yet to Start · Live Google Meet status not available".
+  if (!startedNow && seen.o === occ.startIso && (seen.t || seen.r)) startedNow = true;
   var key = String(c.id);
   if (startedNow && startedMark[key] !== occ.startIso) { startedMark[key] = occ.startIso; startedMark.__changed = true; }
   var hasStarted = startedNow || startedMark[key] === occ.startIso;

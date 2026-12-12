@@ -140,6 +140,26 @@ t('r171: a refused participant list (403) is not asked again for 30 min; the cla
   assert.strictEqual(parts, 2, 'asked again after 30 min');
 });
 
+t('r172: running Meet with an EMPTY participant list -> Class Started; a settled class stays Class Started when the started mark was not saved', () => {
+  const F = setup(); const { G, env } = F;
+  setNow(G, at('12:00')); G.saveCourseMeetLinkMapping(F.tok('admin@aps.org', 'admin'), F.ids.N3EF, 'https://meet.google.com/abc-defg-hij', 'N3EF');
+  let spaces = 0;
+  env.ctx.UrlFetchApp.fetchAll = reqs => reqs.map(r => {
+    if (/\/spaces\/abc-defg-hij$/.test(r.url)) { spaces++; return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ name: 'spaces/x', activeConference: { conferenceRecord: 'conferenceRecords/c3' } }) }; }
+    if (/conferenceRecords\/c3\/participants/.test(r.url)) return { getResponseCode: () => 200, getContentText: () => JSON.stringify({}) };
+    return { getResponseCode: () => 403, getContentText: () => 'denied' }; });
+  let c = F.card(F.dash('admin@aps.org', 'admin', '18:40'), F.ids.N3EF);
+  assert.strictEqual(c.classStatusLabel, 'Class Started', c.classMeetDetail && c.classMeetDetail.text);
+  assert.strictEqual(c.classMeetDetail.text, 'Google Meet is running — class started (Google does not show who is in this Meet)');
+  // the caller did not keep the started mark (e.g. a preview path) -> the settled class must still be Class Started
+  for (const hm of ['18:42', '18:44', '18:46']) {
+    delete env.props.classStartedMarkMap;
+    c = F.card(F.dash('admin@aps.org', 'admin', hm), F.ids.N3EF);
+    assert.strictEqual(c.classStatusLabel, 'Class Started', hm + ': ' + (c.classMeetDetail && c.classMeetDetail.text));
+    assert.ok(!/status not available/.test(c.classMeetDetail.text), c.classMeetDetail.text);
+  }
+});
+
 t('r168: a Meet user id found once is remembered (6 h) — the next check does not ask the Directory again', () => {
   const F = setup(); const { G, env } = F;
   setNow(G, at('12:00'));

@@ -1,10 +1,10 @@
 {
   "copiedAt": "2026-12-10T00:00:00.000Z",
-  "from": "APS-Classroom-Dashboard (release r171 = r170 + running Meet shown as started, HM-account teacher, refused list cache; Code.gs, Dashboard.html, AzureBridge.gs)",
+  "from": "APS-Classroom-Dashboard (release r172 = r171 + empty participant list / settled class started; Code.gs, Dashboard.html, AzureBridge.gs)",
   "files": {
     "Code.gs": {
-      "bytes": 2167726,
-      "md5": "50b78ab46a7fae85b033de542df7cf79"
+      "bytes": 2168304,
+      "md5": "7f9431fc789c2a2d44f53b92f7f11318"
     },
     "Dashboard.html": {
       "bytes": 1542366,
