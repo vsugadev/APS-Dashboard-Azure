@@ -16670,6 +16670,7 @@ function getMeetPreviewData(sessionToken) {
  * Uses only cached course data + one audit query per refresh — no per-course Classroom calls.
  * ============================================================================================== */
 var CLASS_MEET_LIVE_CACHE_KEY_ = 'aps_class_meet_live_v1';
+var CLASS_MEET_UID_EMAIL_KEY_ = 'aps_meet_uid_email_v1'; // r168: Meet user id -> e-mail found, kept 6 h
 var CLASS_MEET_JOIN_CACHE_PREFIX_ = 'aps_meet_join_v1_';
 var CLASS_MEET_REST_NOACCESS_KEY_ = 'aps_meet_rest_noaccess_v1';
 var CLASS_MEET_ENDED_PROP_KEY = 'classMeetEndedMarkMap';   // { courseId: scheduledStartIso } — "seen ended" for this occurrence
@@ -16696,7 +16697,7 @@ function classMeetOccurrence_(schedule, now) {
 function classMeetJsonGet_(cache, key) { try { var v = cache.get(key); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
 
 /** r167: a Meet display name -> the e-mail of the ONE roster person (teacher or student) with that name, else ''. */
-function classMeetNameKey_(n) { return String(n || '').toLowerCase().replace(/[^a-z\u0b80-\u0bff]+/g, ' ').trim(); }
+function classMeetNameKey_(n) { return String(teacherDisplayName_(n) || '').replace(/^\s*APS\s*[-–—:]\s*/i, '').toLowerCase().replace(/[^a-z\u0b80-\u0bff]+/g, ' ').trim(); }
 function classMeetNameMatch_(course, displayName) {
   var key = classMeetNameKey_(displayName);
   if (key.length < 3) return '';
@@ -16803,7 +16804,11 @@ function classMeetLiveSnapshot_(courses, now, force) {
     cache.put(CLASS_MEET_REST_NOACCESS_KEY_, JSON.stringify(noAccess), 21600);
     var partResp = [];
     if (partReq.length) { try { partResp = UrlFetchApp.fetchAll(partReq); } catch (ePart) { partResp = []; } }
+    // r168: who a Meet user id is rarely changes — keep the found e-mails 6 h, so each 45-second check does not ask the
+    // Directory again for every person in every running class (a refused / rate-limited lookup used to drop the person).
+    var uidSaved = classMeetJsonGet_(cache, CLASS_MEET_UID_EMAIL_KEY_) || {};
     var userIdEmailCache = {};
+    Object.keys(uidSaved).forEach(function (k) { if (uidSaved[k]) userIdEmailCache[k] = uidSaved[k]; });
     // r167: count what the live participant list held, so "participants not identified" can be explained
     diag.part = { calls: partReq.length, failed: 0, people: 0, byEmail: 0, byName: 0, notMatched: 0, lastError: '' };
     partResp.forEach(function (r, k) {
@@ -16830,6 +16835,9 @@ function classMeetLiveSnapshot_(courses, now, force) {
         a.liveNotMatched++; diag.part.notMatched++;
       });
     });
+    var uidNew = 0;
+    Object.keys(userIdEmailCache).forEach(function (k) { if (userIdEmailCache[k] && uidSaved[k] !== userIdEmailCache[k]) { uidSaved[k] = userIdEmailCache[k]; uidNew++; } });
+    if (uidNew) { try { cache.put(CLASS_MEET_UID_EMAIL_KEY_, JSON.stringify(uidSaved), 21600); } catch (eUid) { /* only a speed-up */ } }
     // ---- compose per class ----
     active.forEach(function (a) {
       var c = a.c, occ = a.occ;

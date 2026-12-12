@@ -1,10 +1,10 @@
 {
   "copiedAt": "2026-12-10T00:00:00.000Z",
-  "from": "APS-Classroom-Dashboard (release r167 = r166 + live Meet status: participants matched by display name, in-call counts; Code.gs, Dashboard.html, AzureBridge.gs)",
+  "from": "APS-Classroom-Dashboard (release r168 = r167 + live Meet name match ignores teacher tags; Meet user id e-mail cache; Code.gs, Dashboard.html, AzureBridge.gs)",
   "files": {
     "Code.gs": {
-      "bytes": 2159347,
-      "md5": "c3be65a52d14b654f45f083ca4293b00"
+      "bytes": 2160273,
+      "md5": "ac32fab494e3cd735860e826549eff0a"
     },
     "Dashboard.html": {
       "bytes": 1542212,

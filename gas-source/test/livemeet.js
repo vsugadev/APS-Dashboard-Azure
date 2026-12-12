@@ -98,6 +98,27 @@ t('r167: a display name shared by two roster people is never guessed', () => {
   assert.strictEqual(G.classMeetNameMatch_(c, ' Joshua   KUMAR '), JO);
   assert.strictEqual(G.classMeetNameMatch_(c, 'Jo'), '');
   assert.strictEqual(G.classMeetNameMatch_(c, ''), '');
+  // r168: Meet shows "Visali S [TCS]" / "APS - Name" while the roster has the clean name
+  const c2 = { teachers: [{ name: 'Visali S', email: TA }], students: [{ name: 'Joshua Kumar', email: JO }] };
+  assert.strictEqual(G.classMeetNameMatch_(c2, 'Visali S [TCS]'), TA);
+  assert.strictEqual(G.classMeetNameMatch_(c2, 'Visali S - TTS'), TA);
+  assert.strictEqual(G.classMeetNameMatch_(c2, 'APS - Joshua Kumar'), JO);
+});
+
+t('r168: a Meet user id found once is remembered (6 h) — the next check does not ask the Directory again', () => {
+  const F = setup(); const { G, env } = F;
+  setNow(G, at('12:00'));
+  G.saveCourseMeetLinkMapping(F.tok('admin@aps.org', 'admin'), F.ids.N3EF, 'https://meet.google.com/abc-defg-hij', 'N3EF');
+  let dir = 0; env.ctx.AdminDirectory.Users.get = id => { dir++; return { primaryEmail: { TA: TA, UJ: JO }[id] }; };
+  env.ctx.UrlFetchApp.fetchAll = reqs => reqs.map(r => {
+    if (/\/spaces\/abc-defg-hij$/.test(r.url)) return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ name: 'spaces/x', activeConference: { conferenceRecord: 'conferenceRecords/c7' } }) };
+    if (/conferenceRecords\/c7\/participants/.test(r.url)) return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ participants: [
+      { signedinUser: { user: 'users/TA' }, earliestStartTime: new RealDate(ms('18:31')).toISOString() }, { signedinUser: { user: 'users/UJ' }, earliestStartTime: new RealDate(ms('18:32')).toISOString() }] }) };
+    return { getResponseCode: () => 403, getContentText: () => 'denied' }; });
+  let c = F.card(F.dash('admin@aps.org', 'admin', '18:40'), F.ids.N3EF);
+  assert.strictEqual(c.classStatusLabel, 'Class Started'); assert.ok(dir >= 2); const first = dir;
+  c = F.card(F.dash('admin@aps.org', 'admin', '18:42'), F.ids.N3EF);
+  assert.strictEqual(c.classStatusLabel, 'Class Started'); assert.ok(dir - first <= first - 2, 'no new Directory lookups for the Meet people (' + first + ' -> ' + dir + ')');
 });
 
 t('teacher + student joined BEFORE the scheduled start -> Class Started (was stuck on Scheduled)', () => {
