@@ -386,6 +386,17 @@
        ("An embedded page at ... says"). Same toast, just recolored so it still
        reads as distinct from a plain success confirmation. */
     .toast.warn { background: var(--red); }
+    /* r175: APS UX standard — success confirmations (multi-line allowed, above dialogs) + ON/OFF switches for binary settings */
+    .toast { white-space: pre-line; z-index: 2147482000; line-height: 1.5; overflow-wrap: anywhere; }
+    .toast.ok { background: #137333; }
+    input[type="checkbox"].aps-switch { -webkit-appearance: none; appearance: none; width: 36px; min-width: 36px; height: 20px; margin: 0 4px 0 0; padding: 0; border: 0; border-radius: 999px;
+      background-color: #bdc1c6; background-image: radial-gradient(circle at 10px 50%, #fff 7px, transparent 7.5px); background-repeat: no-repeat; cursor: pointer; vertical-align: middle; flex: 0 0 auto; transition: background-color .15s; }
+    input[type="checkbox"].aps-switch:checked { background-color: #1a73e8; background-image: radial-gradient(circle at 26px 50%, #fff 7px, transparent 7.5px); }
+    input[type="checkbox"].aps-switch:disabled { opacity: .55; cursor: not-allowed; }
+    input[type="checkbox"].aps-switch:focus-visible { outline: 2px solid #1a73e8; outline-offset: 2px; }
+    .aps-sw-state { font-size: 11px; font-weight: 700; letter-spacing: .03em; color: #5f6368; margin: 0 6px 0 0; vertical-align: middle; }
+    .aps-sw-state.on { color: #1a73e8; }
+    button[aria-busy="true"] { cursor: progress; }
 
     .toolbar {
       display: flex;
@@ -3245,7 +3256,7 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
       <details class="tcc-card sc-settings" id="scSettings"><summary><b>⚙️ Module settings</b> <span class="tcc-mini">— what users see on the 🎓 tab (no code change needed)</span></summary>
         <label class="sc-f"><span>Introduction text (top of the tab)</span><textarea id="scSetIntro" rows="2" maxlength="1000" placeholder="Special classes, training programs and workshops outside the weekly APS curriculum."></textarea></label>
         <label class="sc-f"><span>Message when nothing is available</span><input type="text" id="scSetEmpty" maxlength="300" placeholder="No special classes are currently available for you. Please check again later."></label>
-        <label class="tcc-confirm" style="background:#f8f9fa;"><input type="checkbox" id="scSetCompleted"> <span>Also show <b>completed</b> programs to users (they are always shown to enrolled people under “My Special Classes”).</span></label>
+        <label class="tcc-confirm" style="background:#f8f9fa;"><input type="checkbox" class="aps-switch" role="switch" id="scSetCompleted"> <span>Also show <b>completed</b> programs to users (they are always shown to enrolled people under “My Special Classes”).</span></label>
         <div class="tcc-btns"><button type="button" class="gtr-btn primary" id="scSetSave">Save settings</button></div>
         <p class="tcc-mini">Who can open this tab is set in <b>Admin Control → 🔐 Access Control</b> (row “🎓 சிறப்பு வகுப்புகள்”). Each program's <b>Audience</b> then decides who sees it.</p>
       </details>
@@ -3273,7 +3284,7 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
       <label class="sc-f sc-wide"><span>Registration Link</span><input type="url" id="scfLink" maxlength="2000" placeholder="https://…"></label>
       <label class="sc-f"><span>Status *</span><select id="scfStatus"><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></label>
       <label class="sc-f"><span>Display Order</span><input type="number" id="scfOrder" min="0" max="9999" step="1"></label>
-      <label class="tcc-confirm sc-wide" style="background:#f8f9fa;margin-top:0;"><input type="checkbox" id="scfLate"> <span>Allow enrollment to start after the program starts.</span></label>
+      <label class="tcc-confirm sc-wide" style="background:#f8f9fa;margin-top:0;"><input type="checkbox" class="aps-switch" role="switch" id="scfLate"> <span>Allow enrollment to start after the program starts.</span></label>
     </div>
     <details class="sc-more" id="scfMore"><summary><b>✨ Customise &amp; future enrollment</b> <span class="tcc-mini">— card icon, instructor, seats, class link, Google Classroom and enrollment options</span></summary>
       <div class="sc-fgrid">
@@ -3486,7 +3497,7 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
           <option value="teacher">Teacher</option>
           <option value="student">Student</option>
         </select>
-        <label style="display:inline-flex;align-items:center;gap:6px;font-size:13px;"><input type="checkbox" id="userRoleActive" checked> Active</label>
+        <label style="display:inline-flex;align-items:center;gap:6px;font-size:13px;"><input type="checkbox" class="aps-switch" role="switch" id="userRoleActive" checked> Active</label>
         <button class="gtr-btn primary" id="userRoleSaveBtn">Save Role</button>
         <button class="gtr-btn" id="userRoleRefreshBtn">Refresh</button>
       </div>
@@ -4295,13 +4306,13 @@ NO</textarea>
       <section class="tcc-card">
         <h3>⏰ Daily Schedule</h3>
         <p class="tcc-sub">Runs <b>Sync All</b> automatically once a day with the saved Field Mapping, in batches (the batch size chosen on the Sync tab; 75 recommended) that continue on their own until every student is done — the same rules as the Sync button (exact email match only, only changed fields, nothing created, results in Sync History). Times are Eastern (America/New_York); Google runs it within about 15 minutes of the chosen time.</p>
-        <label class="zs-row"><input type="checkbox" id="zsOn"> <span>Run the Zoho sync every day</span></label>
+        <label class="zs-row"><input type="checkbox" class="aps-switch" role="switch" id="zsOn"> <span>Run the Zoho sync every day</span></label>
         <div class="cct-tools" style="margin-top:10px;">
           <label class="cct-f"><span class="tcc-lbl">Time</span><select id="zsHour" aria-label="Hour"></select></label>
           <label class="cct-f"><span class="tcc-lbl">Minute</span><select id="zsMin" aria-label="Minute"><option value="0">:00</option><option value="15">:15</option><option value="30">:30</option><option value="45">:45</option></select></label>
           <span class="tcc-mini" style="align-self:center;">Eastern Time</span>
         </div>
-        <label class="zs-row"><input type="checkbox" id="zsMail" checked> <span>Email me a summary after each run (from attendance@)</span></label>
+        <label class="zs-row"><input type="checkbox" class="aps-switch" role="switch" id="zsMail" checked> <span>Email me a summary after each run (from attendance@)</span></label>
         <div class="tcc-btns"><button type="button" class="gtr-btn primary" id="zsSave">💾 Save schedule</button></div>
         <div id="zsMsg" class="tcc-msg" style="display:none;" role="status" aria-live="polite"></div>
         <div id="zsStatus" class="zh-conn" style="margin-top:12px;"></div>
@@ -4857,12 +4868,79 @@ NO</textarea>
           return function () {
             if (arguments.length === 0 && APS_BATCHABLE_[prop]) { apsBatch_(prop, h); return; } // r83: grouped with the other small calls of this moment
             var args = Array.prototype.slice.call(arguments);
+            var act = apsActStart_(prop, args); // r175: confirmation + double-submit guard for a user's own save / submit / … click
+            if (act === false) return; // the same request is already on its way
             args.unshift(apsSessionToken);
-            return fn.apply(target, args);
+            if (!act) return fn.apply(target, args);
+            var t2 = target.withSuccessHandler(function (res, u) { apsActEnd_(act); var seq = apsToastSeq_; if (typeof h.s === 'function') h.s(res, u); apsActOk_(act, res, seq); })
+              .withFailureHandler(function (err, u) { apsActEnd_(act); if (apsIsSessionExpiredError_(err)) { apsHandleSessionExpired_(); return; } if (typeof h.f === 'function') h.f(err, u); else showToast(err && err.message || String(err), true); });
+            return t2[prop].apply(t2, args);
           };
         }
       });
     }
+    /* r175 — APS UX STANDARD (global, applies to every feature, today's and future ones):
+     *  • After a SUCCESSFUL save / submit / confirm / update / send / … that the user started with a click, show a confirmation —
+     *    unless the feature already showed its own message. Never on failure (the feature's error message is kept).
+     *  • While the request is on its way the clicked button is busy (disabled, aria-busy) and the same request is not sent twice.
+     *  • English or Tamil, following the language switch. No extra server call: only the call the feature already makes.
+     *  A feature with its own wording calls apsSuccess_(english, tamil). Background / timer calls and navigation are never touched. */
+    var APS_ACT_RE_ = /^(save|submit|set|update|create|add|delete|remove|approve|reject|assign|reassign|unassign|send|request|register|apply|confirm|complete|report|mark|record|change|cancel|restore|reset|upload|import|move|post|reply|close|reopen|bulk|resend|retry|force|enroll|unenroll|withdraw|publish|archive|override|run|trigger|toggle|enable|disable|link|unlink|map|unmap|clear|rename|edit|accept|decline|grant|revoke|release|schedule|start|stop|end|finish|book|join|leave|rate|vote|like|upvote|flag)/i;
+    var APS_ACT_SKIP_ = /^(set(Presence|LastSeen|Heartbeat|UiPref|ViewPref|MyCountry|ClientLang)|record(Heartbeat|Presence|View|Activity|ClientError|Perf|Kahoot)|mark(Notice|Seen|Read|Viewed|Kahoot)|report(ClientError|Perf)|join|leave|start(Session|Poll)|stop(Poll))/i;
+    var apsLastClick_ = { el: null, at: 0 }, apsActInflight_ = {};
+    document.addEventListener('click', function (e) {
+      var b = e.target && e.target.closest ? e.target.closest('button, [role="button"], [role="switch"], input[type="button"], input[type="submit"], input.aps-switch') : null;
+      if (!b || b.closest('.view-tabs, [role="tablist"], .cls-subtabs') || b.matches('[role="tab"], .aps-help-btn')) { apsLastClick_ = { el: null, at: 0 }; return; }
+      apsLastClick_ = { el: b, at: Date.now() };
+    }, true);
+    function apsActStart_(fn, args) {
+      if (!APS_ACT_RE_.test(fn) || APS_ACT_SKIP_.test(fn)) return null;
+      var c = apsLastClick_; if (!c.el || Date.now() - c.at > 1500) return null; // only an action the user just clicked
+      var key; try { key = fn + '|' + JSON.stringify(args); } catch (e) { key = fn + '|' + Math.random(); }
+      if (apsActInflight_[key]) return false;
+      apsActInflight_[key] = 1;
+      var el = c.el, busy = el.tagName === 'BUTTON' && el.getAttribute('role') !== 'switch' && !el.disabled;
+      if (busy) { el.disabled = true; el.setAttribute('aria-busy', 'true'); }
+      return { fn: fn, key: key, el: el, busy: busy };
+    }
+    function apsActEnd_(a) {
+      delete apsActInflight_[a.key];
+      if (a.busy && a.el.getAttribute('aria-busy') === 'true') { a.el.disabled = false; a.el.removeAttribute('aria-busy'); }
+    }
+    function apsLangTa_() { try { return !!(window.apsLang && window.apsLang.get && window.apsLang.get() === 'ta'); } catch (e) { return false; } }
+    /** One confirmation style for the whole dashboard: green toast, English or Tamil. */
+    function apsSuccess_(en, ta) { showToast('✓ ' + (apsLangTa_() && ta ? ta : en), false, true); }
+    var APS_OK_MSG_ = [
+      [/^(send|resend|post|reply)/i, 'Sent successfully.', 'வெற்றிகரமாக அனுப்பப்பட்டது.'],
+      [/^(delete|remove|unassign|unenroll|unlink|unmap|clear|withdraw)/i, 'Removed successfully.', 'வெற்றிகரமாக நீக்கப்பட்டது.'],
+      [/^(approve|accept|grant)/i, 'Approved successfully.', 'வெற்றிகரமாக அங்கீகரிக்கப்பட்டது.'],
+      [/^(reject|decline|revoke)/i, 'Rejected successfully.', 'வெற்றிகரமாக நிராகரிக்கப்பட்டது.'],
+      [/^(submit|request|register|apply|report|book|enroll|rate|vote|like|upvote|flag)/i, 'Submitted successfully.', 'வெற்றிகரமாக சமர்ப்பிக்கப்பட்டது.'],
+      [/^(assign|reassign)/i, 'Assigned successfully.', 'வெற்றிகரமாக ஒதுக்கப்பட்டது.'],
+      [/^confirm/i, 'Confirmed successfully.', 'வெற்றிகரமாக உறுதிப்படுத்தப்பட்டது.'],
+      [/^cancel/i, 'Cancelled successfully.', 'வெற்றிகரமாக ரத்து செய்யப்பட்டது.'],
+      [/^(run|trigger|force|retry|complete|finish|start|stop|end|close|reopen|restore|reset|archive|release|publish|schedule)/i, 'Done successfully.', 'வெற்றிகரமாக முடிந்தது.'],
+      [/./, 'Saved successfully.', 'வெற்றிகரமாக சேமிக்கப்பட்டது.']];
+    function apsActOk_(a, res, seq) {
+      if (res && typeof res === 'object' && (res.ok === false || res.success === false || res.error || res.err)) return; // the feature reported a problem in its answer
+      setTimeout(function () {
+        if (apsToastSeq_ !== seq) return; // the feature already confirmed (or warned) in its own words
+        for (var i = 0; i < APS_OK_MSG_.length; i++) if (APS_OK_MSG_[i][0].test(a.fn)) { apsSuccess_(APS_OK_MSG_[i][1], APS_OK_MSG_[i][2]); return; }
+      }, 80);
+    }
+    /** Binary settings are ON/OFF switches (input.aps-switch, role="switch"): the visible ON / OFF word next to each one. */
+    function apsSwitchState_(i) {
+      if (!i || i.hasAttribute('data-no-state')) return;
+      var s = i.nextElementSibling;
+      if (!s || !s.classList || !s.classList.contains('aps-sw-state')) { s = document.createElement('span'); s.className = 'aps-sw-state'; s.setAttribute('aria-hidden', 'true'); i.insertAdjacentElement('afterend', s); }
+      s.textContent = i.checked ? 'ON' : 'OFF'; s.classList.toggle('on', !!i.checked);
+    }
+    function apsSwitchScan_(root) { (root && root.querySelectorAll ? root : document).querySelectorAll('input.aps-switch').forEach(apsSwitchState_); }
+    document.addEventListener('change', function (e) { if (e.target && e.target.classList && e.target.classList.contains('aps-switch')) apsSwitchState_(e.target); }, true);
+    try { new MutationObserver(function (ms) { ms.forEach(function (m) { m.addedNodes.forEach(function (n) { if (n.nodeType === 1) { if (n.matches && n.matches('input.aps-switch')) apsSwitchState_(n); else if (n.querySelector && n.querySelector('input.aps-switch')) apsSwitchScan_(n); } }); }); })
+      .observe(document.documentElement, { childList: true, subtree: true }); } catch (eMo) { /* older browser: the switch itself still shows its state */ }
+    document.addEventListener('DOMContentLoaded', function () { apsSwitchScan_(document); });
+
     /* r83 — PERFORMANCE: small read-only calls fired in the same moment (sign-in, Refresh, Force Sync) travel as ONE
      * google.script.run call (getStartupBundle in Code.gs runs each one exactly as before, with its own checks); each
      * result / error still goes to its own handler. A single call, or a failed bundle, falls back to the normal call. */
@@ -5667,11 +5745,14 @@ NO</textarea>
       if (friendly && friendly !== msg) { try { console.warn('[APS] technical error detail:', raw); } catch (e) { /* no console */ } return friendly; }
       return msg;
     }
-    function showToast(message, isWarning) {
+    var apsToastSeq_ = 0; // r175: lets the global confirmation see whether a feature already showed its own message
+    function showToast(message, isWarning, isOk) {
       var el = document.getElementById('toast');
+      apsToastSeq_++;
       if (isWarning) message = apsFriendlyError_(message);
       el.textContent = message;
       el.classList.toggle('warn', !!isWarning);
+      el.classList.toggle('ok', !isWarning && !!isOk);
       el.classList.add('show');
       if (toastTimer) clearTimeout(toastTimer);
       toastTimer = setTimeout(function () { el.classList.remove('show'); }, Math.min(9000, (isWarning ? 4200 : 3200) + Math.max(0, String(message).length - 80) * 35)); // long guidance stays readable
@@ -7274,8 +7355,8 @@ NO</textarea>
       zhEl_('zmSampleName').textContent = zm.sampleName ? '— ' + zm.sampleName : '';
       var s = zm.settings || {};
       zhEl_('zmMatch').innerHTML = '<b>Match key:</b> ' + escapeHtml(d.matchField ? d.matchField.label + ' (' + d.matchField.api + ')' : 'not found') + ' = the student’s APS email — compared without capitals, spaces or invisible characters (AADHAN_APS3319@… matches aadhan_aps3319@…). Only an exactly-one match is updated; nothing is created.' +
-        '<label><input type="checkbox" id="zmSearch"' + (s.searchFallback ? ' checked' : '') + '> <span>If a student is not in Zoho’s full list, look them up with Zoho search (up to <input type="number" id="zmMax" min="0" max="500" value="' + (s.searchMax || 0) + '" aria-label="Maximum searches per run"> per run)</span></label>' +
-        '<label><input type="checkbox" id="zmOther"' + (s.otherEmailFields ? ' checked' : '') + '> <span>Also match by any other Zoho email field (e.g. Email) when Student APS Email Address is blank or different — the match field is then filled with the APS email</span></label>';
+        '<label><input type="checkbox" class="aps-switch" role="switch" id="zmSearch"' + (s.searchFallback ? ' checked' : '') + '> <span>If a student is not in Zoho’s full list, look them up with Zoho search (up to <input type="number" id="zmMax" min="0" max="500" value="' + (s.searchMax || 0) + '" aria-label="Maximum searches per run"> per run)</span></label>' +
+        '<label><input type="checkbox" class="aps-switch" role="switch" id="zmOther"' + (s.otherEmailFields ? ' checked' : '') + '> <span>Also match by any other Zoho email field (e.g. Email) when Student APS Email Address is blank or different — the match field is then filled with the APS email</span></label>';
       var writable = d.fields.filter(function (f) { return f.writable; }), locked = d.fields.filter(function (f) { return !f.writable; });
       var used = {}; zm.rows.forEach(function (r) { if (r.zohoApi) used[r.zohoApi] = (used[r.zohoApi] || 0) + 1; });
       var groups = {}; d.sources.forEach(function (x) { (groups[x.group] = groups[x.group] || []).push(x); });
@@ -7292,7 +7373,7 @@ NO</textarea>
         var msel = '<select data-zm="mode" data-i="' + i + '" aria-label="If Zoho already has a value">' + Object.keys(d.modes).map(function (k) { return '<option value="' + k + '"' + (k === r.mode ? ' selected' : '') + '>' + escapeHtml(d.modes[k]) + '</option>'; }).join('') + '</select>';
         var dl = f && f.picklist.length ? '<datalist id="zmDl' + i + '">' + f.picklist.map(function (p) { return '<option value="' + escapeHtml(p) + '">'; }).join('') + '</datalist>' : '';
         var dv = '<input type="text" data-zm="defaultValue" data-i="' + i + '" value="' + escapeHtml(r.defaultValue || '') + '" maxlength="255" placeholder="' + (r.source === 'FIXED' ? 'value to send (required)' : 'used when blank') + '"' + (dl ? ' list="zmDl' + i + '"' : '') + ' aria-label="Default value">' + dl;
-        return '<tr class="' + (r.enabled ? '' : 'zm-off') + (bad ? ' zm-bad' : '') + '"><td data-l="On"><input type="checkbox" data-zm="enabled" data-i="' + i + '"' + (r.enabled ? ' checked' : '') + ' aria-label="Use this row"></td>' +
+        return '<tr class="' + (r.enabled ? '' : 'zm-off') + (bad ? ' zm-bad' : '') + '"><td data-l="On"><input type="checkbox" class="aps-switch" role="switch" data-zm="enabled" data-i="' + i + '"' + (r.enabled ? ' checked' : '') + ' aria-label="Use this row"></td>' +
           '<td data-l="Zoho CRM field">' + fsel + '</td><td data-l="APS Dashboard value">' + ssel + '</td><td data-l="Transform">' + tsel + '</td><td data-l="If Zoho already has a value">' + msel + '</td>' +
           '<td data-l="Default value">' + dv + '</td><td data-l="Preview" class="zm-prev">' + zmPreview_(r) + '</td><td data-l=""><button type="button" class="zm-del" data-zm-del="' + i + '" aria-label="Remove this row" title="Remove this row">🗑</button></td></tr>';
       }).join('') || '<tr><td colspan="8">No fields mapped — press ➕ Add field or ↺ Recommended mapping.</td></tr>';
@@ -8832,7 +8913,7 @@ NO</textarea>
         (last ? '<span>Last run: <b>' + escapeHtml(last.startedAt) + '</b> (' + escapeHtml(last.label) + ', ' + escapeHtml(String(last.result || '').toLowerCase()) + ')</span>' : '<span>No run yet</span>') + '</div></div>';
       if (email) {
         html += '<label class="am-switch ta-switch" data-tooltip="Admin / Super Admin. ON: eligible teachers get the Tamil appreciation email from attendance@ every Wednesday. OFF: nothing goes to teachers — the admin gets a [PREVIEW] report instead.">' +
-          '<input type="checkbox" id="taEmailsSwitch"' + (d.emailsOn ? ' checked' : '') + (d.canEdit ? '' : ' disabled') + '> Teacher emails are <span>' + (d.emailsOn ? 'ON' : 'OFF (preview only)') + '</span></label>';
+          '<input type="checkbox" class="aps-switch" role="switch" data-no-state id="taEmailsSwitch"' + (d.emailsOn ? ' checked' : '') + (d.canEdit ? '' : ' disabled') + '> Teacher emails are <span>' + (d.emailsOn ? 'ON' : 'OFF (preview only)') + '</span></label>';
       }
       taEl_('taStatus').innerHTML = html;
       ['taPreviewBtn', 'taRunBtn', 'taRetryBtn'].forEach(function (id) { var b = taEl_(id); if (b) b.style.display = d.canEdit ? '' : 'none'; });
@@ -9081,7 +9162,7 @@ NO</textarea>
       box.innerHTML = '<h3 class="am-h" style="margin-top:0;">🧑‍🏫 Grading Help Team report — work pending grading more than ' + c.days + ' days</h3>' +
         '<p class="tcc-sub">' + escapeHtml(d.schedule) + ', one email from donotreply@ listing student work that was <b>turned in</b> more than ' + c.days + ' days ago and is still <b>not graded / not returned</b>, grouped by class with an <b>Open Google Classroom</b> button and an <b>Open assignment</b> link. No email when nothing is pending. Uses the daily Google Classroom sync (no extra Classroom calls). It never grades or returns anything and never emails students, parents or teachers.</p>' +
         (d.mailReady ? '' : '<div class="gtr-msg-block warn">The donotreply@ mail profile is not configured — the report cannot be emailed yet.</div>') +
-        '<label class="am-switch" data-tooltip="Admin / Super Admin. OFF: the Tuesday report is not sent (Preview and Send now still work)."><input type="checkbox" id="mhgEnabled"' + (c.enabled ? ' checked' : '') + '> Weekly report is <span>' + (c.enabled ? 'ON' : 'OFF') + '</span></label>' +
+        '<label class="am-switch" data-tooltip="Admin / Super Admin. OFF: the Tuesday report is not sent (Preview and Send now still work)."><input type="checkbox" class="aps-switch" role="switch" id="mhgEnabled"' + (c.enabled ? ' checked' : '') + '> Weekly report is <span>' + (c.enabled ? 'ON' : 'OFF') + '</span></label>' +
         '<div class="ta-cfg-grid" style="margin-top:10px;">' +
         '<label data-tooltip="A submission is listed when it was turned in MORE than this many days ago (21 = 22 days or older).">Pending more than (days)<input type="number" id="mhgDays" min="7" max="120" value="' + c.days + '"></label>' +
         '<label data-tooltip="Up to this many rows are shown in the email (oldest first); the full list is attached as a CSV file.">Rows in the email<input type="number" id="mhgMax" min="50" max="1000" value="' + c.maxRowsInEmail + '"></label>' +
@@ -11770,13 +11851,13 @@ NO</textarea>
         (em.configured ? '' : '<br>Ticket emails are <b>not configured</b>. Credentials are never entered here: add them as Script Properties (Project Settings) — see the help guide §11B.') + (em.note ? '<br>' + tkEsc_(em.note) : '') + '</div>' +
         '<div style="overflow-x:auto;margin-top:12px;"><table class="tk-table"><thead><tr><th>On</th><th>Type</th><th>Student</th><th>Teacher · HM · VP</th><th>Also assign (emails, comma-separated)</th></tr></thead><tbody>' +
         s.types.map(function (x) {
-          return '<tr><td><input type="checkbox" data-tk-en="' + tkEsc_(x.type) + '"' + (x.enabled ? ' checked' : '') + ' aria-label="Enable ' + tkEsc_(x.type) + '"></td><td><b>' + x.icon + ' ' + tkEsc_(x.type) + '</b></td><td>' + (x.studentRequired ? 'Required' : 'Optional') + '</td>' +
-            '<td>' + (x.chainLocked ? '✔ always' : '<input type="checkbox" data-tk-chain="' + tkEsc_(x.type) + '"' + (x.chain ? ' checked' : '') + ' aria-label="Teacher HM VP for ' + tkEsc_(x.type) + '">') + '</td>' +
+          return '<tr><td><input type="checkbox" class="aps-switch" role="switch" data-tk-en="' + tkEsc_(x.type) + '"' + (x.enabled ? ' checked' : '') + ' aria-label="Enable ' + tkEsc_(x.type) + '"></td><td><b>' + x.icon + ' ' + tkEsc_(x.type) + '</b></td><td>' + (x.studentRequired ? 'Required' : 'Optional') + '</td>' +
+            '<td>' + (x.chainLocked ? '✔ always' : '<input type="checkbox" class="aps-switch" role="switch" data-tk-chain="' + tkEsc_(x.type) + '"' + (x.chain ? ' checked' : '') + ' aria-label="Teacher HM VP for ' + tkEsc_(x.type) + '">') + '</td>' +
             '<td><input type="text" data-tk-emails="' + tkEsc_(x.type) + '" value="' + tkEsc_(x.emails.join(', ')) + '" style="width:100%;min-width:220px;" aria-label="Department emails for ' + tkEsc_(x.type) + '"></td></tr>';
         }).join('') + '</tbody></table></div>' +
         '<div class="tk-row" style="margin-top:12px;"><div class="tk-field" style="margin:0;"><label for="tkSCc">Admin CC (every email)</label><input type="email" id="tkSCc" value="' + tkEsc_(s.adminCc) + '"></div>' +
         '<div class="tk-field" style="margin:0;"><label for="tkSPri">Default priority</label><select id="tkSPri">' + s.priorities.map(function (p) { return '<option' + (p === s.defaultPriority ? ' selected' : '') + '>' + p + '</option>'; }).join('') + '</select></div></div>' +
-        '<div class="tk-field"><label>Email notifications</label><div class="tk-row">' + s.events.map(function (e) { return '<label class="tk-meta"><input type="checkbox" data-tk-notify="' + e + '"' + (s.notify[e] !== false ? ' checked' : '') + '> ' + e.replace(/_/g, ' ').toLowerCase() + '</label>'; }).join('') + '</div></div>' +
+        '<div class="tk-field"><label>Email notifications</label><div class="tk-row">' + s.events.map(function (e) { return '<label class="tk-meta"><input type="checkbox" class="aps-switch" role="switch" data-tk-notify="' + e + '"' + (s.notify[e] !== false ? ' checked' : '') + '> ' + e.replace(/_/g, ' ').toLowerCase() + '</label>'; }).join('') + '</div></div>' +
         '<div class="tk-meta" style="margin-top:8px;">Statuses: ' + s.statuses.join(' → ') + ' · Priorities: ' + s.priorities.join(', ') + '</div>' +
         '<div class="tk-row" style="margin-top:12px;"><button type="button" class="gtr-btn primary" id="tkSSave" data-tooltip="Save ticket settings (audited).">Save settings</button></div><div id="tkSMsg"></div>';
     }
@@ -12213,6 +12294,24 @@ NO</textarea>
     function availTeacherMode_() { return !!currentUser && currentUser.role === 'teacher'; }
     var availNaCourse_ = null;
     /** r102: "Before you confirm your unavailability…" — student count from the class data already loaded (no server call). */
+    /** r175: "நன்றி <name> ஆசிரியரே! 🙏 …" — the teacher's Tamil name when the data has one, else their display name; the class date
+     *  from this week's key (WK-<Friday>) and the class day in the class name. Only data already on the page — no server call. */
+    function availThanksTa_(courseId) {
+      var c = (allCourses || []).filter(function (x) { return String(x.id) === String(courseId); })[0] || {};
+      var me = currentUser || {};
+      var name = String(me.tamilName || me.nameTa || me.name || me.displayName || me.email || '').replace(/\s*[-–—|:]?\s*[(\[]?\s*\b(TTS|TCS)\b\s*[)\]]?\s*$/i, '').trim();
+      var when = '';
+      var m = /^WK-(\d{4})-(\d{2})-(\d{2})$/.exec(String(weeklyPanelData && weeklyPanelData.weekId || ''));
+      var day = /\|\s*(FRI|SAT|SUN)\b/i.exec(String(c.name || ''));
+      if (m) {
+        var d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3] + (day ? { FRI: 0, SAT: 1, SUN: 2 }[day[1].toUpperCase()] : 0)));
+        var mon = ['ஜனவரி', 'பிப்ரவரி', 'மார்ச்', 'ஏப்ரல்', 'மே', 'ஜூன்', 'ஜூலை', 'ஆகஸ்ட்', 'செப்டம்பர்', 'அக்டோபர்', 'நவம்பர்', 'டிசம்பர்'][d.getUTCMonth()];
+        when = mon + ' ' + d.getUTCDate() + ', ' + d.getUTCFullYear();
+      }
+      return 'நன்றி ' + (name || '') + ' ஆசிரியரே! 🙏\n' +
+        (when ? when + ' அன்று நடைபெறும் வகுப்பை' : 'இந்த வாரம் நடைபெறும் வகுப்பை') + ' நடத்துவதற்கான உங்கள் இருப்பை உறுதிப்படுத்தியுள்ளீர்கள்.\n' +
+        'மாணவர்களுக்காக உங்கள் நேரத்தையும் அர்ப்பணிப்பையும் வழங்கியதற்கு மிக்க நன்றி!';
+    }
     /** r173: true when this viewer may only choose Parent-Teacher Arranged / Need HM Support for the class (server list; the server enforces it). */
     function availTeacherArrangeOnly_(courseId) {
       var l = weeklyPanelData && weeklyPanelData.teacherArrangeOnly;
@@ -12262,7 +12361,8 @@ NO</textarea>
         if (status === 'confirmed') message = 'Marked as available — confirmed.';
         else if (status === 'not_available') message = 'Marked as not available. Arrangement saved.';
         else if (status === 'pending') message = 'Availability reset to No Response Yet.';
-        showToast(message);
+        if (status === 'confirmed' && availTeacherMode_()) showToast(availThanksTa_(courseId), false, true); // r175: Tamil thank-you to the teacher
+        else showToast((status === 'pending' ? '' : '✓ ') + message, false, status !== 'pending');
         if (done) done(true);
         // r102: update this card from the saved row the server returned (no extra getWeeklyPanelData call); fall back to a reload if it is missing.
         var row = weeklyPanelData && saved && saved.status ? (weeklyPanelData.availability || []).filter(function (r) { return String(r.courseId) === String(courseId); })[0] : null;
@@ -12645,17 +12745,17 @@ NO</textarea>
       ['classRedMissingPct', 'Class 🔴 when missing ≥ (%)'], ['classRedUngraded', 'Class 🔴 when overdue ungraded ≥'], ['classRedRepeatStudents', 'Class 🔴 when students with repeated missing ≥'], ['assignmentRedPct', 'Assignment 🔴 when issues ≥ (%)'],
       ['lookbackDays', 'Default view: due in the last (days)'], ['aheadDays', 'Default view: due in the next (days)'], ['maxEmailsPerRun', 'Max emails per hourly run']];
     function amAdminHtml_(a) {
-      var c = a.config, chk = function (id, on, label, tip) { return '<label class="chk"' + (tip ? ' data-tooltip="' + escapeHtml(tip) + '"' : '') + '><input type="checkbox" id="' + id + '"' + (on ? ' checked' : '') + '> ' + escapeHtml(label) + '</label>'; };
+      var c = a.config, chk = function (id, on, label, tip) { return '<label class="chk"' + (tip ? ' data-tooltip="' + escapeHtml(tip) + '"' : '') + '><input type="checkbox" class="aps-switch" role="switch" id="' + id + '"' + (on ? ' checked' : '') + '> ' + escapeHtml(label) + '</label>'; };
       var ls = a.lastSync || {};
       var types = c.types.map(function (t, i) {
         return '<tr data-am-type="' + i + '"><td><input type="text" class="am-t-code" value="' + escapeHtml(t.code) + '" maxlength="12" aria-label="Type code" style="width:80px;"></td><td><input type="text" class="am-t-label" value="' + escapeHtml(t.label) + '" maxlength="40" aria-label="Label"></td>' +
-          '<td><input type="text" class="am-t-pat" value="' + escapeHtml(t.patterns.join(', ')) + '" aria-label="Title starts with"></td><td><input type="checkbox" class="am-t-mon"' + (t.monitor ? ' checked' : '') + ' aria-label="Monitor"></td>' +
-          '<td><input type="checkbox" class="am-t-mis"' + (t.missing ? ' checked' : '') + ' aria-label="Missing monitoring"></td><td><input type="checkbox" class="am-t-grd"' + (t.grading ? ' checked' : '') + ' aria-label="Grading monitoring"></td>' +
+          '<td><input type="text" class="am-t-pat" value="' + escapeHtml(t.patterns.join(', ')) + '" aria-label="Title starts with"></td><td><input type="checkbox" role="switch" class="aps-switch am-t-mon"' + (t.monitor ? ' checked' : '') + ' aria-label="Monitor"></td>' +
+          '<td><input type="checkbox" role="switch" class="aps-switch am-t-mis"' + (t.missing ? ' checked' : '') + ' aria-label="Missing monitoring"></td><td><input type="checkbox" role="switch" class="aps-switch am-t-grd"' + (t.grading ? ' checked' : '') + ' aria-label="Grading monitoring"></td>' +
           '<td><button type="button" class="gtr-btn" data-am-act="delType" data-i="' + i + '">Remove</button></td></tr>';
       }).join('');
       var typeOpts = '<option value="">— not monitored (UNCLASSIFIED) —</option>' + c.types.map(function (t) { return '<option value="' + escapeHtml(t.code) + '">' + escapeHtml(t.label + ' (' + t.code + ')') + '</option>'; }).join('');
       return '<section class="tcc-card"><h3 class="am-h" style="margin-top:0;">⚙️ Admin Control</h3>' +
-        '<label class="am-switch"><input type="checkbox" id="amCfgEnabled"' + (c.enabled ? ' checked' : '') + '> Assignment &amp; Grading Monitoring is <span id="amCfgEnabledTxt">' + (c.enabled ? 'ON' : 'OFF') + '</span></label>' +
+        '<label class="am-switch"><input type="checkbox" class="aps-switch" role="switch" data-no-state id="amCfgEnabled"' + (c.enabled ? ' checked' : '') + '> Assignment &amp; Grading Monitoring is <span id="amCfgEnabledTxt">' + (c.enabled ? 'ON' : 'OFF') + '</span></label>' +
         '<p class="tcc-sub" style="margin-top:8px;">OFF hides the tab and the home card for everyone except Admin / Super Admin and stops every email. Which roles see the tab: Admin Control → Access Control → 📚 Assignment Monitoring (class VP / HM always see their classes while it is ON).</p>' +
         '<div class="sub" style="font-size:12.5px;color:#5f6368;">Scheduler: <b>' + (a.scheduler ? 'installed (hourly)' : 'not installed — turns on automatically when an email channel is ON') + '</b> · donotreply@ mailbox: <b>' + (a.mailReady ? 'ready' : 'NOT configured') + '</b> · Last Google Classroom sync: <b>' + escapeHtml(ls.lastSync || '—') + ' ' + escapeHtml(ls.result || '') + '</b>' + (a.nextSync && a.nextSync.label ? ' · next: ' + escapeHtml(a.nextSync.label) : '') + '</div>' +
         '<div class="am-actions" style="margin-top:10px;"><button class="gtr-btn" type="button" data-am-act="sync" data-tooltip="Re-sync assignments and submissions from Google Classroom now (uses Google API quota; takes a minute or two).">↻ Sync Google Classroom now</button>' +

@@ -320,7 +320,7 @@ t('Teacher Availability report: Description Primary Teacher is never "Not Assign
   assert.ok(!m.attention.some(a => a.classroom.indexOf('MAZHALAI - CB') === 0 && a.name === 'Not Assigned'));
   const row = m.rows.find(x => x.email === TTS); assert.ok(row && row.classrooms.some(n => /^MAZHALAI - CB/.test(n)), 'listed with the class');
   // actual availability selection respected
-  F.G.setTeacherAvailabilityStatus(F.tok(TTS, 'teacher'), F.ids.MAZ, 'not_available', 'sub_teacher_arranged');
+  F.G.setTeacherAvailabilityStatus(F.tok(TTS, 'teacher'), F.ids.MAZ, 'not_available', 'parent_teacher_arranged'); // r173: a teacher may choose Parent-Teacher Arranged / Need HM Support only
   const m2 = F.G.ctaBuildReport_(new Date());
   const a2 = m2.attention.find(a => a.classroom.indexOf('MAZHALAI - CB') === 0);
   assert.strictEqual(a2.email, TTS); assert.strictEqual(a2.status, 'Not Available to Take Classes');

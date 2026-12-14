@@ -367,6 +367,8 @@ These steps happen only after §3–5:
 
 **v0.56.3 + Apps Script r165 (2026-12-11) — Kahoot progress for every role; Kahoot name APSID_<attempt no.>.** New read `getKahootProgress` (Azure answers it from the workbook copy): student own; Teacher own classes; HM/VP Access their classes; Admin / Super Admin / BOD every class. Kahoot name APS1132_1, _2 … (every Continue is a numbered attempt; stars still once per new day). **Deploy:** Apps Script (replace `Code.gs`, `Dashboard.html` → New version; AzureBridge.gs unchanged since r164), then push Azure (healthz 0.56.3). Nothing to set.
 
+**v0.57.9 + Apps Script r175 (2026-12-14) — APS UX standard.** Global success confirmations (English / Tamil), double-submit guard, Tamil thank-you for teacher "I'm Available", ON/OFF switches for binary settings. Dashboard.html only. **Deploy:** Apps Script `Dashboard.html` (+ r173 `Code.gs` if not yet) → New version → Manage deployments → new version; push Azure (healthz 0.57.9).
+
 **v0.57.8 + Apps Script r174 (2026-12-14) — reminder ON/OFF switch; button names.** Dashboard.html only. **Deploy:** Apps Script `Dashboard.html` (+ r173 `Code.gs` if not yet) → New version → Manage deployments → new version; push Azure (healthz 0.57.8).
 
 **v0.57.7 + Apps Script r173 (2026-12-14) — "Not Available" dialog for teachers.** Teachers choose Parent-Teacher Arranged or Need HM Support in the dialog (server-enforced). **Deploy:** Apps Script `Code.gs` + `Dashboard.html` → New version → Manage deployments → Web app → new version; push Azure (healthz 0.57.7). Then switch on the r166 reminder: Admin → Classes → Teacher Availability Report → "Send a test reminder to me" → check → turn the switch on (first send Tue 7 PM ET).

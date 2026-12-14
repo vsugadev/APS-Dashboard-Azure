@@ -1,14 +1,14 @@
 {
   "copiedAt": "2026-12-10T00:00:00.000Z",
-  "from": "APS-Classroom-Dashboard (release r174 = r173 + reminder ON/OFF switch, test button names; Code.gs, Dashboard.html, AzureBridge.gs)",
+  "from": "APS-Classroom-Dashboard (release r175 = r174 + APS UX standard: confirmations, double-submit guard, switches; Code.gs, Dashboard.html, AzureBridge.gs)",
   "files": {
     "Code.gs": {
       "bytes": 2169295,
       "md5": "67946360029a2c58a6edd8980de3b3c7"
     },
     "Dashboard.html": {
-      "bytes": 1546492,
-      "md5": "780aadb66c762f24e12e0cc3a81e366b"
+      "bytes": 1558387,
+      "md5": "6aa598233dca07063200b7ebbd5964bd"
     },
     "PdfLib.gs": {
       "bytes": 527280,
