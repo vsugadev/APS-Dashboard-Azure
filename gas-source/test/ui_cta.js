@@ -114,6 +114,18 @@ G.submitClassTeacherAvailability(tok('teacherb_aps102@avvaiyarpadasalai.org', 't
     await p.waitForFunction(() => /Test email sent to admin@aps.org/.test(document.getElementById('toast').textContent));
     assert.strictEqual(env.stats.mails.length, before + 1);
     assert.ok(/^\[TEST\]/.test(env.stats.mails[before].subject));
+    // r174: button names + the reminder ON/OFF switch (was a checkbox)
+    assert.strictEqual((await p.textContent('#ctaTestBtn')).trim(), 'Send Test Summary Email');
+    assert.strictEqual((await p.textContent('#ctaRemTest')).trim(), 'Send Test Reminder Email');
+    assert.strictEqual(await p.$$eval('#ctaRemBox input[type="checkbox"]', e => e.length), 0, 'no checkbox');
+    assert.strictEqual(await p.$eval('#ctaRemOn', e => e.getAttribute('role') + '|' + e.getAttribute('aria-checked') + '|' + e.tagName), 'switch|false|BUTTON');
+    assert.strictEqual((await p.textContent('#ctaRemOnLbl')).trim(), 'OFF');
+    await p.click('#ctaRemOn'); await p.waitForFunction(() => document.getElementById('ctaRemOnLbl').textContent === 'ON' && !document.getElementById('ctaRemOn').disabled);
+    assert.strictEqual(await p.$eval('#ctaRemOn', e => e.getAttribute('aria-checked')), 'true');
+    assert.strictEqual(String(G.PropertiesService.getScriptProperties().getProperty('APS_AVAIL_REMINDER_ENABLED')), 'true', 'saved ON on the server');
+    await p.focus('#ctaRemOn'); await p.keyboard.press('Space'); await p.waitForFunction(() => document.getElementById('ctaRemOnLbl').textContent === 'OFF' && !document.getElementById('ctaRemOn').disabled);
+    assert.notStrictEqual(String(G.PropertiesService.getScriptProperties().getProperty('APS_AVAIL_REMINDER_ENABLED')), 'true', 'saved OFF (keyboard)');
+    await p.$eval('#ctaRemBox', e => e.scrollIntoView()); await p.screenshot({ path: __dirname + '/r174_cta_reminder_switch.png' });
     await p.click('.aps-help-btn >> visible=true');
     assert.ok(/Teacher Availability/.test(await p.textContent('#apsHelpTitle')));
     assert.ok(env.stats.mails[before].htmlBody.includes('Open APS Dashboard') && !env.stats.mails[before].htmlBody.includes('Time-wise'));

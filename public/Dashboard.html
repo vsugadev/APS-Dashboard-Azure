@@ -4605,11 +4605,11 @@ NO</textarea>
     </section>
     <section class="cta-card" id="ctaReportCard" hidden>
       <div class="cta-head"><div><div class="cta-title">Weekly Class Teacher Availability</div><div class="cta-week">Upcoming Week: <b id="ctaRepWeek"></b></div></div>
-        <div class="gtr-btn-row" style="margin:0;"><button class="gtr-btn" type="button" id="ctaTestBtn" hidden>Send Test Email</button><button class="gtr-btn" type="button" id="ctaRefreshBtn">Refresh</button></div></div>
+        <div class="gtr-btn-row" style="margin:0;"><button class="gtr-btn" type="button" id="ctaTestBtn" hidden>Send Test Summary Email</button><button class="gtr-btn" type="button" id="ctaRefreshBtn">Refresh</button></div></div>
       <div class="gtr-msg-block info" id="ctaSchedNote" role="note" style="margin:0 0 10px;"></div>
       <!-- r166: Class Teacher Availability reminder (Admin only) -->
       <div class="ar-box" id="ctaRemBox" hidden><div class="ar-row"><div><b>📨 Reminder email to teachers whose availability is Not Set</b><div class="class-meta" id="ctaRemInfo"></div></div>
-        <label class="ar-sw"><input type="checkbox" id="ctaRemOn"> <span id="ctaRemOnLbl">Off</span></label><button class="gtr-btn" type="button" id="ctaRemTest">Send a test reminder to me</button></div>
+        <span class="ar-sw"><button type="button" role="switch" class="ac-sw" id="ctaRemOn" aria-checked="false" aria-label="Reminder email to teachers whose availability is Not Set" data-tooltip="OFF: no reminder emails. ON: reminders go Tue, Wed, Thu 7 PM ET and Fri 12 PM ET."></button> <b id="ctaRemOnLbl">OFF</b></span><button class="gtr-btn" type="button" id="ctaRemTest">Send Test Reminder Email</button></div>
         <div id="ctaRemOut" class="class-meta" role="status"></div></div>
       <div id="ctaTiles" class="cta-tiles"></div>
       <div class="exam-seg" id="ctaViews" role="tablist" aria-label="Report views" style="margin:10px 0;"></div>
@@ -15469,15 +15469,16 @@ NO</textarea>
     /* r166: availability reminder controls (Admin; the server checks the role again) */
     function ctaRemRender_(r) {
       var box = ctaEl_('ctaRemBox'); box.hidden = !r; if (!r) return;
-      ctaEl_('ctaRemOn').checked = !!r.enabled; ctaEl_('ctaRemOnLbl').textContent = r.enabled ? 'On' : 'Off';
+      ctaEl_('ctaRemOn').setAttribute('aria-checked', r.enabled ? 'true' : 'false'); ctaEl_('ctaRemOnLbl').textContent = r.enabled ? 'ON' : 'OFF'; // r174: ON/OFF switch
       var l = r.last;
       ctaEl_('ctaRemInfo').textContent = r.schedule + ' · from ' + r.from + ' · one email per teacher, only their Not Set classes' +
         (l ? ' · last run ' + l.at + ': sent ' + l.sent + ', skipped ' + l.skipped + (l.failed ? ', failed ' + l.failed : '') : ' · not run yet');
     }
     function ctaRemToggle_() {
-      var cb = ctaEl_('ctaRemOn'), on = cb.checked; cb.disabled = true;
+      var cb = ctaEl_('ctaRemOn'), on = cb.getAttribute('aria-checked') !== 'true'; cb.disabled = true; // r174: ON/OFF switch (was a checkbox)
+      cb.setAttribute('aria-checked', on ? 'true' : 'false'); ctaEl_('ctaRemOnLbl').textContent = on ? 'ON' : 'OFF';
       apsScriptRun.withSuccessHandler(function (r) { cb.disabled = false; if (cta.data) cta.data.reminder = r; ctaRemRender_(r); showToast('Availability reminder switched ' + (r.enabled ? 'ON' : 'OFF') + '.'); })
-        .withFailureHandler(function (err) { cb.disabled = false; cb.checked = !on; showToast(examErrMsg_(err), true); }).setAvailabilityReminderEnabled(on);
+        .withFailureHandler(function (err) { cb.disabled = false; cb.setAttribute('aria-checked', on ? 'false' : 'true'); ctaEl_('ctaRemOnLbl').textContent = on ? 'OFF' : 'ON'; showToast(examErrMsg_(err), true); }).setAvailabilityReminderEnabled(on);
     }
     function ctaRemTest_() {
       var b = ctaEl_('ctaRemTest'), out = ctaEl_('ctaRemOut'); b.disabled = true; out.textContent = 'Sending a test reminder to you…';
@@ -15505,7 +15506,7 @@ NO</textarea>
       ctaEl_('ctaSubmitBtn').addEventListener('click', ctaSubmit_);
       ctaEl_('ctaRefreshBtn').addEventListener('click', loadTeacherAvailabilityTab);
       ctaEl_('ctaTestBtn').addEventListener('click', ctaSendTest_);
-      ctaEl_('ctaRemOn').addEventListener('change', ctaRemToggle_); // r166
+      ctaEl_('ctaRemOn').addEventListener('click', ctaRemToggle_); // r166; r174: switch button
       ctaEl_('ctaRemTest').addEventListener('click', ctaRemTest_);
       ctaEl_('ctaSearch').addEventListener('input', ctaRenderPane_);
       ['ctaNilaiFilter', 'ctaTimeFilter', 'ctaStatusFilter'].forEach(function (id) { ctaEl_(id).addEventListener('change', ctaRenderPane_); });
@@ -18125,7 +18126,7 @@ NO</textarea>
         ctaView: {
           title: 'Teacher Availability Report',
           common: 'Class Teacher Availability for the UPCOMING class week only (Fri–Sun), for ACTIVE AY26-27 Google Classrooms. Each class is Available, Not Available (needs an alternative teacher) or Not Set (teacher has not answered — follow up). The class teacher is always the Primary Teacher named in the class’s Google Classroom Course Description — whatever their email looks like — so a class with a named Primary Teacher is never “Not Assigned”. Other Admin, HM, hidden staff, tts_ and excluded accounts are not listed as teachers. The report is emailed Tuesday to Friday at 6:00 PM EST.',
-          admin: 'Summary cards and the Grade-level table show how many classes are covered; the Not Available and Not Set tabs list who needs action. Complete List, Grade-wise and Time-wise show the teachers’ form answers. “Send Test Email” emails a [TEST] copy to you only.',
+          admin: 'Summary cards and the Grade-level table show how many classes are covered; the Not Available and Not Set tabs list who needs action. Complete List, Grade-wise and Time-wise show the teachers’ form answers. “Send Test Summary Email” emails a [TEST] copy of the summary to you only; “Send Test Reminder Email” sends you a sample teacher reminder.',
           hm: 'Summary cards, Grade-level table and the Not Available / Not Set follow-up lists for the upcoming week. Only an Admin can send a test email.',
           bod: 'Read-only: view the upcoming week’s availability report.',
           teacher: 'Choose your Status, the Nilai you can teach and your available class times, then Submit. Also confirm each of your classes in the “📅 Class Teacher Availability” box on the class card — that answer is what the weekly report counts.'
