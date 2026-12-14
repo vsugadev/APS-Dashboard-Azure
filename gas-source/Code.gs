@@ -5051,6 +5051,9 @@ var AVAILABILITY_ALTERNATIVE_LABELS = {
   // Teacher) — no separate check needed.
   on_call_assigned: 'Alternative: On-Call Assigned'
 };
+// r173: what a class's OWN teacher may choose when Not Available. Sub-Teacher / On-Call arrangements are made by the
+// HM / VP / Admin (server-enforced in setTeacherAvailabilityStatus; the dialog only offers these two).
+var AVAIL_TEACHER_ARRANGEMENTS_ = ['parent_teacher_arranged', 'need_hm_support'];
 
 /**
  * Returns a reliable, deterministic weekly key for "the current school
@@ -5259,6 +5262,8 @@ function setTeacherAvailabilityStatus(sessionToken, courseId, status, alternativ
     classAccessDenied_(viewer, course, 'change teacher availability');
     throw new Error("Only this class's own teacher (or an admin/headmaster) can update availability.");
   }
+  if (!isStaff && status === AVAILABILITY_STATUS.NOT_AVAILABLE && AVAIL_TEACHER_ARRANGEMENTS_.indexOf(alternative) === -1) // r173
+    throw new Error('As the class teacher, please choose Parent-Teacher Arranged or Need HM Support. Sub-Teacher and On-Call arrangements are made by your HM / VP.');
 
   var weekId = getCurrentWeekId_();
   var effectiveStatus = status === AVAILABILITY_STATUS.PENDING ? AVAILABILITY_STATUS.PENDING : status;
@@ -5438,6 +5443,11 @@ function getWeeklyPanelData(sessionToken) {
 
   result.availability = buildAvailabilityBoard_(ctx.courses, weekId);
   try { slMarkAvailability_(result.availability, ctx.courses, weekId); } catch (eSL) { /* informational */ } // r110
+  if (ctx.role === 'teacher') { // r173: classes where this teacher may only choose Parent-Teacher Arranged / Need HM Support
+    var vw173 = { email: session.email, role: session.role };
+    result.teacherArrangeOnly = ctx.courses.filter(function (c) { return !isAdminOrHmForCourse_(vw173, c) && !classSupportElevated_(vw173, c); })
+      .map(function (c) { return String(c.id); });
+  }
   // Seed the lightweight realtime availability cache from the authoritative Sheet
   // once per weekly-panel load; subsequent 2-second polls read only Script Properties.
   try { updateTeacherAvailabilityRealtimeCache_(weekId, result.availability); } catch (eRt) { console.warn('[Storage] availability overlay not saved: ' + (eRt && eRt.message)); } // r103: display-only overlay

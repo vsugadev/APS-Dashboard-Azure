@@ -47,7 +47,10 @@ const tests = []; const t = (n, fn) => tests.push([n, fn]);
     const txt = await p.textContent('#availNaOverlay');
     ['Before you confirm your unavailability', 'You have ' + studentCount + ' students in your class this week.', 'Parent Teacher', 'WhatsApp', 'VP and HM', 'Thank you for helping us make the class coverage process easier.']
       .forEach(x => assert.ok(txt.includes(x), x));
-    assert.deepStrictEqual(await p.$$eval('#availNaOverlay button', b => b.map(x => x.textContent.trim())), ['Go Back', 'Confirm – I’m Not Available']);
+    // r173: the class's own teacher chooses in the dialog — only Parent-Teacher Arranged / Need HM Support
+    assert.deepStrictEqual(await p.$$eval('#availNaOverlay button', b => b.filter(x => x.offsetParent !== null).map(x => x.textContent.trim().split(/(?<=Arranged|Support)/)[0])),
+      ['🔵 Parent-Teacher Arranged', '🔴 Need HM Support', 'Go Back']);
+    assert.ok(!(await p.textContent('#availNaOverlay')).includes('Sub-Teacher') && !(await p.textContent('#availNaOverlay')).includes('On-Call'));
     assert.deepStrictEqual(after(n), [], 'no API call to open the popup');
     await p.screenshot({ path: __dirname + '/r102_avail_popup.png' });
   });
@@ -60,15 +63,17 @@ const tests = []; const t = (n, fn) => tests.push([n, fn]);
     assert.deepStrictEqual(after(n), []);
     assert.strictEqual(G.getWeeklyPanelData(TK).availability.find(r => String(r.courseId) === String(ID.EA)).status, 'pending');
   });
-  t('AC8: a failed save keeps both buttons, no Reset', async () => {
-    await p.click(card + ' [data-avail-no]'); await p.click('#availNaConfirm');
-    await p.waitForSelector(card + ' [data-avail-alt]');
-    failNext = true; await p.click(card + ' [data-avail-alt][data-alt-key="parent_teacher_arranged"]'); await p.waitForTimeout(400);
+  t('AC8: a failed save keeps both buttons, no Reset (r173: the dialog stays open with the reason)', async () => {
+    await p.click(card + ' [data-avail-no]'); await p.waitForSelector('#availNaOverlay.open');
+    failNext = true; await p.click('#availNaPta'); await p.waitForTimeout(400);
+    assert.ok(await p.$('#availNaOverlay.open'), 'dialog stays open');
+    assert.ok(/try again/.test(await p.textContent('#availNaErr')));
+    await p.click('#availNaBack');
     const b = await btns(p);
     assert.ok(b.includes('🔴 Click to Confirm – I’m Not Available') && b.some(x => /I’m Available/.test(x)) && !b.includes('Reset the Availability'), JSON.stringify(b));
   });
-  t('AC4: Confirm → existing arrangement choices → saved → only "Reset the Availability"; card updated locally (no reload call)', async () => {
-    await p.click(card + ' [data-avail-alt][data-alt-key="parent_teacher_arranged"]');
+  t('AC4 (r173): dialog choice Parent-Teacher Arranged → saved → only "Reset the Availability"; card updated locally (no reload call)', async () => {
+    await p.click(card + ' [data-avail-no]'); await p.waitForSelector('#availNaOverlay.open'); await p.click('#availNaPta');
     const n = calls.length; await p.waitForTimeout(500);
     const saved = calls.filter(c => c[0] === 'setTeacherAvailabilityStatus').pop();
     assert.strictEqual(saved[1][2], 'not_available'); assert.strictEqual(saved[1][3], 'parent_teacher_arranged');
@@ -109,6 +114,19 @@ const tests = []; const t = (n, fn) => tests.push([n, fn]);
     assert.ok(await B.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
     await B.page.screenshot({ path: __dirname + '/r102_avail_popup_phone.png' });
     assert.deepStrictEqual(B.errors, []); await B.ctx.close();
+  });
+  t('r173: Need HM Support from the dialog saves; a forged Sub-Teacher / On-Call choice from the teacher is refused by the server', async () => {
+    G.setTeacherAvailabilityStatus(TK, ID.EA, 'pending', '');
+    const C = await open(TK); const q = C.page; await q.waitForSelector(card + ' [data-avail-no]');
+    await q.click(card + ' [data-avail-no]'); await q.waitForSelector('#availNaOverlay.open'); await q.click('#availNaHm'); await q.waitForTimeout(500);
+    assert.ok(!(await q.$('#availNaOverlay.open')));
+    assert.ok((await q.textContent(card)).includes('Need HM Support'));
+    assert.strictEqual(G.getWeeklyPanelData(TK).availability.find(r => String(r.courseId) === String(ID.EA)).alternative, 'need_hm_support');
+    for (const alt of ['sub_teacher_arranged', 'on_call_assigned']) assert.throws(() => G.setTeacherAvailabilityStatus(TK, ID.EA, 'not_available', alt), /Parent-Teacher Arranged or Need HM Support/);
+    assert.ok(G.getWeeklyPanelData(TK).teacherArrangeOnly.includes(String(ID.EA)));
+    G.setTeacherAvailabilityStatus(F.tk.hm, ID.EA, 'not_available', 'sub_teacher_arranged'); // HM still can
+    assert.strictEqual(G.getWeeklyPanelData(TK).availability.find(r => String(r.courseId) === String(ID.EA)).alternative, 'sub_teacher_arranged');
+    assert.deepStrictEqual(C.errors, []); await C.ctx.close();
   });
   t('Admin / HM unchanged: no popup, direct switching, Reset renamed + hidden with no response', async () => {
     G.setTeacherAvailabilityStatus(TK, ID.EA, 'pending', '');

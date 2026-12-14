@@ -1,7 +1,7 @@
 # APS Dashboard Azure: project tracker
 
 *This is tracked separately from the APS Parent Portal project (that one has its own `docs/PROJECT_TRACKER.md`).*
-*Go-live: **Thu 2026-12-10, 8 PM ET** (done). Live: aps-dashboard-ap.azurewebsites.net — `/healthz` **0.56.3** on 2026-12-11 (includes 0.55.4–0.56.2). Apps Script **r165** deployed (New version) on 2026-12-11 — both sides match.*
+*Go-live: **Thu 2026-12-10, 8 PM ET** (done). Live: aps-dashboard-ap.azurewebsites.net — `/healthz` **0.57.6** on 2026-12-12 (includes 0.57.0–0.57.5). Apps Script **r172** deployed on 2026-12-12 — both sides match. Script Properties set 12/12: `MEET_SETTLED_CHECK_MINUTES=10`, `MEET_SKIP_STARTED_CLASSES=true`, `MEET_RUNNING_COUNTS_AS_STARTED=true`, `MEET_PART_RETRY_MINUTES=30`.*
 
 ## Go-live checklist (2026-12-10)
 
@@ -25,11 +25,15 @@
 | Item | Plan doc | Status |
 |---|---|---|
 | Tamil / English toggle, Stage 1 (`LANG_TOGGLE`, off by default) | `docs/TAMIL_TOGGLE_PLAN.md` | **Built 12/11 (v0.57.0)**, off. Word list = draft (teacher review not in the workbook yet); Admin test with `LANG_TOGGLE=on` |
-| Class Teacher Availability reminder email (Tue–Thu 7 PM ET, Fri 12 PM ET, from donotreply@) | `docs/AVAILABILITY_REMINDER_PLAN.md` | **Built 12/11 (r166)**, off. Admin: send a test to me, then switch on |
-| "Not Available" dialog: Parent-Teacher Arranged / Need HM Support only, for teachers | same | Agreed, not built |
+| Class Teacher Availability reminder email (Tue–Thu 7 PM ET, Fri 12 PM ET, from donotreply@) | `docs/AVAILABILITY_REMINDER_PLAN.md` | **Deployed (r166, in 0.57.x)**, off. Switch on with r173 (12/14): send a test to me, then turn on — first send Tue 12/15 7 PM ET |
+| "Not Available" dialog: Parent-Teacher Arranged / Need HM Support only, for teachers | same | **Built 12/14 (r173 + v0.57.7)** — deploy, then test as a teacher |
 | Runbook / architecture doc: record `NATIVE_WRITE` as it actually stands | — | Done 12/11 |
 | Kahoot Games tab (lesson cards, Kahoot name APSID_<attempt no.>, stars, Tamil Thadam points / badges, Report Kahoot Game Problem, Tamil / English / Tanglish search, progress for every role) | `docs/KAHOOT_GAMES_PLAN.md`, Apps Script r162–r165 + Azure v0.56.0–v0.56.3 | **Live (0.56.3, 12/11)** — on for every role. Done 12/11: Tickets KAHOOT routing lists games@ + games_aps9020@; teacher checked the lesson names; WhatsApp / video text updated to APSID_<number> |
 | Temp Teacher: schedule-conflict check (Primary / On-Call / Temp Teacher at an overlapping time) + Added / Removed emails CC info@ (not admin@), fixed subjects | Apps Script r161 + Azure v0.55.4 | **Live 12/11** (Azure 0.56.3 includes it; Apps Script r165 includes r161) |
+
+| Live Meet status: confirm r172 in the next classes (MAZHALAI-LA → Class Started; GCM - Preview "started, not re-checked N") | dashboard-architecture-and-config.md r167–r172 | **To check Fri 12/18** |
+| Live Meet: MUNMAZHALAI-LA teacher (Clamanciya Mary) not identified — need her Meet tile name | — | **Waiting for the tile name** |
+| Apps Script repo: r166–r172 pushed to branch `feature-SugaTask-260930` | — | Merge to main |
 
 Scheduled reminders in the Claude session: Fri 12/11 (build day), Sat 12/12 (weekend test), Mon 12/14 (switch on), all at 10 AM ET.
 
@@ -37,13 +41,14 @@ Scheduled reminders in the Claude session: Fri 12/11 (build day), Sat 12/12 (wee
 
 | Version | Date | What |
 |---|---|---|
-| 0.57.6 (+ r172) | built 2026-12-12, not deployed | Live Meet: empty participant list → Class Started; settled class keeps Class Started without a saved mark |
-| 0.57.5 (+ r171) | built 2026-12-12, not deployed | Live Meet: running Meet with unreadable list → Class Started; HM-account teacher; refused list re-asked after 30 min |
-| 0.57.4 (+ r170) | built 2026-12-11, not deployed | Live Meet: started classes with teacher seen not re-checked (≈ 3,600 → ≈ 130 Google calls an hour in a full slot) |
-| 0.57.3 (+ r169) | built 2026-12-11, not deployed | Live Meet: a started class keeps the people seen (no flip back to red) |
-| 0.57.2 (+ r168) | built 2026-12-11, not deployed | Live Meet: name match ignores [TCS] / TTS tags; Meet user id → e-mail cached 6 h |
-| 0.57.1 (+ r167) | built 2026-12-11, not deployed | Live Meet status: running Meets with "participants not identified" matched by display name; in-call counts on GCM - Preview |
-| 0.57.0 (+ r166) | built 2026-12-11, not deployed | Availability reminder email (off); Tamil / English switch Stage 1 (`LANG_TOGGLE`, off) |
+| 0.57.7 (+ r173) | built 2026-12-14, not deployed | "Not Available" dialog for teachers: Parent-Teacher Arranged / Need HM Support (server-enforced) |
+| 0.57.6 (+ r172) | **deployed 2026-12-12** | Live Meet: empty participant list → Class Started; settled class keeps Class Started without a saved mark |
+| 0.57.5 (+ r171) | **deployed 2026-12-12** | Live Meet: running Meet with unreadable list → Class Started; HM-account teacher; refused list re-asked after 30 min |
+| 0.57.4 (+ r170) | deployed by 2026-12-12 (in 0.57.6) | Live Meet: started classes with teacher seen not re-checked (≈ 3,600 → ≈ 130 Google calls an hour in a full slot) |
+| 0.57.3 (+ r169) | deployed by 2026-12-12 (in 0.57.6) | Live Meet: a started class keeps the people seen (no flip back to red) |
+| 0.57.2 (+ r168) | deployed by 2026-12-12 (in 0.57.6) | Live Meet: name match ignores [TCS] / TTS tags; Meet user id → e-mail cached 6 h |
+| 0.57.1 (+ r167) | deployed by 2026-12-12 (in 0.57.6) | Live Meet status: running Meets with "participants not identified" matched by display name; in-call counts on GCM - Preview |
+| 0.57.0 (+ r166) | deployed by 2026-12-12 (in 0.57.6) | Availability reminder email (off); Tamil / English switch Stage 1 (`LANG_TOGGLE`, off) |
 | 0.56.3 (+ r165) | **deployed 2026-12-11** (healthz) | Kahoot progress for every role (BOD all classes); Kahoot name APSID_<attempt no.> |
 | 0.56.2 (+ r164) | deployed by 2026-12-11 | Kahoot: Report Kahoot Game Problem (KAHOOT ticket), Tamil / English / Tanglish search, on for every role |
 | 0.56.1 (+ r163) | deployed by 2026-12-11 | Kahoot fixes: built-in lesson names, Nilai switch race, APS-time import date, varied pictures |

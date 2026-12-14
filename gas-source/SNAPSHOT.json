@@ -1,14 +1,14 @@
 {
   "copiedAt": "2026-12-10T00:00:00.000Z",
-  "from": "APS-Classroom-Dashboard (release r172 = r171 + empty participant list / settled class started; Code.gs, Dashboard.html, AzureBridge.gs)",
+  "from": "APS-Classroom-Dashboard (release r173 = r172 + Not Available dialog for teachers; Code.gs, Dashboard.html, AzureBridge.gs)",
   "files": {
     "Code.gs": {
-      "bytes": 2168304,
-      "md5": "7f9431fc789c2a2d44f53b92f7f11318"
+      "bytes": 2169295,
+      "md5": "67946360029a2c58a6edd8980de3b3c7"
     },
     "Dashboard.html": {
-      "bytes": 1542366,
-      "md5": "fcd3e457f727a56d237c6ce832eee742"
+      "bytes": 1545817,
+      "md5": "56a1a56b34e5ae1928895d3c5cfe0a18"
     },
     "PdfLib.gs": {
       "bytes": 527280,

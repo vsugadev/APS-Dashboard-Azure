@@ -177,6 +177,15 @@
     #examinationView .exam-qp-actions .exam-qp-tcopy .exam-qp-conf { font-size: 10px; font-weight: 700; background: #fce8e6; color: #b3261e; border-radius: 4px; padding: 1px 4px; margin-left: 4px; }
     .modal.avail-na-modal { max-width: 440px; max-height: calc(100vh - 32px); overflow-y: auto; }
     .avail-na-msg p { margin: 0 0 10px; font-size: 14px; line-height: 1.5; color: #3c4043; }
+    /* r173: teacher Not Available choices */
+    .avail-na-choose { margin: 4px 0 12px; }
+    .avail-na-q { font-weight: 700; font-size: 14px; margin: 0 0 8px; color: #202124; }
+    .avail-na-opt { display: block; width: 100%; text-align: left; margin: 0 0 8px; padding: 10px 12px; border-radius: 10px; border: 1.5px solid #dadce0; background: #fff; font-size: 14px; font-weight: 700; cursor: pointer; color: #202124; }
+    .avail-na-opt span { display: block; font-weight: 400; font-size: 12.5px; color: #5f6368; margin-top: 3px; line-height: 1.4; }
+    .avail-na-opt.pta { border-color: #8ab4f8; } .avail-na-opt.pta:hover { background: #e8f0fe; }
+    .avail-na-opt.hm { border-color: #f28b82; } .avail-na-opt.hm:hover { background: #fce8e6; }
+    .avail-na-opt:disabled { opacity: .6; cursor: wait; }
+    .avail-na-err { color: #c5221f; font-size: 13px; min-height: 0; }
     .modal {
       background: white;
       border-radius: 12px;
@@ -2693,6 +2702,13 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
         <p>You may contact the parents through WhatsApp or your usual communication channel and ask if anyone is available to help.</p>
         <p>Your help in checking for possible coverage will really assist the <b>VP and HM</b> in finding an alternative teacher if you are unavailable.</p>
         <p><b>Thank you for helping us make the class coverage process easier.</b></p>
+      </div>
+      <!-- r173: a class's own teacher chooses here — Parent-Teacher Arranged or Need HM Support only -->
+      <div id="availNaChoose" class="avail-na-choose" hidden>
+        <div class="avail-na-q">How will this week's class be covered?</div>
+        <button type="button" class="avail-na-opt pta" id="availNaPta" data-alt-key="parent_teacher_arranged">🔵 Parent-Teacher Arranged<span>A parent of a student will handle this week's class. Share your lesson plan with them.</span></button>
+        <button type="button" class="avail-na-opt hm" id="availNaHm" data-alt-key="need_hm_support">🔴 Need HM Support<span>No parent can help. Your HM / VP will arrange an alternative teacher.</span></button>
+        <div class="avail-na-err" id="availNaErr" role="alert"></div>
       </div>
       <div class="gtr-btn-row">
         <button type="button" class="gtr-btn" id="availNaBack">Go Back</button>
@@ -12061,7 +12077,7 @@ NO</textarea>
       '</div>';
       if (expandedAvailRow === String(row.courseId) && showNotAvailable) {
         actions += '<div class="avail-actions">' +
-          Object.keys(AVAIL_ALT_LABELS).map(function (key) {
+          Object.keys(AVAIL_ALT_LABELS).filter(function (key) { return !availTeacherArrangeOnly_(row.courseId) || key === 'parent_teacher_arranged' || key === 'need_hm_support'; }).map(function (key) { // r173
             return '<button class="avail-btn alt' + (row.alternative === key ? ' active' : '') + '" data-avail-alt="' + row.courseId + '" data-alt-key="' + key + '">' + escapeHtml(AVAIL_ALT_LABELS[key]) + '</button>';
           }).join('') +
         '</div>' +
@@ -12197,11 +12213,21 @@ NO</textarea>
     function availTeacherMode_() { return !!currentUser && currentUser.role === 'teacher'; }
     var availNaCourse_ = null;
     /** r102: "Before you confirm your unavailability…" — student count from the class data already loaded (no server call). */
+    /** r173: true when this viewer may only choose Parent-Teacher Arranged / Need HM Support for the class (server list; the server enforces it). */
+    function availTeacherArrangeOnly_(courseId) {
+      var l = weeklyPanelData && weeklyPanelData.teacherArrangeOnly;
+      return Array.isArray(l) ? l.indexOf(String(courseId)) > -1 : availTeacherMode_();
+    }
     function availNaOpen_(courseId) {
       var c = (allCourses || []).filter(function (x) { return String(x.id) === String(courseId); })[0] || {};
       var n = typeof c.studentCount === 'number' ? c.studentCount : (c.students || []).length;
       availNaCourse_ = String(courseId);
       document.getElementById('availNaCount').textContent = n + (n === 1 ? ' student' : ' students');
+      var only = availTeacherArrangeOnly_(courseId); // r173: choose in the dialog
+      document.getElementById('availNaChoose').hidden = !only;
+      document.getElementById('availNaConfirm').hidden = only;
+      document.getElementById('availNaErr').textContent = '';
+      ['availNaPta', 'availNaHm'].forEach(function (id) { document.getElementById(id).disabled = false; });
       document.getElementById('availNaOverlay').classList.add('open');
       setTimeout(function () { var b = document.getElementById('availNaBack'); if (b) b.focus(); }, 0);
     }
@@ -12212,12 +12238,23 @@ NO</textarea>
       var o = document.getElementById('availNaOverlay'); if (!o) return;
       document.getElementById('availNaBack').onclick = availNaClose_;
       document.getElementById('availNaConfirm').onclick = availNaConfirm_;
+      ['availNaPta', 'availNaHm'].forEach(function (id) { // r173: save the teacher's choice (server checks it again)
+        var b = document.getElementById(id);
+        b.onclick = function () {
+          var cid = availNaCourse_; if (!cid) return;
+          ['availNaPta', 'availNaHm'].forEach(function (x) { document.getElementById(x).disabled = true; });
+          setAvailability(cid, 'not_available', b.getAttribute('data-alt-key'), null, function (ok, msg) {
+            if (ok) availNaClose_();
+            else { document.getElementById('availNaErr').textContent = msg || 'Could not save — please try again.'; ['availNaPta', 'availNaHm'].forEach(function (x) { document.getElementById(x).disabled = false; }); }
+          });
+        };
+      });
       o.addEventListener('click', function (e) { if (e.target === o) availNaClose_(); });
       document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && o.classList.contains('open')) { e.preventDefault(); availNaClose_(); } });
     })();
 
     /** Sets (or clears) this week's availability for one class. Code.gs's setTeacherAvailabilityStatus() is the real, server-side permission gatekeeper (Admin/HM, or that class's own Teacher) — this client just avoids showing a control that would fail (see renderWeeklyInline). */
-    function setAvailability(courseId, status, alternative, btn) {
+    function setAvailability(courseId, status, alternative, btn, done) { // r173: optional done(ok, message) for the dialog
       if (btn) btn.disabled = true;
       apsScriptRun.withSuccessHandler(function (saved) {
         expandedAvailRow = null;
@@ -12226,6 +12263,7 @@ NO</textarea>
         else if (status === 'not_available') message = 'Marked as not available. Arrangement saved.';
         else if (status === 'pending') message = 'Availability reset to No Response Yet.';
         showToast(message);
+        if (done) done(true);
         // r102: update this card from the saved row the server returned (no extra getWeeklyPanelData call); fall back to a reload if it is missing.
         var row = weeklyPanelData && saved && saved.status ? (weeklyPanelData.availability || []).filter(function (r) { return String(r.courseId) === String(courseId); })[0] : null;
         if (row) {
@@ -12235,6 +12273,7 @@ NO</textarea>
       }).withFailureHandler(function (err) {
         if (btn) btn.disabled = false;
         showToast(err.message, true);
+        if (done) done(false, err && err.message);
       }).setTeacherAvailabilityStatus(courseId, status, alternative || '');
     }
 
