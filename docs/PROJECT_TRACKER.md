@@ -41,6 +41,7 @@ Scheduled reminders in the Claude session: Fri 12/11 (build day), Sat 12/12 (wee
 
 | Version | Date | What |
 |---|---|---|
+| 0.57.10 (Azure only) | built 2026-12-14, not deployed | Tamil dashboard title "ஔவையார் பாடசாலை தமிழ் மெய்நிகர் பள்ளி — வகுப்பறை முகப்புப்பலகை" (with role); overrides file |
 | 0.57.9 (+ r175) | built 2026-12-14, not deployed | APS UX standard: global success confirmations (EN / TA), double-submit guard, teacher Tamil thank-you, ON/OFF switches |
 | 0.57.8 (+ r174) | built 2026-12-14, not deployed | Reminder ON/OFF switch (was a checkbox); "Send Test Summary Email" / "Send Test Reminder Email" |
 | 0.57.7 (+ r173) | built 2026-12-14, not deployed | "Not Available" dialog for teachers: Parent-Teacher Arranged / Need HM Support (server-enforced) |

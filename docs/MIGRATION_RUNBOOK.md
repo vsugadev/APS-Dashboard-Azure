@@ -367,6 +367,8 @@ These steps happen only after §3–5:
 
 **v0.56.3 + Apps Script r165 (2026-12-11) — Kahoot progress for every role; Kahoot name APSID_<attempt no.>.** New read `getKahootProgress` (Azure answers it from the workbook copy): student own; Teacher own classes; HM/VP Access their classes; Admin / Super Admin / BOD every class. Kahoot name APS1132_1, _2 … (every Continue is a numbered attempt; stars still once per new day). **Deploy:** Apps Script (replace `Code.gs`, `Dashboard.html` → New version; AzureBridge.gs unchanged since r164), then push Azure (healthz 0.56.3). Nothing to set.
 
+**v0.57.10 (2026-12-14, Azure only) — Tamil dashboard title.** In Tamil the title reads "ஔவையார் பாடசாலை தமிழ் மெய்நிகர் பள்ளி — வகுப்பறை முகப்புப்பலகை" (Admin wording), also with the role suffix, e.g. "(ஆசிரியர்)": `aps-lang.js` now translates "<known text> (<suffix>)" (suffix translated when in the word list, else kept). Admin-approved wording lives in `docs/i18n/ta_overrides.json` and wins over the workbook in `tools/i18n-build.py`. No Apps Script change. **Deploy:** push Azure (healthz 0.57.10).
+
 **v0.57.9 + Apps Script r175 (2026-12-14) — APS UX standard.** Global success confirmations (English / Tamil), double-submit guard, Tamil thank-you for teacher "I'm Available", ON/OFF switches for binary settings. Dashboard.html only. **Deploy:** Apps Script `Dashboard.html` (+ r173 `Code.gs` if not yet) → New version → Manage deployments → new version; push Azure (healthz 0.57.9).
 
 **v0.57.8 + Apps Script r174 (2026-12-14) — reminder ON/OFF switch; button names.** Dashboard.html only. **Deploy:** Apps Script `Dashboard.html` (+ r173 `Code.gs` if not yet) → New version → Manage deployments → new version; push Azure (healthz 0.57.8).

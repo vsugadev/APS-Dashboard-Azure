@@ -23,6 +23,10 @@
     var raw = String(text); if (!/[A-Za-z]/.test(raw)) return null;
     var lead = (raw.match(LEAD) || [''])[0], rest = raw.slice(lead.length), tail = (rest.match(/[\s:]*$/) || [''])[0], core = norm(rest.slice(0, rest.length - tail.length));
     var ta = map.get(core) || map.get(core.toLowerCase());
+    if (!ta) { // v0.57.10: "<known text> (<suffix>)" — e.g. the dashboard title with the role "(Teacher)"; the suffix is translated when known, else kept
+      var m = /^(.*\S)\s*\(([^()]+)\)$/.exec(core), base = m && (map.get(m[1]) || map.get(m[1].toLowerCase()));
+      if (base) ta = base + ' (' + (map.get(m[2]) || map.get(m[2].toLowerCase()) || m[2]) + ')';
+    }
     return ta ? lead + ta + tail : null;
   }
   function skipEl(el) {

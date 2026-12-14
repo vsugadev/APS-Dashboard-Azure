@@ -18,6 +18,13 @@ for r in ws.iter_rows(min_row=2, values_only=True):
     if verdict.startswith('ok'): ok += 1
     if teacher and ta == teacher: changed += 1
     if ta and ta != en: rows.append({'en': en, 'ta': ta})
+# Admin-approved wording (docs/i18n/ta_overrides.json: [{en, ta}]) wins over the workbook and is added when missing (v0.57.10)
+ovp = os.path.join(root, 'docs', 'i18n', 'ta_overrides.json')
+if os.path.exists(ovp):
+    for o in json.load(open(ovp, encoding='utf-8')):
+        hit = [x for x in rows if x['en'] == o['en']]
+        if hit: hit[0]['ta'] = o['ta']
+        else: rows.append({'en': o['en'], 'ta': o['ta']})
 os.makedirs(os.path.dirname(out), exist_ok=True)
 json.dump(rows, open(out, 'w', encoding='utf-8'), ensure_ascii=False, indent=0)
 print(f'{len(rows)} entries → {out}; teacher review: {ok} OK, {changed} changed, {len(seen) - ok - changed} not reviewed yet')

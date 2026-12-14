@@ -42,7 +42,11 @@ const TA = 'teachera_aps101@avvaiyarpadasalai.org';
     const before = await text();
     const t0 = Date.now(); await p.click('.aps-lang-sw button[data-l="ta"]'); await p.waitForFunction(() => document.documentElement.classList.contains('aps-ta')); await p.waitForTimeout(200);
     const tamil = await p.evaluate(() => document.body.innerText);
-    assert.ok(/வகுப்புகள்/.test(tamil), 'Classes tab in Tamil'); assert.ok(/வெளியேறு/.test(tamil) || /வெளியேற/.test(tamil), 'Sign Out in Tamil');
+    assert.ok(/வகுப்புகள்/.test(tamil), 'Classes tab in Tamil');
+    // v0.57.10: the dashboard title (with its role suffix) in the Admin-approved Tamil wording
+    const ttl = await p.textContent('#dashboardTitle');
+    assert.ok(ttl.startsWith('ஔவையார் பாடசாலை தமிழ் மெய்நிகர் பள்ளி — வகுப்பறை முகப்புப்பலகை'), ttl);
+    assert.ok(!/Classroom Dashboard/.test(ttl), ttl); assert.ok(/வெளியேறு/.test(tamil) || /வெளியேற/.test(tamil), 'Sign Out in Tamil');
     assert.ok(tamil.includes('NILAI 3 - EF') && tamil.includes('Teacher A'), 'class names and people names unchanged');
     assert.ok(tamil.includes('APS101') || !before.includes('APS101'), 'APS ID unchanged');
     assert.strictEqual(await p.getAttribute('html', 'lang'), 'ta');
