@@ -25,7 +25,7 @@ export interface WorkspaceStore {
   getSnapshot(): Promise<WsSnapshot | null>;
   saveSnapshot(s: WsSnapshot): Promise<void>;
   addReminder(r: WsReminder): Promise<void>;
-  lastReminders(): Promise<Map<string, string>>;           // email → last SENT reminder time (ISO)
+  lastReminders(): Promise<Map<string, string>>;           // email → last SENT sign-in reminder time (ISO); 'email|RECOVERY' → last recovery e-mail reminder (v0.58.1)
   reminders(email: string, limit: number): Promise<WsReminder[]>;
   addAudit(a: WsAudit): Promise<void>;
   audit(f: WsAuditFilter): Promise<WsAudit[]>;
@@ -48,7 +48,7 @@ export class MemoryWorkspaceStore implements WorkspaceStore {
   async getSnapshot() { return this.snap ? { at: this.snap.at, users: this.snap.users.map((u) => ({ ...u })) } : null; }
   async saveSnapshot(s: WsSnapshot) { this.snap = { at: s.at, users: s.users.map((u) => ({ ...u })) }; }
   async addReminder(r: WsReminder) { this.reminderRows.push({ ...r }); }
-  async lastReminders() { const m = new Map<string, string>(); for (const r of this.reminderRows) if (/^SENT/.test(r.status) && (!m.has(r.email) || m.get(r.email)! < r.at)) m.set(r.email, r.at); return m; }
+  async lastReminders() { const m = new Map<string, string>(); for (const r of this.reminderRows) { const k = r.kind === 'RECOVERY' ? r.email + '|RECOVERY' : r.email; if (/^SENT/.test(r.status) && (!m.has(k) || m.get(k)! < r.at)) m.set(k, r.at); } return m; }
   async reminders(email: string, limit: number) { return this.reminderRows.filter((r) => r.email === email).slice(-limit).reverse(); }
   async addAudit(a: WsAudit) { this.audits.push({ ...a }); }
   async audit(f: WsAuditFilter) { return this.audits.filter((a) => auditMatches(a, f)).slice(-(f.limit || 200)).reverse(); }
@@ -85,8 +85,8 @@ export class MssqlWorkspaceStore implements WorkspaceStore {
       .query('INSERT INTO dbo.workspace_reminder (at, email, sent_to, source, by_admin, kind, status) VALUES (@at, @e, @t, @s, @b, @k, @st);');
   }
   async lastReminders() {
-    const r = await (await this.p()).request().query("SELECT email, MAX(at) AS at FROM dbo.workspace_reminder WHERE status LIKE 'SENT%' GROUP BY email;");
-    const m = new Map<string, string>(); for (const x of r.recordset) m.set(String(x.email), new Date(x.at).toISOString()); return m;
+    const r = await (await this.p()).request().query("SELECT email, CASE WHEN kind = 'RECOVERY' THEN 1 ELSE 0 END AS rec, MAX(at) AS at FROM dbo.workspace_reminder WHERE status LIKE 'SENT%' GROUP BY email, CASE WHEN kind = 'RECOVERY' THEN 1 ELSE 0 END;");
+    const m = new Map<string, string>(); for (const x of r.recordset) m.set(String(x.email) + (Number(x.rec) ? '|RECOVERY' : ''), new Date(x.at).toISOString()); return m;
   }
   async reminders(email: string, limit: number) {
     const r = await (await this.p()).request().input('e', this.sql.NVarChar(200), email).input('n', this.sql.Int, Math.min(100, limit))

@@ -11,11 +11,11 @@ import { isInEmailList, normalizeEmail } from '../lib/email';
 import { G } from '../gas/classes.generated';
 import type { WsUser } from './store';
 
-export type ApsRole = 'Super Admin' | 'Admin' | 'Head Master' | 'HM / VP' | 'BOD' | 'Teacher' | 'Class Support' | 'Student';
+export type ApsRole = 'Super Admin' | 'Admin' | 'Head Master' | 'HM / VP' | 'BOD' | 'Teacher' | 'Class Support' | 'Student' | 'Zoho Student';
 export interface ApsRecord { roles: ApsRole[]; classes: string[] }
 export type Lifecycle = 'Active' | 'New' | 'Inactive' | 'Suspended';
 export const FLAG_TEXT: Record<string, string> = {
-  NO_APS_RECORD: 'No APS record (not a student, teacher, staff or admin in the Dashboard)',
+  NO_APS_RECORD: 'No APS record (not in a Google Classroom class, Zoho Student Contacts or a staff / admin list)',
   SUSPENDED_ACTIVE_APS: 'Suspended in Google but still active in APS',
   NEVER_SIGNED_IN: 'Never signed in',
   INACTIVE: 'No sign-in recently',
@@ -27,13 +27,14 @@ export interface WsRow extends WsUser {
   daysSinceLogin: number | null; lastReminder: string;
 }
 
-export function apsDirectory(cfg: AppConfig, courses: Course[], hmvp: HmVpAssignment[]): Map<string, ApsRecord> {
+/** v0.58.1: `zoho` = APS e-mails in Zoho CRM Student Contacts → 'Zoho Student' when the person is in no active class / list. */
+export function apsDirectory(cfg: AppConfig, courses: Course[], hmvp: HmVpAssignment[], zoho?: Map<string, string[]> | null): Map<string, ApsRecord> {
   const m = new Map<string, ApsRecord>();
   const add = (email: unknown, role: ApsRole, cls?: string) => {
     const e = normalizeEmail(email); if (!e) return;
     let r = m.get(e); if (!r) { r = { roles: [], classes: [] }; m.set(e, r); }
     if (r.roles.indexOf(role) < 0) r.roles.push(role);
-    if (cls) { const c = String(cls).split('|')[0].trim(); if (c && r.classes.indexOf(c) < 0 && r.classes.length < 8) r.classes.push(c); }
+    if (cls) { const c = String(cls).trim(); if (c && r.classes.indexOf(c) < 0 && r.classes.length < 8) r.classes.push(c); } // v0.58.1: the full Google Classroom name
   };
   for (const e of cfg.superadminEmails || []) add(e, 'Super Admin');
   for (const e of cfg.adminEmails || []) add(e, 'Admin');
@@ -46,10 +47,13 @@ export function apsDirectory(cfg: AppConfig, courses: Course[], hmvp: HmVpAssign
     for (const s of (c as any).classSupport || []) if (s && s.member) add(s.email, 'Class Support', c.name);
     for (const s of c.students || []) add(s.email, 'Student', c.name);
   }
+  if (zoho) for (const e of zoho.keys()) if (!m.has(e)) add(e, 'Zoho Student');
   return m;
 }
 
 const DAY = 86_400_000;
+/** In an active class or a staff / admin list (a Zoho record alone can be a past student). */
+export const activeInAps = (roles: ApsRole[]) => roles.some((r) => r !== 'Zoho Student');
 export function rowsFrom(users: WsUser[], aps: Map<string, ApsRecord>, ws: WorkspaceConfig, lastRem: Map<string, string>, now: number): WsRow[] {
   const doms = ws.domains;
   return users.filter((u) => doms.indexOf(u.domain) > -1).map((u) => {
@@ -60,7 +64,7 @@ export function rowsFrom(users: WsUser[], aps: Map<string, ApsRecord>, ws: Works
     const lifecycle: Lifecycle = u.suspended ? 'Suspended' : isNew ? 'New' : (days === null || days >= ws.inactiveDays) ? 'Inactive' : 'Active';
     const flags: string[] = [];
     if (!roles.length && !u.suspended && !u.isAdmin && !u.archived) flags.push('NO_APS_RECORD');
-    if (u.suspended && roles.length) flags.push('SUSPENDED_ACTIVE_APS');
+    if (u.suspended && activeInAps(roles)) flags.push('SUSPENDED_ACTIVE_APS');
     if (!u.suspended && !u.lastLogin && !isNew) flags.push('NEVER_SIGNED_IN');
     else if (!u.suspended && days !== null && days >= ws.inactiveDays) flags.push('INACTIVE');
     if (!u.suspended && !u.recoveryEmail) flags.push('NO_RECOVERY_EMAIL');
@@ -96,7 +100,7 @@ const QUICK: Record<string, (r: WsRow) => boolean> = {
   suspendedActiveAps: (r) => r.flags.indexOf('SUSPENDED_ACTIVE_APS') > -1,
   noRecovery: (r) => r.flags.indexOf('NO_RECOVERY_EMAIL') > -1,
   newAccounts: (r) => r.lifecycle === 'New',
-  students: (r) => r.aps.indexOf('Student') > -1,
+  students: (r) => r.aps.indexOf('Student') > -1 || r.aps.indexOf('Zoho Student') > -1,
   teachers: (r) => r.aps.indexOf('Teacher') > -1 || r.aps.indexOf('Class Support') > -1,
 };
 export function filterRows(rows: WsRow[], q: ListQuery): WsRow[] {

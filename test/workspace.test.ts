@@ -86,7 +86,7 @@ test('list: only the configured domains; APS matching, lifecycle, issues, summar
   const by = (e: string) => r.users.find((u: any) => u.email === e);
   assert.equal(by('meena_aps5555' + D).aps, 'Student'); assert.equal(by('meena_aps5555' + D).lifecycle, 'Inactive');
   assert.ok(by('meena_aps5555' + D).flags.includes('NEVER_SIGNED_IN'));
-  assert.equal(by('priya_aps8001' + D).aps, 'Teacher'); assert.deepEqual(by('priya_aps8001' + D).classes, ['NILAI 3 - EF']);
+  assert.equal(by('priya_aps8001' + D).aps, 'Teacher'); assert.deepEqual(by('priya_aps8001' + D).classes, ['NILAI 3 - EF | FRI 6:30 - 8:00 PM EST | AY26-27'], 'the full Google Classroom name');
   assert.equal(by('ghost_aps1234' + D).aps, 'No APS record'); assert.ok(by('ghost_aps1234' + D).attention);
   assert.equal(by('fresh_aps1300' + D).lifecycle, 'New'); assert.ok(!by('fresh_aps1300' + D).flags.includes('NEVER_SIGNED_IN'));
   assert.ok(by('kavi_aps8002' + D).flags.includes('SUSPENDED_ACTIVE_APS'));
@@ -189,4 +189,70 @@ test('page: the tab script is added only when switched on; the shim lets the pag
   assert.match(shim, /window\.apsWorkspace = \{[\s\S]*?\^workspace\[A-Za-z\]\+\$/);
   const ui = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'aps-workspace.js'), 'utf8');
   assert.doesNotMatch(ui, /innerHTML|workspaceDelete|password\s*[:=]/i, 'text only, no delete, no password');
+});
+
+test('v0.58.1: Zoho Student Contacts (bulk) — a student in Zoho but in no active class is "Zoho Student", not "No APS record"; family e-mail from the bulk read', async () => {
+  const x = setup(); const t = await x.as('admin' + D, 'admin');
+  let zCalls = 0;
+  x.svc.zoho = async () => { zCalls++; return { at: NOW, students: new Map([['ghost_aps1234' + D, ['ghost.mom@gmail.com']], ['meena_aps5555' + D, []]]) }; };
+  const r = ok(await x.reg.call(x.ctx, 'workspaceList', [t, {}]));
+  const g = r.users.find((u: any) => u.email === 'ghost_aps1234' + D);
+  assert.equal(g.aps, 'Zoho Student'); assert.ok(!g.flags.includes('NO_APS_RECORD'));
+  assert.equal(r.users.find((u: any) => u.email === 'meena_aps5555' + D).aps, 'Student', 'class match wins');
+  assert.equal(r.summary.noAps, 1, 'only fresh is left');
+  assert.equal(ok(await x.reg.call(x.ctx, 'workspaceList', [t, { aps: 'Zoho Student' }])).total, 1);
+  const p = ok(await x.reg.call(x.ctx, 'workspaceReminderPreview', [t, ['ghost_aps1234' + D]]));
+  assert.deepEqual(p.eligible.map((e: any) => e.to + '|' + e.source), ['ghost.mom@gmail.com|Zoho']);
+  // a Zoho record alone is not "active in APS": no tick needed, and suspended Zoho-only accounts are not flagged
+  ok(await x.reg.call(x.ctx, 'workspaceSuspend', [t, ['ghost_aps1234' + D], 'Left APS last year', false]));
+  ok(await x.reg.call(x.ctx, 'workspaceList', [t, {}]));
+  assert.equal(zCalls, 1, 'Zoho is read once per sync period');
+  const y = setup(); const t2 = await y.as('admin' + D, 'admin');
+  y.svc.zoho = async () => { throw new Error('HTTP 500'); };
+  const w = ok(await y.reg.call(y.ctx, 'workspaceList', [t2, {}]));
+  assert.match(w.warning, /Zoho Student Contacts not read/); assert.equal(w.total, 9, 'the list still shows');
+});
+
+test('v0.58.1: Select all matching (server-side filter) and bulk Suspend with skipProtected (refused accounts skipped, not fatal)', async () => {
+  const x = setup(); const t = await x.as('super' + D, 'superadmin');
+  const sel = ok(await x.reg.call(x.ctx, 'workspaceSelect', [t, { lifecycle: 'Inactive' }]));
+  assert.equal(sel.total, sel.emails.length); assert.ok(sel.emails.includes('ghost_aps1234' + D));
+  const bod = setup({ WORKSPACE_BOD_VIEW: 'on' });
+  assert.match(err(await bod.reg.call(bod.ctx, 'workspaceSelect', [await bod.as('bod@amchats.org', 'vcfo_amchsts_bod'), {}])), /read-only/);
+  const r = ok(await x.reg.call(x.ctx, 'workspaceSuspend', [t, ['ghost_aps1234' + D, 'admin' + D, 'nobody_aps1' + D], 'Clean-up of old accounts', true, { skipProtected: true }]));
+  assert.deepEqual(r.done, ['ghost_aps1234' + D]);
+  assert.deepEqual(r.skipped.map((s: any) => s.email).sort(), ['admin' + D, 'nobody_aps1' + D]);
+  assert.deepEqual(x.calls, [{ email: 'ghost_aps1234' + D, suspended: true }]);
+  assert.match(err(await x.reg.call(x.ctx, 'workspaceSuspend', [t, ['devi_aps5557' + D, 'admin' + D], 'Clean-up of old accounts', true])), /Google Workspace administrators/, 'without skipProtected one refusal still stops all');
+});
+
+test('v0.58.1: zohoStudentIndex reads Student Contacts in pages of 200 (page token), keeps parent e-mails, read only', async () => {
+  const { zohoStudentIndex } = await import('../src/workspace/zoho');
+  const paths: string[] = [];
+  const proxy: any = { configured: () => true, request: async (m: string, path: string) => {
+    paths.push(m + ' ' + path);
+    if (path === '/settings/modules') return { code: 200, body: { modules: [{ api_name: 'Student_Contacts', plural_label: 'Student Contacts' }] } };
+    if (path.startsWith('/settings/fields')) return { code: 200, body: { fields: [{ api_name: 'Student_APS_Email_Address', field_label: 'Student APS Email' }, { api_name: 'Mother_Email', field_label: 'Mother Email' }] } };
+    if (path.includes('page=1')) return { code: 200, body: { data: [{ Student_APS_Email_Address: 'A_aps1' + D, Mother_Email: 'ma@gmail.com' }, { Student_APS_Email_Address: 'bad' }], info: { more_records: true, next_page_token: 'tok2' } } };
+    if (path.includes('page_token=tok2')) return { code: 200, body: { data: [{ Student_APS_Email_Address: 'b_aps2' + D, Mother_Email: 'b_aps2' + D }], info: { more_records: false } } };
+    return { code: 500, body: null };
+  } };
+  const idx = await zohoStudentIndex(testConfig(), proxy)();
+  assert.deepEqual(Array.from(idx!.students.entries()), [['a_aps1' + D, ['ma@gmail.com']], ['b_aps2' + D, []]]);
+  assert.ok(paths.every((p) => p.startsWith('get ')), 'read only'); assert.ok(paths.some((p) => /per_page=200/.test(p)));
+  assert.equal(await zohoStudentIndex(testConfig(), { configured: () => false } as any)(), null);
+});
+
+test('v0.58.1: "add a recovery e-mail" request — only accounts without one; to the APS address, copy to the Zoho family e-mail; own 30-day cooldown', async () => {
+  const x = setup(); const t = await x.as('admin' + D, 'admin');
+  x.svc.zoho = async () => ({ at: NOW, students: new Map([['meena_aps5555' + D, ['amma@gmail.com']]]) });
+  const p = ok(await x.reg.call(x.ctx, 'workspaceReminderPreview', [t, ['meena_aps5555' + D, 'devi_aps5557' + D, 'arun_aps5556' + D, 'gone_aps5000' + D], 'RECOVERY']));
+  assert.deepEqual(p.eligible.map((e: any) => [e.email, e.to, e.cc.join(',')]), [['meena_aps5555' + D, 'meena_aps5555' + D, 'amma@gmail.com'], ['devi_aps5557' + D, 'devi_aps5557' + D, '']], 'active devi too: it is not about signing in');
+  assert.match(p.skipped.find((s: any) => s.email === 'arun_aps5556' + D).why, /already has a recovery e-mail/);
+  const s = ok(await x.reg.call(x.ctx, 'workspaceSendReminder', [t, ['meena_aps5555' + D, 'devi_aps5557' + D], 2, 'RECOVERY']));
+  assert.equal(s.sent.length, 2);
+  const m = x.sent.find((y) => y.to[0] === 'meena_aps5555' + D)!;
+  assert.deepEqual(m.cc, ['amma@gmail.com']); assert.match(m.subject, /recovery e-mail/); assert.match(m.text, /myaccount\.google\.com\/recovery\/email/); assert.doesNotMatch(m.text, /password:/i);
+  assert.match(ok(await x.reg.call(x.ctx, 'workspaceReminderPreview', [t, ['meena_aps5555' + D], 'RECOVERY'])).skipped[0].why, /once per 30 days/);
+  assert.equal(ok(await x.reg.call(x.ctx, 'workspaceReminderPreview', [t, ['meena_aps5555' + D]])).eligible.length, 1, 'a recovery request does not block the sign-in reminder');
 });

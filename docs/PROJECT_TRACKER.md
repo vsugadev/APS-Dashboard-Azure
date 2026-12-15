@@ -35,7 +35,7 @@
 | Live Meet: MUNMAZHALAI-LA teacher (Clamanciya Mary) not identified — need her Meet tile name | — | **Waiting for the tile name** |
 | Class-list sync differs for p•••@ (VP All Classes in Admin Control; also in the Apps Script `HEADMASTER_EMAILS` Script Property) — 19 Primary Role / 23 Dashboard Permission rows; blocks `NATIVE_WRITE=all` | r176 | **Deploy r176 + 0.57.11, remove p•••@ from the Script Property**, then check the next 5:15 PM ET log |
 | Exam QP auto email: 6 one-off failures on 12/14 (TIMEOUT ×3, NOT_JSON, HTTP 503, NETWORK), each recovered 5 min later | — | Watching; give the job more time if it continues |
-| Google Workspace User Management (v0.58.0): add DWD scope `admin.directory.user` for Suspend / Restore, set `WORKSPACE_ENABLED=on`, Admin test | `docs/WORKSPACE_USER_MANAGEMENT.md` | **Built 12/15**, off |
+| Google Workspace User Management (v0.58.0): add DWD scope `admin.directory.user` for Suspend / Restore, set `WORKSPACE_ENABLED=on`, Admin test | `docs/WORKSPACE_USER_MANAGEMENT.md` | **0.58.0 live 12/15** (Admin test); 0.58.1 built |
 | Apps Script repo: r166–r172 pushed to branch `feature-SugaTask-260930` | — | Merge to main |
 
 Scheduled reminders in the Claude session: Fri 12/11 (build day), Sat 12/12 (weekend test), Mon 12/14 (switch on), all at 10 AM ET.
@@ -44,7 +44,8 @@ Scheduled reminders in the Claude session: Fri 12/11 (build day), Sat 12/12 (wee
 
 | Version | Date | What |
 |---|---|---|
-| 0.58.0 (Azure only) | built 2026-12-15, not deployed | 🛡️ Google Workspace User Management tab (Admin / Super Admin): list, last sign-in, issues, reminders to personal e-mail (Zoho, then Google), Suspend / Restore, CSV, Audit Log — `docs/WORKSPACE_USER_MANAGEMENT.md`; off until `WORKSPACE_ENABLED=on` |
+| 0.58.1 (Azure only) | built 2026-12-15, not deployed | Workspace: Zoho Student Contacts match (bulk), full Classroom name, Select all + batches, "add recovery e-mail" request, Show = that list only |
+| 0.58.0 (Azure only) | **deployed 2026-12-15** | 🛡️ Google Workspace User Management tab (Admin / Super Admin): list, last sign-in, issues, reminders to personal e-mail (Zoho, then Google), Suspend / Restore, CSV, Audit Log — `docs/WORKSPACE_USER_MANAGEMENT.md`; off until `WORKSPACE_ENABLED=on` |
 | 0.57.11 (+ r176) | built 2026-12-15, not deployed | Class_Access_Map: Admin Control HM / VP "All Classes" = school-wide (fixes the class-list sync difference) |
 | 0.57.10 (Azure only) | **deployed 2026-12-14** | Tamil dashboard title "ஔவையார் பாடசாலை தமிழ் மெய்நிகர் பள்ளி — வகுப்பறை முகப்புப்பலகை" (with role); overrides file |
 | 0.57.9 (+ r175) | **deployed 2026-12-14** | APS UX standard: global success confirmations (EN / TA), double-submit guard, teacher Tamil thank-you, ON/OFF switches |

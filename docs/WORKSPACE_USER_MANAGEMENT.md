@@ -53,6 +53,21 @@ The role comes from the signed-in session only. A role, e-mail, hidden button or
   - Filter by action, admin, account and dates.
 - **UI rules.** Success messages appear only after the server succeeds, in English or Tamil (the Dashboard's `apsSuccess_`). Every button is protected against double submit. The page writes text only (no HTML from the server).
 
+## v0.58.1 (2026-12-15) — after the first Admin test
+
+- **Zoho Student Contacts in bulk.** The module is read once per sync period (about one call per 200 students), in the background. The page never waits more than 8 s for it. A student in Zoho but in no active Google Classroom class is now **Zoho Student**, not "No APS record". Their family e-mail from the same read is used for sign-in reminders, so no extra Zoho call is needed. A Zoho record alone does not count as "active in APS" (no Suspend tick, not flagged "suspended but active"), because it can be a past student.
+- **Full Google Classroom name** under the APS record, e.g. `MAZHALAI - CB | FRI 7:30 - 9:00 PM EST | AY26-27`.
+- **Select all:**
+  - A header tick box selects the page; **Select all N matching** selects every account for the current filters (`workspaceSelect`, server-side).
+  - Reminders and Suspend / Restore then run in batches of `WORKSPACE_BULK_MAX`, with progress.
+  - Bulk Suspend over 25 accounts needs the number typed to confirm. Protected / unknown accounts are **skipped and listed** (`skipProtected`); they do not stop the batch.
+  - At most `WORKSPACE_REMINDER_HOURLY` (500) reminder e-mails per admin per hour.
+- **"Ask them to add one"** (no recovery e-mail): an e-mail to the student's **own APS address**, copied to the family e-mail in Zoho when there is one. It explains how to add a recovery (personal) e-mail at myaccount.google.com/recovery/email. Only accounts without a recovery e-mail get it, once per 30 days, with its own cooldown that is separate from the sign-in reminder. Also on the bulk bar and in the account details.
+- **Fixes:**
+  - A summary card or an alert's **Show** now shows that list only: search and filters are cleared, the domain is kept, and a "Showing: …" chip has ✕.
+  - An old error message is cleared after the next successful load.
+  - "No accounts match" says to press Reset.
+
 ## Setup (one time)
 
 1. **Read access.** The Dashboard's service account already has `https://www.googleapis.com/auth/admin.directory.user.readonly`.

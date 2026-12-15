@@ -119,7 +119,8 @@ export interface WorkspaceConfig {
   syncMinutes: number;       // WORKSPACE_SYNC_MINUTES (default 360): the Google user list is re-read when older than this
   adminSuspend: boolean;     // WORKSPACE_ADMIN_SUSPEND (default on): Admins may Suspend / Restore (Super Admin always may)
   bodView: boolean;          // WORKSPACE_BOD_VIEW (default off): BOD may view (read-only)
-  bulkMax: number;           // WORKSPACE_BULK_MAX (default 25): most accounts in one bulk reminder / suspend
+  bulkMax: number;           // WORKSPACE_BULK_MAX (default 25): accounts per request (Select all runs in batches of this size)
+  reminderHourly: number;    // WORKSPACE_REMINDER_HOURLY (default 500): most reminder e-mails one admin may send per hour
   exclude: string[];         // WORKSPACE_EXCLUDE (comma list): never sent a reminder, never suspended from the Dashboard
 }
 const onOff = (v: unknown, dflt: boolean) => { const t = String(v === undefined ? '' : v).trim(); return t === '' ? dflt : /^(on|true|1|yes)$/i.test(t); };
@@ -131,7 +132,7 @@ export function workspaceConfigFrom(env: NodeJS.ProcessEnv, allowedDomains: stri
     enabled: onOff(env.WORKSPACE_ENABLED, false), domains: doms.length ? doms : allowedDomains.slice(),
     reminderOn: onOff(env.WORKSPACE_REMINDER_ENABLED, true), inactiveDays: intIn(env.WORKSPACE_INACTIVE_DAYS, 30, 7, 365), newDays: intIn(env.WORKSPACE_NEW_DAYS, 14, 1, 90),
     cooldownDays: intIn(env.WORKSPACE_REMINDER_COOLDOWN_DAYS, 30, 1, 365), syncMinutes: intIn(env.WORKSPACE_SYNC_MINUTES, 360, 15, 10080),
-    adminSuspend: onOff(env.WORKSPACE_ADMIN_SUSPEND, true), bodView: onOff(env.WORKSPACE_BOD_VIEW, false), bulkMax: intIn(env.WORKSPACE_BULK_MAX, 25, 1, 100),
+    adminSuspend: onOff(env.WORKSPACE_ADMIN_SUSPEND, true), bodView: onOff(env.WORKSPACE_BOD_VIEW, false), bulkMax: intIn(env.WORKSPACE_BULK_MAX, 25, 1, 100), reminderHourly: intIn(env.WORKSPACE_REMINDER_HOURLY, 500, 10, 2000),
     exclude: list(env.WORKSPACE_EXCLUDE).filter((e) => e.indexOf('@') > 0),
   };
 }

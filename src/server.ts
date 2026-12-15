@@ -15,6 +15,7 @@ import { registerTranscript } from './api/endpoints/transcript';
 import { registerWorkspace } from './api/endpoints/workspace';
 import { MssqlWorkspaceStore, MemoryWorkspaceStore } from './workspace/store';
 import { googleDirectory } from './workspace/google';
+import { zohoStudentIndex } from './workspace/zoho';
 import { registerCommunity } from './api/endpoints/community';
 import { registerStudentSummary } from './api/endpoints/studentSummary';
 import { registerManagementReports } from './api/endpoints/managementReports';
@@ -420,7 +421,7 @@ if (require.main === module) {
       const db = ctx.data instanceof DbBackedDataSource ? ctx.data : null;
       ctx.workspace = {
         store: db ? new MssqlWorkspaceStore(() => (db.storeRef() as unknown as MssqlSheetStore).connectPool()) : new MemoryWorkspaceStore(),
-        directory: googleDirectory(serviceAccountTokenProvider(cfg)), parents: zohoParentFinder(cfg), mail: createMailSender(cfg, 'Avvaiyar Padasalai'),
+        directory: googleDirectory(serviceAccountTokenProvider(cfg)), parents: zohoParentFinder(cfg), zoho: zohoStudentIndex(cfg), mail: createMailSender(cfg, 'Avvaiyar Padasalai'),
       };
       console.log('[Workspace] Google Workspace User Management on (' + cfg.workspace.domains.join(', ') + ')' + (db ? '' : ' (records in memory — no Azure SQL)') + (ctx.workspace.mail ? '' : ' — reminder e-mail off (AZURE_MAIL)') + '.');
     }

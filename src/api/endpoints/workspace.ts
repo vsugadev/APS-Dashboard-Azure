@@ -20,12 +20,15 @@ import { normalizeEmail } from '../../lib/email';
 import type { Course } from '../../data/types';
 import type { WorkspaceStore, WsAudit, WsUser } from '../../workspace/store';
 import { friendlyGoogleError, type WorkspaceDirectory } from '../../workspace/google';
-import { apsDirectory, rowsFrom, filterRows, summaryOf, missingAccounts, cleanQuery, isProtectedAccount, csvOf, FLAG_TEXT, type WsRow } from '../../workspace/model';
+import { apsDirectory, rowsFrom, filterRows, summaryOf, missingAccounts, cleanQuery, isProtectedAccount, csvOf, activeInAps, FLAG_TEXT, type WsRow } from '../../workspace/model';
+import type { ZohoIndex, ZohoIndexLoader } from '../../workspace/zoho';
 import type { ParentFinder } from '../../transcript/parentEmail';
 import type { MailMessage, SendResult } from '../../mail/gmailSender';
 
 export interface WorkspaceService {
   store: WorkspaceStore; directory: WorkspaceDirectory; parents: ParentFinder | null;
+  /** v0.58.1: Zoho CRM Student Contacts in bulk (APS students + family e-mails); null = Zoho not used */
+  zoho?: ZohoIndexLoader | null;
   mail: { send(m: MailMessage): Promise<SendResult> } | null; now?: () => number;
 }
 type Access = { email: string; role: string; canWrite: boolean; canSuspend: boolean; readOnly: boolean };
@@ -35,10 +38,12 @@ const CONTACT_TTL = 7 * 86_400_000;
 const SYNC_GAP = 2 * 60_000;
 const sentByAdmin = new Map<string, number[]>();
 let memo: { at: number; key: string; users: WsUser[]; syncedAt: string } | null = null;
+let zohoMemo: { at: number; idx: ZohoIndex | null; error: string } | null = null;
+let zohoLoading: Promise<void> | null = null;
 let syncing: Promise<{ at: string; users: WsUser[] }> | null = null;
 let lastManualSync = 0;
 /** tests only */
-export function resetWorkspaceMemo(): void { memo = null; syncing = null; lastManualSync = 0; sentByAdmin.clear(); }
+export function resetWorkspaceMemo(): void { memo = null; syncing = null; lastManualSync = 0; sentByAdmin.clear(); zohoMemo = null; zohoLoading = null; }
 
 function svc(ctx: AppContext): WorkspaceService {
   if (!ctx.workspace) throw new Error('Google Workspace User Management is not switched on.');
@@ -94,23 +99,42 @@ async function users(ctx: AppContext, s: WorkspaceService): Promise<{ users: WsU
   memo = { at: now, key: snap.at, users: snap.users, syncedAt: snap.at };
   return { users: snap.users, syncedAt: snap.at, warning };
 }
+/** Zoho Student Contacts, read in bulk at most once per WORKSPACE_SYNC_MINUTES (and on Sync now); a failure keeps the last copy. */
+async function zohoIndex(ctx: AppContext, s: WorkspaceService, force = false): Promise<{ idx: ZohoIndex | null; error: string }> {
+  if (!s.zoho) return { idx: null, error: '' };
+  const now = nowOf(s);
+  if (!force && zohoMemo && now - zohoMemo.at < ctx.cfg.workspace.syncMinutes * 60_000) return zohoMemo;
+  if (!zohoLoading) zohoLoading = (async () => {
+    try { const idx = await s.zoho!(); zohoMemo = { at: nowOf(s), idx: idx || (zohoMemo && zohoMemo.idx) || null, error: idx ? '' : 'Zoho is not set up on Azure' }; }
+    catch (e) { zohoMemo = { at: nowOf(s), idx: (zohoMemo && zohoMemo.idx) || null, error: 'Zoho Student Contacts not read: ' + String((e as Error).message || e).slice(0, 100) }; }
+    finally { zohoLoading = null; }
+  })();
+  // never hold the page for Zoho: after 8 s the list is shown without it (the read finishes in the background)
+  const wait = zohoLoading;
+  if (wait) { let t: NodeJS.Timeout | undefined; await Promise.race([wait, new Promise<void>((r) => { t = setTimeout(r, 8000); if (t.unref) t.unref(); })]); if (t) clearTimeout(t); }
+  return zohoMemo || { idx: null, error: 'Zoho Student Contacts are still loading — press Refresh in a minute' };
+}
 async function rows(ctx: AppContext, s: WorkspaceService) {
   const u = await users(ctx, s);
   const courses = (await ctx.data.readCourses()) as Course[];
-  const aps = apsDirectory(ctx.cfg, courses, await hmvpRows(ctx.data));
+  const z = await zohoIndex(ctx, s);
+  const aps = apsDirectory(ctx.cfg, courses, await hmvpRows(ctx.data), z.idx ? z.idx.students : null);
   const last = await s.store.lastReminders().catch(() => new Map<string, string>());
-  return { ...u, aps, rows: rowsFrom(u.users, aps, ctx.cfg.workspace, last, nowOf(s)) };
+  return { ...u, warning: [u.warning, z.error].filter(Boolean).join(' · '), zoho: z.idx, aps, last, rows: rowsFrom(u.users, aps, ctx.cfg.workspace, last, nowOf(s)) };
 }
 const pub = (r: WsRow) => ({ email: r.email, name: r.name, apsId: r.apsId, domain: r.domain, aps: r.apsLabel, classes: r.classes, lifecycle: r.lifecycle, suspended: r.suspended,
   lastLogin: r.lastLogin, daysSinceLogin: r.daysSinceLogin, created: r.created, orgUnit: r.orgUnit, isAdmin: r.isAdmin, flags: r.flags, attention: r.attention, lastReminder: r.lastReminder });
 
 /** Personal e-mail for a reminder: Zoho CRM (students' family record) first, then the Google recovery e-mail. Cached 7 days. */
-async function personalEmail(s: WorkspaceService, r: WsRow): Promise<{ email: string; source: string; reason: string }> {
+async function personalEmail(s: WorkspaceService, r: WsRow, zoho?: ZohoIndex | null): Promise<{ email: string; source: string; reason: string }> {
   const now = nowOf(s);
+  const zp = zoho ? (zoho.students.get(r.email) || []).find((x) => EMAIL_RE.test(x) && x !== r.email) : undefined; // v0.58.1: from the bulk Zoho read — no extra call
+  if (zp) return { email: zp, source: 'Zoho', reason: '' };
   const c = await s.store.getContact(r.email).catch(() => null);
   if (c && c.personal && now - Date.parse(c.at) < CONTACT_TTL) return { email: c.personal, source: c.source, reason: '' };
   let reason = '';
-  if (s.parents && r.aps.indexOf('Student') > -1) {
+  if (zoho && zoho.students.has(r.email)) reason = 'Zoho: no parent e-mail on the record';
+  else if (s.parents && !zoho && (r.aps.indexOf('Student') > -1)) {
     const p = await s.parents(r.email).catch((e) => ({ emails: [] as string[], reason: String((e as Error).message).slice(0, 80) }));
     const e = (p.emails || []).find((x) => EMAIL_RE.test(x) && x !== r.email);
     if (e) { await s.store.saveContact({ email: r.email, personal: e, source: 'Zoho', at: new Date(now).toISOString() }).catch(() => undefined); return { email: e, source: 'Zoho', reason: '' }; }
@@ -127,21 +151,33 @@ function listOfEmails(raw: unknown, max: number): string[] {
   if (u.length > max) throw new Error('Choose at most ' + max + ' accounts at a time.');
   return u;
 }
-type Plan = { row: WsRow; kind: 'NEVER' | 'INACTIVE'; to: string; source: string };
-async function reminderPlan(ctx: AppContext, s: WorkspaceService, emails: string[]) {
-  const ws = ctx.cfg.workspace, all = (await rows(ctx, s)).rows, by = new Map(all.map((r) => [r.email, r]));
+/** v0.58.1: 'SIGNIN' = please sign in (never / inactive); 'RECOVERY' = please add a recovery (personal) e-mail in Google. */
+export type ReminderType = 'SIGNIN' | 'RECOVERY';
+const typeOf = (t: unknown): ReminderType => (t === 'RECOVERY' ? 'RECOVERY' : 'SIGNIN');
+type Plan = { row: WsRow; kind: 'NEVER' | 'INACTIVE' | 'RECOVERY'; to: string; cc: string[]; source: string };
+async function reminderPlan(ctx: AppContext, s: WorkspaceService, emails: string[], type: ReminderType = 'SIGNIN') {
+  const ws = ctx.cfg.workspace, R = await rows(ctx, s), all = R.rows, by = new Map(all.map((r) => [r.email, r]));
   const now = nowOf(s), ok: Plan[] = [], skipped: { email: string; why: string }[] = [];
   for (const e of emails) {
     const r = by.get(e);
     if (!r) { skipped.push({ email: e, why: 'not in the Google Workspace list' }); continue; }
     if (r.suspended || r.archived) { skipped.push({ email: e, why: 'account is suspended' }); continue; }
     if (ws.exclude.indexOf(e) > -1) { skipped.push({ email: e, why: 'on the exclusion list' }); continue; }
+    if (type === 'RECOVERY') {
+      // to the student's own APS address (the account works — it only lacks a recovery e-mail), copy to the family e-mail in Zoho
+      if (r.recoveryEmail) { skipped.push({ email: e, why: 'already has a recovery e-mail in Google' }); continue; }
+      const lr = R.last.get(e + '|RECOVERY');
+      if (lr && now - Date.parse(lr) < ws.cooldownDays * 86_400_000) { skipped.push({ email: e, why: 'asked on ' + lr.slice(0, 10) + ' (once per ' + ws.cooldownDays + ' days)' }); continue; }
+      const fam = R.zoho ? (R.zoho.students.get(e) || []).filter((x) => EMAIL_RE.test(x) && x !== e).slice(0, 2) : [];
+      ok.push({ row: r, kind: 'RECOVERY', to: e, cc: fam, source: fam.length ? 'APS + Zoho' : 'APS' });
+      continue;
+    }
     const never = !r.lastLogin;
     if (!never && (r.daysSinceLogin || 0) < ws.inactiveDays) { skipped.push({ email: e, why: 'signed in within ' + ws.inactiveDays + ' days' }); continue; }
     if (r.lastReminder && now - Date.parse(r.lastReminder) < ws.cooldownDays * 86_400_000) { skipped.push({ email: e, why: 'reminded on ' + r.lastReminder.slice(0, 10) + ' (once per ' + ws.cooldownDays + ' days)' }); continue; }
-    const p = await personalEmail(s, r);
+    const p = await personalEmail(s, r, R.zoho);
     if (!p.email) { skipped.push({ email: e, why: 'no personal e-mail (' + p.reason + ')' }); continue; }
-    ok.push({ row: r, kind: never ? 'NEVER' : 'INACTIVE', to: p.email, source: p.source });
+    ok.push({ row: r, kind: never ? 'NEVER' : 'INACTIVE', to: p.email, cc: [], source: p.source });
   }
   return { ok, skipped };
 }
@@ -149,6 +185,17 @@ const esc = (x: string) => x.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 export function reminderMessage(ctx: AppContext, p: Plan): MailMessage {
   const first = p.row.name.split(/\s+/)[0] || 'there';
   const help = ctx.cfg.supportEmail ? 'e-mail ' + ctx.cfg.supportEmail : ctx.cfg.supportUrl ? 'visit ' + ctx.cfg.supportUrl : 'contact your class teacher or the APS office';
+  const html = (lines: string[]) => '<div style="font-family:Arial,sans-serif;font-size:14px;color:#202124;line-height:1.5">' + lines.map((l) => '<p>' + esc(l) + '</p>').join('') + '<p>Thank you,<br><b>Avvaiyar Padasalai Tamil Virtual School</b></p></div>';
+  if (p.kind === 'RECOVERY') {
+    const lines = [
+      'Dear ' + first + ' / Parent,',
+      'Your Avvaiyar Padasalai (APS) Google account ' + p.row.email + ' does not have a recovery (personal) e-mail address yet.',
+      'Please add one so you can get back into the account if the password is forgotten: sign in with ' + p.row.email + ' at https://myaccount.google.com/recovery/email and enter a personal e-mail address (a parent\'s e-mail is fine).',
+      'This account is used for Google Classroom, Google Meet classes and the APS Classroom Dashboard. If you need help, please ' + help + '. APS will never ask for your password by e-mail.',
+    ];
+    return { to: [p.to], cc: p.cc.length ? p.cc : undefined, subject: 'Please add a recovery e-mail to your APS Google account – ' + p.row.email,
+      text: lines.join('\n\n') + '\n\nThank you,\nAvvaiyar Padasalai Tamil Virtual School', html: html(lines) };
+  }
   const lines = [
     'Dear ' + first + ' / Parent,',
     p.kind === 'NEVER' ? 'An Avvaiyar Padasalai (APS) Google account has been created: ' + p.row.email + '. Our records show it has not been signed in to yet.'
@@ -162,7 +209,8 @@ export function reminderMessage(ctx: AppContext, p: Plan): MailMessage {
     html: '<div style="font-family:Arial,sans-serif;font-size:14px;color:#202124;line-height:1.5">' + lines.map((l) => '<p>' + esc(l) + '</p>').join('') + '<p>Thank you,<br><b>Avvaiyar Padasalai Tamil Virtual School</b></p></div>' };
 }
 
-async function setSuspended(ctx: AppContext, token: unknown, emailsRaw: unknown, reasonRaw: unknown, ack: unknown, suspend: boolean) {
+/** `skipProtected` (v0.58.1, "Select all" in batches): a refused / unknown account is skipped and reported instead of stopping the batch. */
+async function setSuspended(ctx: AppContext, token: unknown, emailsRaw: unknown, reasonRaw: unknown, ack: unknown, suspend: boolean, skipProtected = false) {
   const action = suspend ? 'SUSPEND' : 'RESTORE';
   const { a, s } = await viewer(ctx, token, action);
   needWrite(a);
@@ -171,15 +219,15 @@ async function setSuspended(ctx: AppContext, token: unknown, emailsRaw: unknown,
   if (reason.length < 5) throw new Error('Please enter a reason (at least 5 characters).');
   const emails = listOfEmails(emailsRaw, ctx.cfg.workspace.bulkMax);
   const all = (await rows(ctx, s)).rows, by = new Map(all.map((r) => [r.email, r]));
-  // check every account first: one refused account stops the whole request (nothing is half done)
-  const plan: WsRow[] = [];
+  // check every account first: one refused account stops the whole request (nothing is half done) — unless skipProtected
+  const plan: WsRow[] = [], skipped: { email: string; why: string }[] = [];
   for (const e of emails) {
     const r = by.get(e);
-    if (!r) throw new Error(e + ' is not in the Google Workspace list. Press Sync and try again.');
+    if (!r) { if (skipProtected) { skipped.push({ email: e, why: 'not in the Google Workspace list' }); continue; } throw new Error(e + ' is not in the Google Workspace list. Press Sync and try again.'); }
     if (suspend) {
       const why = isProtectedAccount(ctx.cfg, r, a.email);
-      if (why) { await audit(s, { admin: a.email, role: a.role, action, target: e, orgUnit: r.orgUnit, prevStatus: 'Active', newStatus: 'Active', reason, result: 'REFUSED', error: why }); throw new Error(e + ': ' + why); }
-      if (r.aps.length && ack !== true) throw new Error(e + ' is still active in APS (' + r.apsLabel + '). Tick the confirmation to suspend anyway.');
+      if (why) { await audit(s, { admin: a.email, role: a.role, action, target: e, orgUnit: r.orgUnit, prevStatus: 'Active', newStatus: 'Active', reason, result: 'REFUSED', error: why }); if (skipProtected) { skipped.push({ email: e, why }); continue; } throw new Error(e + ': ' + why); }
+      if (activeInAps(r.aps) && ack !== true) throw new Error(e + ' is still active in APS (' + r.apsLabel + '). Tick the confirmation to suspend anyway.');
     }
     plan.push(r);
   }
@@ -204,7 +252,7 @@ async function setSuspended(ctx: AppContext, token: unknown, emailsRaw: unknown,
     memo = null;
   }
   if (!done.length && failed.length) throw new Error(failed[0].error);
-  return { done, failed, correlationId: cid };
+  return { done, failed, skipped, correlationId: cid };
 }
 
 export function registerWorkspace(reg: Registry): void {
@@ -215,7 +263,7 @@ export function registerWorkspace(reg: Registry): void {
     const ws = ctx.cfg.workspace;
     return { enabled: true, role: a.role, roleLabel: ROLE_LABEL[a.role] || a.role, readOnly: a.readOnly, canWrite: a.canWrite, canSuspend: a.canSuspend,
       canExport: a.canWrite, reminderOn: ws.reminderOn && !!ctx.workspace!.mail, domains: ws.domains, inactiveDays: ws.inactiveDays, newDays: ws.newDays,
-      cooldownDays: ws.cooldownDays, syncMinutes: ws.syncMinutes, bulkMax: ws.bulkMax, flagText: FLAG_TEXT, adminConsole: 'https://admin.google.com/ac/users' };
+      cooldownDays: ws.cooldownDays, syncMinutes: ws.syncMinutes, bulkMax: ws.bulkMax, reminderHourly: ws.reminderHourly, flagText: FLAG_TEXT, adminConsole: 'https://admin.google.com/ac/users' };
   });
   reg.register('workspaceList', async (ctx, [token, query]) => {
     const { s } = await viewer(ctx, token);
@@ -227,9 +275,9 @@ export function registerWorkspace(reg: Registry): void {
   });
   reg.register('workspaceUser', async (ctx, [token, emailRaw]) => {
     const { a, s } = await viewer(ctx, token);
-    const e = normalizeEmail(emailRaw); const r = e ? (await rows(ctx, s)).rows.find((x) => x.email === e) : undefined;
+    const e = normalizeEmail(emailRaw); const R = await rows(ctx, s); const r = e ? R.rows.find((x) => x.email === e) : undefined;
     if (!r) throw new Error('That account is not in the Google Workspace list.');
-    const p = await personalEmail(s, r);
+    const p = await personalEmail(s, r, R.zoho);
     await audit(s, { admin: a.email, role: a.role, action: 'VIEW_USER', target: r.email, orgUnit: r.orgUnit });
     const mask = (x: string) => (a.readOnly && x ? x.slice(0, 2) + '•••@' + (x.split('@')[1] || '') : x);
     return { user: { ...pub(r), suspensionReason: r.suspensionReason, archived: r.archived, flagText: r.flags.map((f) => FLAG_TEXT[f] || f) },
@@ -244,6 +292,7 @@ export function registerWorkspace(reg: Registry): void {
     lastManualSync = now;
     try {
       const snap = await syncNow(ctx, s);
+      await zohoIndex(ctx, s, true);
       await audit(s, { admin: a.email, role: a.role, action: 'SYNC', result: 'SUCCESS', newStatus: String(snap.users.length) });
       return { syncedAt: snap.at, count: snap.users.length };
     } catch (e) {
@@ -252,29 +301,30 @@ export function registerWorkspace(reg: Registry): void {
       throw new Error(msg);
     }
   });
-  reg.register('workspaceReminderPreview', async (ctx, [token, emails]) => {
+  reg.register('workspaceReminderPreview', async (ctx, [token, emails, type]) => {
     const { a, s } = await viewer(ctx, token, 'REMINDER');
     needWrite(a);
     if (!ctx.cfg.workspace.reminderOn) throw new Error('Reminder e-mails are switched off (WORKSPACE_REMINDER_ENABLED).');
-    const p = await reminderPlan(ctx, s, listOfEmails(emails, ctx.cfg.workspace.bulkMax));
-    return { eligible: p.ok.map((x) => ({ email: x.row.email, name: x.row.name, kind: x.kind, to: x.to, source: x.source })), skipped: p.skipped, mailOn: !!s.mail };
+    const p = await reminderPlan(ctx, s, listOfEmails(emails, ctx.cfg.workspace.bulkMax), typeOf(type));
+    return { eligible: p.ok.map((x) => ({ email: x.row.email, name: x.row.name, kind: x.kind, to: x.to, cc: x.cc, source: x.source })), skipped: p.skipped, mailOn: !!s.mail };
   });
-  reg.register('workspaceSendReminder', async (ctx, [token, emails, confirmCount]) => {
+  reg.register('workspaceSendReminder', async (ctx, [token, emails, confirmCount, type]) => {
     const { a, s } = await viewer(ctx, token, 'REMINDER');
     needWrite(a);
     if (!ctx.cfg.workspace.reminderOn) throw new Error('Reminder e-mails are switched off (WORKSPACE_REMINDER_ENABLED).');
     if (!s.mail) throw new Error('E-mail from the Azure Dashboard is not switched on (AZURE_MAIL).');
-    const p = await reminderPlan(ctx, s, listOfEmails(emails, ctx.cfg.workspace.bulkMax));
+    const p = await reminderPlan(ctx, s, listOfEmails(emails, ctx.cfg.workspace.bulkMax), typeOf(type));
     if (!p.ok.length) throw new Error('None of the chosen accounts can get a reminder now.');
     if (Number(confirmCount) !== p.ok.length) throw new Error('The list changed since the preview (' + p.ok.length + ' now). Please preview again.');
     const now = nowOf(s), mine = (sentByAdmin.get(a.email) || []).filter((x) => now - x < 3600_000);
-    if (mine.length + p.ok.length > 100) throw new Error('At most 100 reminder e-mails per hour. Please try again later.');
+    const cap = ctx.cfg.workspace.reminderHourly;
+    if (mine.length + p.ok.length > cap) throw new Error('At most ' + cap + ' reminder e-mails per hour (' + mine.length + ' sent in the last hour). Please try again later.');
     const cid = randomUUID().slice(0, 18), sent: string[] = [], failed: string[] = [];
     for (const x of p.ok) {
       let r: SendResult;
       try { r = await s.mail.send(reminderMessage(ctx, x)); } catch (e) { r = { ok: false, mode: 'LIVE', error: String((e as Error).message || e).slice(0, 120) }; }
       const status = r.ok ? 'SENT' + (r.mode !== 'LIVE' ? ' (' + r.mode + ')' : '') : 'FAILED: ' + (r.error || r.mode);
-      await s.store.addReminder({ at: new Date(nowOf(s)).toISOString(), email: x.row.email, to: x.to, source: x.source, by: a.email, kind: x.kind, status }).catch(() => undefined);
+      await s.store.addReminder({ at: new Date(nowOf(s)).toISOString(), email: x.row.email, to: [x.to].concat(x.cc).join(','), source: x.source, by: a.email, kind: x.kind, status }).catch(() => undefined);
       await audit(s, { admin: a.email, role: a.role, action: 'REMINDER', target: x.row.email, orgUnit: x.row.orgUnit, reason: x.kind + ' → ' + x.source, result: r.ok ? 'SUCCESS' : 'FAILED', error: r.ok ? '' : status, correlationId: cid });
       if (r.ok) { sent.push(x.row.email); mine.push(now); } else failed.push(x.row.email);
     }
@@ -282,8 +332,16 @@ export function registerWorkspace(reg: Registry): void {
     if (!sent.length) throw new Error('The reminder e-mails could not be sent. Please try again later.');
     return { sent, failed, skipped: p.skipped, correlationId: cid };
   });
-  reg.register('workspaceSuspend', async (ctx, [token, emails, reason, ack]) => setSuspended(ctx, token, emails, reason, ack, true));
-  reg.register('workspaceRestore', async (ctx, [token, emails, reason]) => setSuspended(ctx, token, emails, reason, true, false));
+  const skipOf = (o: unknown) => !!(o && typeof o === 'object' && (o as any).skipProtected === true);
+  reg.register('workspaceSuspend', async (ctx, [token, emails, reason, ack, opts]) => setSuspended(ctx, token, emails, reason, ack, true, skipOf(opts)));
+  reg.register('workspaceRestore', async (ctx, [token, emails, reason, opts]) => setSuspended(ctx, token, emails, reason, true, false, skipOf(opts)));
+  /** v0.58.1 "Select all": every e-mail matching the current filters (the browser then works in batches of WORKSPACE_BULK_MAX). */
+  reg.register('workspaceSelect', async (ctx, [token, query]) => {
+    const { a, s } = await viewer(ctx, token, 'SELECT');
+    needWrite(a);
+    const hit = filterRows((await rows(ctx, s)).rows, cleanQuery(query));
+    return { total: hit.length, emails: hit.slice(0, 3000).map((r) => r.email) };
+  });
   reg.register('workspaceExport', async (ctx, [token, query]) => {
     const { a, s } = await viewer(ctx, token, 'EXPORT');
     needWrite(a);

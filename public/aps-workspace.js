@@ -113,7 +113,7 @@
     sw.appendChild(si); box.appendChild(sw);
     box.appendChild(select('Domain', 'domain', [['', 'All domains']].concat(st.domains.map(function (d) { return [d, d]; }))));
     box.appendChild(select('Lifecycle', 'lifecycle', [['', 'All'], ['Active', 'Active'], ['New', 'New'], ['Inactive', 'Inactive'], ['Suspended', 'Suspended']]));
-    box.appendChild(select('APS record', 'aps', [['', 'All'], ['Student', 'Student'], ['Teacher', 'Teacher'], ['Class Support', 'Class Support'], ['HM / VP', 'HM / VP'], ['Head Master', 'Head Master'], ['Admin', 'Admin'], ['Super Admin', 'Super Admin'], ['BOD', 'BOD'], ['none', 'No APS record']]));
+    box.appendChild(select('APS record', 'aps', [['', 'All'], ['Student', 'Student'], ['Teacher', 'Teacher'], ['Class Support', 'Class Support'], ['HM / VP', 'HM / VP'], ['Head Master', 'Head Master'], ['Admin', 'Admin'], ['Super Admin', 'Super Admin'], ['BOD', 'BOD'], ['Zoho Student', 'Zoho Student (not in a class)'], ['none', 'No APS record']]));
     var fl = [['', 'Any']]; Object.keys(st.flagText).forEach(function (k) { fl.push([k, st.flagText[k]]); });
     box.appendChild(select('Issue', 'flag', fl));
     els.filterHasOu = !!(data && data.orgUnits && data.orgUnits.length > 1);
@@ -126,14 +126,22 @@
   }
   function load() {
     if (els.table) els.table.textContent = 'Loading Google Workspace accounts…';
-    return call('workspaceList', [q]).then(function (r) { data = r; if (sub === 'users' && els.cards) paint(); }, function (e) { if (els.table) els.table.textContent = ''; msg(errText(e), true); });
+    if (els.pager) els.pager.textContent = '';
+    return call('workspaceList', [q]).then(function (r) { data = r; if (els.msg && els.msg.style.color === C.bad) msg(''); if (sub === 'users' && els.cards) paint(); }, function (e) { if (els.table) els.table.textContent = ''; msg(errText(e), true); });
+  }
+  var QUICK_LABEL = { attention: 'Needs attention', active: 'Active', inactive: 'Inactive', neverSignedIn: 'Never signed in', newAccounts: 'New', suspended: 'Suspended', noAps: 'No APS record', suspendedActiveAps: 'Suspended but active in APS', noRecovery: 'No recovery e-mail', students: 'Students', teachers: 'Teachers' };
+  /** A card or an alert's Show = that list only (the domain choice stays; search and other filters are cleared). */
+  function onlyQuick(quick) {
+    var dom = q.domain;
+    q = { search: '', domain: dom, lifecycle: '', aps: '', flag: '', quick: quick, orgUnit: '', sort: q.sort, dir: q.dir, page: 1, pageSize: 50 };
+    usersView(); load();
   }
   function card(label, n, quick, color) {
     var c = el('button', 'text-align:left;background:#fff;border:1px solid ' + (q.quick === quick && quick ? C.maroon : C.border) + ';border-radius:10px;padding:9px 10px;cursor:pointer;');
     c.type = 'button';
     c.appendChild(el('div', 'font-size:22px;font-weight:700;color:' + (color || '#202124') + ';', String(n)));
     c.appendChild(el('div', 'font-size:12px;color:' + C.muted + ';', label));
-    c.onclick = function () { q.quick = q.quick === quick ? '' : quick; q.page = 1; load(); };
+    c.onclick = function () { onlyQuick(q.quick === quick ? '' : quick); };
     return c;
   }
   function paint() {
@@ -152,7 +160,15 @@
     els.cards.appendChild(card('Needs attention', s.attention, 'attention', C.bad));
     els.alerts.textContent = '';
     if (s.suspendedActiveAps) els.alerts.appendChild(alertRow('⚠️ ' + s.suspendedActiveAps + ' suspended account(s) are still active in APS (class roster or staff list).', 'suspendedActiveAps'));
-    if (s.noRecovery) els.alerts.appendChild(alertRow('ℹ️ ' + s.noRecovery + ' account(s) have no recovery e-mail in Google (reminders then use Zoho, students only).', 'noRecovery'));
+    if (s.noRecovery) {
+      var ar = alertRow('ℹ️ ' + s.noRecovery + ' account(s) have no recovery (personal) e-mail in Google.', 'noRecovery');
+      if (st.canWrite && st.reminderOn) { // v0.58.1: ask them (APS address, copy to the Zoho family e-mail) to add one
+        var ask = btn('✉️ Ask them to add one');
+        ask.onclick = function () { once('askrec', ask, function () { return call('workspaceSelect', [{ quick: 'noRecovery', domain: q.domain }]).then(function (r) { reminderFlow(r.emails, 'RECOVERY'); }); }); };
+        ar.appendChild(ask);
+      }
+      els.alerts.appendChild(ar);
+    }
     if (r.missing && r.missing.length) {
       var d = el('details', 'background:#fff;border:1px solid ' + C.border + ';border-radius:8px;padding:8px;margin-bottom:8px;font-size:13px;');
       d.appendChild(el('summary', 'cursor:pointer;font-weight:600;', '🔎 ' + r.missing.length + (r.missing.length >= 50 ? '+' : '') + ' APS member(s) without a Google Workspace account'));
@@ -163,38 +179,62 @@
   }
   function alertRow(text, quick) {
     var a = el('div', 'display:flex;gap:8px;align-items:center;background:#fff8e1;border:1px solid #ffe082;border-radius:8px;padding:7px 9px;margin-bottom:6px;font-size:13px;');
-    a.appendChild(el('span', 'flex:1;', text)); var b = btn('Show'); b.onclick = function () { q.quick = quick; q.page = 1; load(); }; a.appendChild(b); return a;
+    a.appendChild(el('span', 'flex:1;', text)); var b = btn('Show'); b.onclick = function () { onlyQuick(quick); }; a.appendChild(b); return a;
   }
   function pickedList() { return Object.keys(picked).filter(function (k) { return picked[k]; }); }
   function paintBulk() {
     var b = els.bulk; b.textContent = '';
+    if (q.quick) {
+      var chip = el('span', 'display:inline-flex;align-items:center;gap:6px;background:#f6e7ea;border:1px solid ' + C.maroon + ';color:' + C.maroon + ';border-radius:14px;padding:3px 10px;font-size:12px;font-weight:600;', 'Showing: ' + (QUICK_LABEL[q.quick] || q.quick));
+      var x = el('button', 'border:0;background:none;cursor:pointer;color:' + C.maroon + ';font-weight:700;', '✕'); x.type = 'button'; x.setAttribute('aria-label', 'Show all');
+      x.onclick = function () { onlyQuick(''); }; chip.appendChild(x); b.appendChild(chip);
+    }
     var n = pickedList().length;
-    b.appendChild(el('span', 'font-size:13px;color:' + C.muted + ';', n ? n + ' selected' : (st.canWrite ? 'Tick accounts for reminders or Suspend / Restore (at most ' + st.bulkMax + ').' : '')));
-    if (!n || !st.canWrite) return;
-    if (st.reminderOn) { var rb = btn('✉️ Send reminder'); rb.onclick = function () { reminderFlow(pickedList(), rb); }; b.appendChild(rb); }
+    b.appendChild(el('span', 'font-size:13px;color:' + C.muted + ';', n ? n + ' selected' : (st.canWrite ? 'Tick accounts, or select all, for reminders or Suspend / Restore.' : '')));
+    if (!st.canWrite) return;
+    if (data && data.total > n) {
+      var all = btn('☑️ Select all ' + data.total + ' matching');
+      all.onclick = function () { once('select', all, function () { return call('workspaceSelect', [q]).then(function (r) { picked = {}; r.emails.forEach(function (e) { picked[e] = true; }); paintBulk(); paintTable(); if (r.total > r.emails.length) msg('Selected the first ' + r.emails.length + ' of ' + r.total + '.', true); }); }); };
+      b.appendChild(all);
+    }
+    if (!n) return;
+    if (st.reminderOn) {
+      var rb = btn('✉️ Send sign-in reminder'); rb.onclick = function () { reminderFlow(pickedList(), 'SIGNIN'); }; b.appendChild(rb);
+      var rr = btn('✉️ Ask to add recovery e-mail'); rr.onclick = function () { reminderFlow(pickedList(), 'RECOVERY'); }; b.appendChild(rr);
+    }
     if (st.canSuspend) {
       var sb = btn('⛔ Suspend', 'danger'); sb.onclick = function () { suspendFlow(pickedList(), true); }; b.appendChild(sb);
       var rs = btn('✅ Restore'); rs.onclick = function () { suspendFlow(pickedList(), false); }; b.appendChild(rs);
     }
-    var cl = btn('Clear'); cl.onclick = function () { picked = {}; paintBulk(); paintTable(); }; b.appendChild(cl);
+    var cl = btn('Clear selection'); cl.onclick = function () { picked = {}; paintBulk(); paintTable(); }; b.appendChild(cl);
   }
   function paintTable() {
     var t = el('table', 'width:100%;border-collapse:collapse;font-size:13px;'), hr = el('tr', 'background:#f6f1f2;text-align:left;');
-    var cols = (st.canWrite ? [''] : []).concat(['Name / e-mail', 'APS record', 'Status', 'Last sign-in', 'Created', 'Org unit', 'Issues']);
+    var cols = ['Name / e-mail', 'APS record / Google Classroom', 'Status', 'Last sign-in', 'Created', 'Org unit', 'Issues'];
+    if (st.canWrite) { // select / unselect every account on this page
+      var h0 = el('th', 'padding:8px;border-bottom:1px solid ' + C.border + ';'), all = el('input'); all.type = 'checkbox'; all.setAttribute('aria-label', 'Select all on this page');
+      all.checked = data.users.length > 0 && data.users.every(function (u) { return picked[u.email]; });
+      all.onclick = function () { data.users.forEach(function (u) { picked[u.email] = all.checked; }); paintBulk(); paintTable(); };
+      h0.appendChild(all); hr.appendChild(h0);
+    }
     cols.forEach(function (c) { hr.appendChild(el('th', 'padding:8px;border-bottom:1px solid ' + C.border + ';white-space:nowrap;', c)); });
     var th = el('thead'); th.appendChild(hr); t.appendChild(th);
     var tb = el('tbody');
-    if (!data.users.length) { var tr0 = el('tr'), td0 = el('td', 'padding:14px;color:' + C.muted + ';', 'No accounts match these filters.'); td0.colSpan = cols.length; tr0.appendChild(td0); tb.appendChild(tr0); }
+    if (!data.users.length) { var tr0 = el('tr'), td0 = el('td', 'padding:14px;color:' + C.muted + ';', 'No accounts match these filters.' + (q.search || q.lifecycle || q.aps || q.flag || q.orgUnit ? ' Press Reset to clear the search and filters.' : '')); td0.colSpan = cols.length + (st.canWrite ? 1 : 0); tr0.appendChild(td0); tb.appendChild(tr0); }
     data.users.forEach(function (u) {
       var tr = el('tr', 'border-bottom:1px solid #f0f0f0;cursor:pointer;');
       tr.onmouseenter = function () { tr.style.background = '#fafafa'; }; tr.onmouseleave = function () { tr.style.background = ''; };
       if (st.canWrite) {
         var tc = el('td', 'padding:6px 8px;'), cb = el('input'); cb.type = 'checkbox'; cb.checked = !!picked[u.email]; cb.setAttribute('aria-label', 'Select ' + u.email);
-        cb.onclick = function (e) { e.stopPropagation(); if (cb.checked && pickedList().length >= st.bulkMax) { cb.checked = false; msg('At most ' + st.bulkMax + ' accounts at a time.', true); return; } picked[u.email] = cb.checked; paintBulk(); };
+        cb.onclick = function (e) { e.stopPropagation(); picked[u.email] = cb.checked; paintBulk(); };
+        tc.onclick = function (e) { e.stopPropagation(); };
         tc.appendChild(cb); tr.appendChild(tc);
       }
       var nm = el('td', 'padding:6px 8px;'); nm.appendChild(el('div', 'font-weight:600;', u.name)); nm.appendChild(el('div', 'font-size:12px;color:' + C.muted + ';', u.email)); tr.appendChild(nm);
-      tr.appendChild(el('td', 'padding:6px 8px;' + (u.aps === 'No APS record' ? 'color:' + C.bad + ';' : ''), u.aps));
+      var ap = el('td', 'padding:6px 8px;');
+      ap.appendChild(el('div', u.aps === 'No APS record' ? 'color:' + C.bad + ';' : '', u.aps));
+      (u.classes || []).forEach(function (c) { ap.appendChild(el('div', 'font-size:11px;color:#1a5276;margin-top:2px;', '🏫 ' + c)); }); // the full Google Classroom name
+      tr.appendChild(ap);
       var stc = el('td', 'padding:6px 8px;'); stc.appendChild(badge(u.lifecycle, LIFE[u.lifecycle] || C.muted)); if (u.isAdmin) { stc.appendChild(document.createTextNode(' ')); stc.appendChild(badge('Google admin', '#455a64')); } tr.appendChild(stc);
       tr.appendChild(el('td', 'padding:6px 8px;white-space:nowrap;', u.lastLogin ? when(u.lastLogin) + ' (' + u.daysSinceLogin + ' d)' : 'Never'));
       tr.appendChild(el('td', 'padding:6px 8px;white-space:nowrap;', when(u.created)));
@@ -249,9 +289,10 @@
       kv(b, 'Issues', u.flagText.length ? u.flagText.join(' · ') : 'None', u.attention ? C.bad : '');
       b.appendChild(el('div', 'font-weight:600;font-size:13px;margin:10px 0 4px;', 'Reminder history'));
       if (!r.reminders.length) b.appendChild(el('div', 'font-size:13px;color:' + C.muted + ';', 'No reminder sent yet.'));
-      r.reminders.forEach(function (x) { b.appendChild(el('div', 'font-size:12px;padding:2px 0;', whenTime(x.at) + ' · ' + (x.kind === 'NEVER' ? 'never signed in' : 'inactive') + ' · to ' + x.to + ' (' + x.source + ') · by ' + x.by + ' · ' + x.status)); });
+      r.reminders.forEach(function (x) { b.appendChild(el('div', 'font-size:12px;padding:2px 0;', whenTime(x.at) + ' · ' + (x.kind === 'NEVER' ? 'never signed in' : x.kind === 'RECOVERY' ? 'add recovery e-mail' : 'inactive') + ' · to ' + x.to + ' (' + x.source + ') · by ' + x.by + ' · ' + x.status)); });
       var act = el('div', 'margin-top:12px;display:flex;flex-wrap:wrap;gap:4px;align-items:center;');
-      if (st.canWrite && st.reminderOn && !u.suspended) { var rb = btn('✉️ Send reminder'); rb.onclick = function () { d.close(); reminderFlow([u.email], null); }; act.appendChild(rb); }
+      if (st.canWrite && st.reminderOn && !u.suspended) { var rb = btn('✉️ Send reminder'); rb.onclick = function () { d.close(); reminderFlow([u.email], 'SIGNIN'); }; act.appendChild(rb); }
+      if (st.canWrite && st.reminderOn && !u.suspended && u.flags.indexOf('NO_RECOVERY_EMAIL') > -1) { var rq = btn('✉️ Ask to add recovery e-mail'); rq.onclick = function () { d.close(); reminderFlow([u.email], 'RECOVERY'); }; act.appendChild(rq); }
       if (st.canSuspend) {
         if (u.suspended) { var rs = btn('✅ Restore'); rs.onclick = function () { d.close(); suspendFlow([u.email], false); }; act.appendChild(rs); }
         else if (!r.protected) { var sb = btn('⛔ Suspend', 'danger'); sb.onclick = function () { d.close(); suspendFlow([u.email], true); }; act.appendChild(sb); }
@@ -261,63 +302,105 @@
       b.appendChild(act);
     }, function (e) { d.box.removeChild(d.box.lastChild); d.err(errText(e)); });
   }
-  function reminderFlow(emails, srcBtn) {
-    var d = overlay('Send reminder e-mail'); var wait = el('div', 'font-size:13px;color:' + C.muted + ';', 'Checking who can get a reminder…'); d.box.appendChild(wait);
-    call('workspaceReminderPreview', [emails]).then(function (r) {
+  function chunks(list, n) { var out = []; for (var i = 0; i < list.length; i += n) out.push(list.slice(i, i + n)); return out; }
+  /** Long lists: the first `max` lines, then "… and N more". */
+  function listLines(b, items, max, line) {
+    items.slice(0, max).forEach(function (x) { b.appendChild(el('div', 'font-size:12px;padding:2px 0;', line(x))); });
+    if (items.length > max) b.appendChild(el('div', 'font-size:12px;padding:2px 0;color:' + C.muted + ';', '… and ' + (items.length - max) + ' more'));
+  }
+  function reminderFlow(emails, type) {
+    type = type === 'RECOVERY' ? 'RECOVERY' : 'SIGNIN';
+    var d = overlay(type === 'RECOVERY' ? 'Ask to add a recovery (personal) e-mail' : 'Send sign-in reminder e-mail'); var wait = el('div', 'font-size:13px;color:' + C.muted + ';', 'Checking who can get a reminder…'); d.box.appendChild(wait);
+    var parts = chunks(emails, st.bulkMax), batches = [], eligible = [], skipped = [], mailOn = true, i = 0;
+    (function next() { // preview in batches of WORKSPACE_BULK_MAX (nothing is sent)
+      if (!document.body.contains(d.o)) return;
+      if (i >= parts.length) return show();
+      wait.textContent = 'Checking who can get a reminder… ' + Math.min(emails.length, (i + 1) * st.bulkMax) + ' / ' + emails.length;
+      call('workspaceReminderPreview', [parts[i], type]).then(function (r) {
+        batches.push(r.eligible.map(function (x) { return x.email; })); eligible = eligible.concat(r.eligible); skipped = skipped.concat(r.skipped); mailOn = r.mailOn; i++; next();
+      }, function (e) { wait.remove(); d.err(errText(e)); });
+    })();
+    function show() {
       wait.remove(); var b = d.box;
-      b.appendChild(el('p', 'font-size:13px;margin:4px 0 8px;', 'The reminder goes to the personal e-mail (Zoho family record first, then the Google recovery e-mail). It asks the person to sign in; it never contains a password.'));
-      if (r.eligible.length) {
-        b.appendChild(el('div', 'font-weight:600;font-size:13px;', r.eligible.length + ' will get a reminder:'));
-        r.eligible.forEach(function (x) { b.appendChild(el('div', 'font-size:12px;padding:2px 0;', x.name + ' <' + x.email + '> → ' + x.to + ' (' + x.source + ', ' + (x.kind === 'NEVER' ? 'never signed in' : 'inactive') + ')')); });
+      b.appendChild(el('p', 'font-size:13px;margin:4px 0 8px;', type === 'RECOVERY'
+        ? 'The e-mail goes to the student\'s own APS address, with a copy to the family e-mail in Zoho when there is one. It explains how to add a recovery (personal) e-mail at myaccount.google.com; it never contains a password.'
+        : 'The reminder goes to the personal e-mail (Zoho family record first, then the Google recovery e-mail). It asks the person to sign in; it never contains a password.'));
+      if (eligible.length) {
+        b.appendChild(el('div', 'font-weight:600;font-size:13px;', eligible.length + ' will get a reminder:'));
+        listLines(b, eligible, 30, function (x) { return x.kind === 'RECOVERY' ? x.name + ' → ' + x.to + ((x.cc || []).length ? ' (copy: ' + x.cc.join(', ') + ')' : ' (no family e-mail in Zoho)') : x.name + ' <' + x.email + '> → ' + x.to + ' (' + x.source + ', ' + (x.kind === 'NEVER' ? 'never signed in' : 'inactive') + ')'; });
       }
-      if (r.skipped.length) {
-        b.appendChild(el('div', 'font-weight:600;font-size:13px;margin-top:8px;color:' + C.warn + ';', r.skipped.length + ' will NOT get one:'));
-        r.skipped.forEach(function (x) { b.appendChild(el('div', 'font-size:12px;padding:2px 0;', x.email + ' — ' + x.why)); });
+      if (skipped.length) {
+        var why = {}; skipped.forEach(function (x) { var k = x.why.replace(/\(.*$/, '').replace(/on \d{4}-\d{2}-\d{2}/, '').trim(); why[k] = (why[k] || 0) + 1; });
+        b.appendChild(el('div', 'font-weight:600;font-size:13px;margin-top:8px;color:' + C.warn + ';', skipped.length + ' will NOT get one: ' + Object.keys(why).map(function (k) { return why[k] + ' ' + k; }).join(' · ')));
+        var det = el('details', 'font-size:12px;'); det.appendChild(el('summary', 'cursor:pointer;', 'Show the list'));
+        listLines(det, skipped, 300, function (x) { return x.email + ' — ' + x.why; }); b.appendChild(det);
       }
-      if (!r.mailOn) { d.err('E-mail from the Azure Dashboard is not switched on (AZURE_MAIL).'); return; }
-      if (!r.eligible.length) return;
-      var go = btn('Send ' + r.eligible.length + ' reminder' + (r.eligible.length > 1 ? 's' : ''), 'primary'), cancel = btn('Cancel'); cancel.onclick = d.close;
+      if (!mailOn) { d.err('E-mail from the Azure Dashboard is not switched on (AZURE_MAIL).'); return; }
+      if (!eligible.length) return;
+      if (eligible.length > st.reminderHourly) { d.err('At most ' + st.reminderHourly + ' reminder e-mails per hour. Please select fewer accounts.'); return; }
+      var go = btn('Send ' + eligible.length + ' e-mail' + (eligible.length > 1 ? 's' : ''), 'primary'), cancel = btn('Cancel'); cancel.onclick = d.close;
+      var prog = el('div', 'font-size:13px;margin-top:6px;color:' + C.muted + ';');
       go.onclick = function () {
-        if (busy.remind) return; busy.remind = 1; go.disabled = true; cancel.disabled = true; go.textContent = 'Sending…';
-        call('workspaceSendReminder', [r.eligible.map(function (x) { return x.email; }), r.eligible.length]).then(function (s) {
-          delete busy.remind; d.close(); picked = {};
-          success('Reminder sent to ' + s.sent.length + ' account(s)' + (s.failed.length ? ' · ' + s.failed.length + ' failed' : '') + '.', s.sent.length + ' கணக்குகளுக்கு நினைவூட்டல் அனுப்பப்பட்டது.');
-          if (s.failed.length) msg(s.failed.length + ' reminder(s) failed: ' + s.failed.join(', '), true);
-          data = null; load();
-        }, function (e) { delete busy.remind; go.disabled = false; cancel.disabled = false; go.textContent = 'Send'; d.err(errText(e)); });
+        if (busy.remind) return; busy.remind = 1; go.disabled = true; cancel.disabled = true;
+        var sent = 0, failed = [], j = 0, todo = batches.filter(function (x) { return x.length; });
+        (function send() {
+          if (j >= todo.length) {
+            delete busy.remind; d.close(); picked = {};
+            success((type === 'RECOVERY' ? 'Recovery e-mail request sent to ' : 'Reminder sent to ') + sent + ' account(s)' + (failed.length ? ' · ' + failed.length + ' failed' : '') + '.', sent + ' கணக்குகளுக்கு நினைவூட்டல் அனுப்பப்பட்டது.');
+            if (failed.length) msg(failed.length + ' reminder(s) failed: ' + failed.slice(0, 20).join(', '), true);
+            data = null; load(); return;
+          }
+          go.textContent = 'Sending… ' + sent + ' / ' + eligible.length;
+          call('workspaceSendReminder', [todo[j], todo[j].length, type]).then(function (r) { sent += r.sent.length; failed = failed.concat(r.failed); j++; send(); },
+            function (e) { delete busy.remind; cancel.disabled = false; go.textContent = 'Stopped'; d.err((sent ? sent + ' sent, then stopped: ' : '') + errText(e)); if (sent) { picked = {}; data = null; load(); } });
+        })();
       };
-      var row = el('div', 'margin-top:12px;'); row.appendChild(go); row.appendChild(cancel); b.appendChild(row);
-    }, function (e) { wait.remove(); d.err(errText(e)); });
+      var row = el('div', 'margin-top:12px;'); row.appendChild(go); row.appendChild(cancel); b.appendChild(row); b.appendChild(prog);
+    }
   }
   function suspendFlow(emails, suspend) {
-    var rows = (data && data.users) || [], d = overlay((suspend ? 'Suspend ' : 'Restore ') + emails.length + ' Google account' + (emails.length > 1 ? 's' : '')), b = d.box;
-    b.appendChild(el('p', 'font-size:13px;margin:4px 0 8px;', suspend ? 'Suspended accounts cannot sign in to Gmail, Classroom or Meet until restored. Nothing is deleted. Google Workspace admins and APS Admin accounts cannot be suspended here.'
+    var rows = (data && data.users) || [], bulk = emails.length > st.bulkMax, b;
+    var d = overlay((suspend ? 'Suspend ' : 'Restore ') + emails.length + ' Google account' + (emails.length > 1 ? 's' : '')); b = d.box;
+    b.appendChild(el('p', 'font-size:13px;margin:4px 0 8px;', suspend ? 'Suspended accounts cannot sign in to Gmail, Classroom or Meet until restored. Nothing is deleted. Google Workspace admins and APS Admin accounts cannot be suspended here' + (bulk ? ' — they are skipped and listed.' : '.')
       : 'The account(s) will be able to sign in again.'));
-    emails.forEach(function (e) { var u = rows.filter(function (x) { return x.email === e; })[0]; b.appendChild(el('div', 'font-size:12px;padding:2px 0;', e + (u ? ' — ' + u.aps : ''))); });
-    var activeAps = suspend && emails.some(function (e) { var u = rows.filter(function (x) { return x.email === e; })[0]; return !u || u.aps !== 'No APS record'; });
+    listLines(b, emails, 30, function (e) { var u = rows.filter(function (x) { return x.email === e; })[0]; return e + (u ? ' — ' + u.aps : ''); });
+    var activeAps = suspend && emails.some(function (e) { var u = rows.filter(function (x) { return x.email === e; })[0]; return !u || (u.aps !== 'No APS record' && u.aps !== 'Zoho Student'); });
     var lab = el('label', 'display:block;font-weight:600;font-size:13px;margin:10px 0 4px;', 'Reason (required, kept in the audit log)');
     var reason = el('textarea', 'width:100%;box-sizing:border-box;min-height:60px;padding:7px;border:1px solid #c4c9d2;border-radius:6px;font-size:13px;'); reason.maxLength = 300;
     b.appendChild(lab); b.appendChild(reason);
-    var ack = null;
+    var ack = null, typed = null;
     if (activeAps) {
       var al = el('label', 'display:flex;gap:6px;align-items:flex-start;font-size:13px;margin-top:8px;color:' + C.bad + ';');
       ack = el('input'); ack.type = 'checkbox'; al.appendChild(ack);
-      al.appendChild(el('span', '', 'I understand that at least one of these accounts is still active in APS (class roster or staff list) and will lose access to classes.'));
+      al.appendChild(el('span', '', 'I understand that some of these accounts may still be active in APS (class roster or staff list) and will lose access to classes.'));
       b.appendChild(al);
+    }
+    if (bulk) { // many accounts: type the number to confirm
+      b.appendChild(el('label', 'display:block;font-weight:600;font-size:13px;margin:10px 0 4px;', 'Type ' + emails.length + ' to confirm'));
+      typed = el('input', 'padding:7px;border:1px solid #c4c9d2;border-radius:6px;font-size:13px;width:120px;'); typed.inputMode = 'numeric'; b.appendChild(typed);
     }
     var go = btn(suspend ? 'Suspend' : 'Restore', suspend ? 'danger' : 'primary'), cancel = btn('Cancel'); cancel.onclick = d.close;
     go.onclick = function () {
       if (busy.susp) return;
       if (reason.value.trim().length < 5) { d.err('Please enter a reason (at least 5 characters).'); return; }
       if (ack && !ack.checked) { d.err('Please tick the confirmation first.'); return; }
-      busy.susp = 1; go.disabled = true; cancel.disabled = true; go.textContent = 'Please wait…';
-      call(suspend ? 'workspaceSuspend' : 'workspaceRestore', suspend ? [emails, reason.value.trim(), !!(ack && ack.checked)] : [emails, reason.value.trim()]).then(function (r) {
-        delete busy.susp; d.close(); picked = {};
-        if (suspend) success(r.done.length + ' account(s) suspended.', r.done.length + ' கணக்குகள் இடைநிறுத்தப்பட்டன.');
-        else success(r.done.length + ' account(s) restored.', r.done.length + ' கணக்குகள் மீட்டமைக்கப்பட்டன.');
-        if (r.failed.length) msg(r.failed.map(function (f) { return f.email + ': ' + f.error; }).join(' · '), true);
-        data = null; load();
-      }, function (e) { delete busy.susp; go.disabled = false; cancel.disabled = false; go.textContent = suspend ? 'Suspend' : 'Restore'; d.err(errText(e)); });
+      if (typed && typed.value.trim() !== String(emails.length)) { d.err('Please type ' + emails.length + ' to confirm.'); return; }
+      busy.susp = 1; go.disabled = true; cancel.disabled = true;
+      var parts = chunks(emails, st.bulkMax), j = 0, done = [], failed = [], skipped = [], why = reason.value.trim(), opts = { skipProtected: bulk };
+      (function nextBatch() {
+        if (j >= parts.length) {
+          delete busy.susp; d.close(); picked = {};
+          if (suspend) success(done.length + ' account(s) suspended.', done.length + ' கணக்குகள் இடைநிறுத்தப்பட்டன.');
+          else success(done.length + ' account(s) restored.', done.length + ' கணக்குகள் மீட்டமைக்கப்பட்டன.');
+          var notes = failed.map(function (f) { return f.email + ': ' + f.error; }).concat(skipped.map(function (x) { return x.email + ' skipped: ' + x.why; }));
+          if (notes.length) msg(notes.slice(0, 15).join(' · ') + (notes.length > 15 ? ' · … ' + (notes.length - 15) + ' more' : ''), true);
+          data = null; load(); return;
+        }
+        go.textContent = 'Please wait… ' + done.length + ' / ' + emails.length;
+        call(suspend ? 'workspaceSuspend' : 'workspaceRestore', suspend ? [parts[j], why, !!(ack && ack.checked), opts] : [parts[j], why, opts]).then(function (r) {
+          done = done.concat(r.done); failed = failed.concat(r.failed || []); skipped = skipped.concat(r.skipped || []); j++; nextBatch();
+        }, function (e) { delete busy.susp; cancel.disabled = false; go.textContent = 'Stopped'; d.err((done.length ? done.length + ' done, then stopped: ' : '') + errText(e)); if (done.length) { picked = {}; data = null; load(); } });
+      })();
     };
     var row = el('div', 'margin-top:12px;'); row.appendChild(go); row.appendChild(cancel); b.appendChild(row);
     reason.focus();
