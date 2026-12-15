@@ -148,6 +148,21 @@ t('Role priority: Teacher + VP → Vice Principal; "All Classes" scope sees ever
   G.setHmVpAssignmentStatus(F.admin, 'HM-NILAI3', false);
   assert.strictEqual(G.isRosterHiddenStaffEmail_(HM3), false, 'inactive → not hidden');
 });
+t('r176: Class_Access_Map — an active HM / VP with "All Classes" from Admin Control is school-wide (role VP / HM, ALL_CLASSES) like HEADMASTER_EMAILS; a limited VP is not', () => {
+  const F = setup(); const { G } = F;
+  const map = () => { const sh = F.env.wb.getSheetByName('Class_Access_Map'); return sh.getRange(2, 1, sh.getLastRow() - 1, 12).getValues(); };
+  const rowsOf = e => map().filter(r => r[1] === e && r[9] === 'ACTIVE');
+  assert.ok(rowsOf(TB).length > 0 && rowsOf(TB).every(r => r[3] === 'TEACHER' && r[8] === 'CLASS_TEACHER'), 'teacher before: own classes only');
+  G.saveHmVpAssignment(F.admin, { email: TB, role: 'VP', displayName: 'School VP', scope: ['ALL'] });
+  G.syncClassroomData();
+  assert.ok(rowsOf(TB).length > 0 && rowsOf(TB).every(r => r[3] === 'VP' && r[8] === 'ALL_CLASSES'), JSON.stringify(rowsOf(TB).map(r => [r[3], r[8]])));
+  G.saveHmVpAssignment(F.admin, { id: J(G.getHmVpAssignments(F.admin)).assignments.find(a => a.email === TB).id, email: TB, role: 'VP', displayName: 'Mazhalai VP', scope: ['MAZHALAI'] });
+  G.syncClassroomData();
+  assert.ok(rowsOf(TB).every(r => r[3] === 'TEACHER' && r[8] === 'CLASS_TEACHER'), 'limited VP: class rows as before');
+  // HEADMASTER_EMAILS keeps HM / ALL_CLASSES (unchanged)
+  assert.ok(map().filter(r => r[1] === 'hm@aps.org').every(r => r[3] === 'HM' && r[8] === 'ALL_CLASSES'));
+});
+
 t('Access Control: the new sub-tab is in the catalogue (Admin switchable, Super Admin always on); switching it off for Admin closes the server calls', () => {
   const F = setup(); const { G } = F;
   const item = G.AC_CATALOG_.find(i => i.key === 'adminControl.hmVp'); assert.ok(item); assert.strictEqual(item.parent, 'adminControl'); assert.strictEqual(item.cells, 'AYLLLLL');

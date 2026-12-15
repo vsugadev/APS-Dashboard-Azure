@@ -16291,7 +16291,15 @@ function classSupportWriteMapping_(courses) {
   try {
     var now = Utilities.formatDate(new Date(), APS_TZ, 'MM/dd/yyyy hh:mm:ss a');
     var want = {};
-    var globalRole = function (e) { return isInEmailList_(e, ADMIN_EMAILS) || isInEmailList_(e, SUPERADMIN_EMAILS) ? 'ADMIN' : isInEmailList_(e, HEADMASTER_EMAILS) ? 'HM' : ''; };
+    // r176: an active HM / VP from Admin Control → Head Master & Vice Principal Access with scope "All Classes" is school-wide
+    // too (role HM / VP, ALL_CLASSES) — as the dashboard already treats them at sign-in (hmvpScopeForViewer_). Before, only
+    // the HEADMASTER_EMAILS Script Property counted here, so Apps Script and Azure wrote different rows when the two lists differed.
+    var globalRole = function (e) {
+      if (isInEmailList_(e, ADMIN_EMAILS) || isInEmailList_(e, SUPERADMIN_EMAILS)) return 'ADMIN';
+      if (isInEmailList_(e, HEADMASTER_EMAILS)) return 'HM';
+      var a = hmvpActiveFor_(e);
+      return a && a.scope.indexOf(HMVP_ALL_) > -1 ? a.role : '';
+    };
     (courses || []).forEach(function (c) {
       var cid = String(c.id), named = {};
       (c.classSupport || []).forEach(function (s) {

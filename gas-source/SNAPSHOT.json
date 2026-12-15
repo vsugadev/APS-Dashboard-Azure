@@ -1,10 +1,10 @@
 {
   "copiedAt": "2026-12-10T00:00:00.000Z",
-  "from": "APS-Classroom-Dashboard (release r175 = r174 + APS UX standard: confirmations, double-submit guard, switches; Code.gs, Dashboard.html, AzureBridge.gs)",
+  "from": "APS-Classroom-Dashboard (release r176 = r175 + Class_Access_Map follows Admin Control HM/VP All Classes; Code.gs, Dashboard.html, AzureBridge.gs)",
   "files": {
     "Code.gs": {
-      "bytes": 2169295,
-      "md5": "67946360029a2c58a6edd8980de3b3c7"
+      "bytes": 2169807,
+      "md5": "4e824adfbf4d8b881f43f419e744884a"
     },
     "Dashboard.html": {
       "bytes": 1558387,

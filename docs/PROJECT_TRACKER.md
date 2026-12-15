@@ -1,7 +1,7 @@
 # APS Dashboard Azure: project tracker
 
 *This is tracked separately from the APS Parent Portal project (that one has its own `docs/PROJECT_TRACKER.md`).*
-*Go-live: **Thu 2026-12-10, 8 PM ET** (done). Live: aps-dashboard-ap.azurewebsites.net — `/healthz` **0.57.6** on 2026-12-12 (includes 0.57.0–0.57.5). Apps Script **r172** deployed on 2026-12-12 — both sides match. Script Properties set 12/12: `MEET_SETTLED_CHECK_MINUTES=10`, `MEET_SKIP_STARTED_CLASSES=true`, `MEET_RUNNING_COUNTS_AS_STARTED=true`, `MEET_PART_RETRY_MINUTES=30`.*
+*Go-live: **Thu 2026-12-10, 8 PM ET** (done). Live: aps-dashboard-ap.azurewebsites.net — `/healthz` **0.57.10** on 2026-12-14 (includes 0.57.0–0.57.9). Apps Script **r175** deployed on 2026-12-14 — both sides match. Script Properties set 12/12: `MEET_SETTLED_CHECK_MINUTES=10`, `MEET_SKIP_STARTED_CLASSES=true`, `MEET_RUNNING_COUNTS_AS_STARTED=true`, `MEET_PART_RETRY_MINUTES=30`.*
 
 ## Go-live checklist (2026-12-10)
 
@@ -25,14 +25,16 @@
 | Item | Plan doc | Status |
 |---|---|---|
 | Tamil / English toggle, Stage 1 (`LANG_TOGGLE`, off by default) | `docs/TAMIL_TOGGLE_PLAN.md` | **Built 12/11 (v0.57.0)**, off. Word list = draft (teacher review not in the workbook yet); Admin test with `LANG_TOGGLE=on` |
-| Class Teacher Availability reminder email (Tue–Thu 7 PM ET, Fri 12 PM ET, from donotreply@) | `docs/AVAILABILITY_REMINDER_PLAN.md` | **Deployed (r166, in 0.57.x)**, off. Switch on with r173 (12/14): send a test to me, then turn on — first send Tue 12/15 7 PM ET |
-| "Not Available" dialog: Parent-Teacher Arranged / Need HM Support only, for teachers | same | **Built 12/14 (r173 + v0.57.7)** — deploy, then test as a teacher |
+| Class Teacher Availability reminder email (Tue–Thu 7 PM ET, Fri 12 PM ET, from donotreply@) | `docs/AVAILABILITY_REMINDER_PLAN.md` | **ON since 12/15** (test sent, switch ON) — first send Tue 12/15 7 PM ET; check Teacher_Availability_Reminder_Log |
+| "Not Available" dialog: Parent-Teacher Arranged / Need HM Support only, for teachers | same | **Live 12/14 (r173)** |
 | Runbook / architecture doc: record `NATIVE_WRITE` as it actually stands | — | Done 12/11 |
 | Kahoot Games tab (lesson cards, Kahoot name APSID_<attempt no.>, stars, Tamil Thadam points / badges, Report Kahoot Game Problem, Tamil / English / Tanglish search, progress for every role) | `docs/KAHOOT_GAMES_PLAN.md`, Apps Script r162–r165 + Azure v0.56.0–v0.56.3 | **Live (0.56.3, 12/11)** — on for every role. Done 12/11: Tickets KAHOOT routing lists games@ + games_aps9020@; teacher checked the lesson names; WhatsApp / video text updated to APSID_<number> |
 | Temp Teacher: schedule-conflict check (Primary / On-Call / Temp Teacher at an overlapping time) + Added / Removed emails CC info@ (not admin@), fixed subjects | Apps Script r161 + Azure v0.55.4 | **Live 12/11** (Azure 0.56.3 includes it; Apps Script r165 includes r161) |
 
 | Live Meet status: confirm r172 in the next classes (MAZHALAI-LA → Class Started; GCM - Preview "started, not re-checked N") | dashboard-architecture-and-config.md r167–r172 | **To check Fri 12/18** |
 | Live Meet: MUNMAZHALAI-LA teacher (Clamanciya Mary) not identified — need her Meet tile name | — | **Waiting for the tile name** |
+| Class-list sync differs for p•••@ (VP All Classes in Admin Control; also in the Apps Script `HEADMASTER_EMAILS` Script Property) — 19 Primary Role / 23 Dashboard Permission rows; blocks `NATIVE_WRITE=all` | r176 | **Deploy r176 + 0.57.11, remove p•••@ from the Script Property**, then check the next 5:15 PM ET log |
+| Exam QP auto email: 6 one-off failures on 12/14 (TIMEOUT ×3, NOT_JSON, HTTP 503, NETWORK), each recovered 5 min later | — | Watching; give the job more time if it continues |
 | Apps Script repo: r166–r172 pushed to branch `feature-SugaTask-260930` | — | Merge to main |
 
 Scheduled reminders in the Claude session: Fri 12/11 (build day), Sat 12/12 (weekend test), Mon 12/14 (switch on), all at 10 AM ET.
@@ -41,10 +43,11 @@ Scheduled reminders in the Claude session: Fri 12/11 (build day), Sat 12/12 (wee
 
 | Version | Date | What |
 |---|---|---|
-| 0.57.10 (Azure only) | built 2026-12-14, not deployed | Tamil dashboard title "ஔவையார் பாடசாலை தமிழ் மெய்நிகர் பள்ளி — வகுப்பறை முகப்புப்பலகை" (with role); overrides file |
-| 0.57.9 (+ r175) | built 2026-12-14, not deployed | APS UX standard: global success confirmations (EN / TA), double-submit guard, teacher Tamil thank-you, ON/OFF switches |
-| 0.57.8 (+ r174) | built 2026-12-14, not deployed | Reminder ON/OFF switch (was a checkbox); "Send Test Summary Email" / "Send Test Reminder Email" |
-| 0.57.7 (+ r173) | built 2026-12-14, not deployed | "Not Available" dialog for teachers: Parent-Teacher Arranged / Need HM Support (server-enforced) |
+| 0.57.11 (+ r176) | built 2026-12-15, not deployed | Class_Access_Map: Admin Control HM / VP "All Classes" = school-wide (fixes the class-list sync difference) |
+| 0.57.10 (Azure only) | **deployed 2026-12-14** | Tamil dashboard title "ஔவையார் பாடசாலை தமிழ் மெய்நிகர் பள்ளி — வகுப்பறை முகப்புப்பலகை" (with role); overrides file |
+| 0.57.9 (+ r175) | **deployed 2026-12-14** | APS UX standard: global success confirmations (EN / TA), double-submit guard, teacher Tamil thank-you, ON/OFF switches |
+| 0.57.8 (+ r174) | **deployed 2026-12-14** | Reminder ON/OFF switch (was a checkbox); "Send Test Summary Email" / "Send Test Reminder Email" |
+| 0.57.7 (+ r173) | **deployed 2026-12-14** | "Not Available" dialog for teachers: Parent-Teacher Arranged / Need HM Support (server-enforced) |
 | 0.57.6 (+ r172) | **deployed 2026-12-12** | Live Meet: empty participant list → Class Started; settled class keeps Class Started without a saved mark |
 | 0.57.5 (+ r171) | **deployed 2026-12-12** | Live Meet: running Meet with unreadable list → Class Started; HM-account teacher; refused list re-asked after 30 min |
 | 0.57.4 (+ r170) | deployed by 2026-12-12 (in 0.57.6) | Live Meet: started classes with teacher seen not re-checked (≈ 3,600 → ≈ 130 Google calls an hour in a full slot) |
