@@ -12,6 +12,9 @@ import { PerfMonitor } from './api/perf';
 import { READS2 } from './api/endpoints/reads';
 import { registerAttendanceInsights } from './api/endpoints/attendanceInsights';
 import { registerTranscript } from './api/endpoints/transcript';
+import { registerWorkspace } from './api/endpoints/workspace';
+import { MssqlWorkspaceStore, MemoryWorkspaceStore } from './workspace/store';
+import { googleDirectory } from './workspace/google';
 import { registerCommunity } from './api/endpoints/community';
 import { registerStudentSummary } from './api/endpoints/studentSummary';
 import { registerManagementReports } from './api/endpoints/managementReports';
@@ -94,6 +97,7 @@ export function buildRegistry(fetchImpl?: FetchLike): Registry {
   registerParallelRun(reg); // v0.21.0: azureReportDifference (parallel run)
   registerAttendanceInsights(reg); // v0.45.0: Ask Suga operational answers
   registerTranscript(reg); // v0.46.0: Student Transcript
+  registerWorkspace(reg); // v0.58.0: Google Workspace User Management
   registerSmoke(reg); // v0.47.0: go-live smoke test (Admin)
   registerCommunity(reg); // v0.49.0: Community & Culture card
   registerStudentSummary(reg); // v0.52.0: one student's grades + attendance for Ask Suga (staff)
@@ -239,7 +243,7 @@ export function createApp(ctx: AppContext, page: DashboardPage | null, reg: Regi
     res.setHeader('Cache-Control', 'no-store');
     const parallel = ctx.cfg.parallelRunOn ? { officialUrl: ctx.cfg.parallelRunOfficialUrl || ctx.cfg.appsScriptBridgeUrl }
       : ctx.cfg.reportProblems ? { officialUrl: '', mode: 'live' as const } : null; // v0.25.2: live "Report a problem"
-    res.type('html').send(page.render({ authUrl, ...boot, ticket, parallel, suga: sugaReady(ctx), attSql: !!ctx.attSql, transcript: !!ctx.transcript, lang: !!ctx.cfg.langToggle, community: !!ctx.community, processing: ctx.cfg.globalProcessing ? { portrait: ctx.cfg.processingPortraitUrl } : null, errors: ctx.cfg.errorNotices, header: (ctx.cfg.headerV2 || ctx.cfg.onlineNow) ? { hero: ctx.cfg.headerV2, online: ctx.cfg.onlineNow } : null, smoke: ctx.cfg.smokeAccounts.length > 0 })); // v0.38.0: chat panel script; v0.40.0: attendance SQL panel
+    res.type('html').send(page.render({ authUrl, ...boot, ticket, parallel, suga: sugaReady(ctx), attSql: !!ctx.attSql, transcript: !!ctx.transcript, workspace: !!ctx.workspace, lang: !!ctx.cfg.langToggle, community: !!ctx.community, processing: ctx.cfg.globalProcessing ? { portrait: ctx.cfg.processingPortraitUrl } : null, errors: ctx.cfg.errorNotices, header: (ctx.cfg.headerV2 || ctx.cfg.onlineNow) ? { hero: ctx.cfg.headerV2, online: ctx.cfg.onlineNow } : null, smoke: ctx.cfg.smokeAccounts.length > 0 })); // v0.38.0: chat panel script; v0.40.0: attendance SQL panel
   };
 
   app.get('/', async (req, res) => {
@@ -411,6 +415,14 @@ if (require.main === module) {
         };
         console.log('[Transcript] Student Transcript tab on' + (db ? '' : ' (records in memory — no Azure SQL)') + (ctx.transcript.mail ? '' : ' — e-mail off (AZURE_MAIL)') + '.');
       }
+    }
+    if (cfg.workspace.enabled) { // v0.58.0 Google Workspace User Management (WORKSPACE_ENABLED=on): Admin / Super Admin; records in Azure SQL
+      const db = ctx.data instanceof DbBackedDataSource ? ctx.data : null;
+      ctx.workspace = {
+        store: db ? new MssqlWorkspaceStore(() => (db.storeRef() as unknown as MssqlSheetStore).connectPool()) : new MemoryWorkspaceStore(),
+        directory: googleDirectory(serviceAccountTokenProvider(cfg)), parents: zohoParentFinder(cfg), mail: createMailSender(cfg, 'Avvaiyar Padasalai'),
+      };
+      console.log('[Workspace] Google Workspace User Management on (' + cfg.workspace.domains.join(', ') + ')' + (db ? '' : ' (records in memory — no Azure SQL)') + (ctx.workspace.mail ? '' : ' — reminder e-mail off (AZURE_MAIL)') + '.');
     }
     if (cfg.community) { // v0.49.0 Community & Culture card (COMMUNITY_ENABLED=on): settings in Azure SQL, Thirukkural from the internal library
       const db = ctx.data instanceof DbBackedDataSource ? ctx.data : null;

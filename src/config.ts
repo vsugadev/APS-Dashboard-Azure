@@ -90,6 +90,8 @@ export interface AppConfig {
   globalProcessing: boolean;           // GLOBAL_PROCESSING=on — v0.50.0 one 'please wait' overlay for long requests (Azure only)
   processingPortraitUrl: string;       // PROCESSING_PORTRAIT_URL — optional https image for that overlay (default: the APS Avvaiyar illustration)
   community: boolean;                  // COMMUNITY_ENABLED=on — v0.49.0 APS Community & Culture card (Azure only)
+  /** v0.58.0 Google Workspace User Management (Azure only; WORKSPACE_ENABLED=on). Admin / Super Admin; BOD read-only only if WORKSPACE_BOD_VIEW=on. */
+  workspace: WorkspaceConfig;
   transcript: boolean;                 // TRANSCRIPT_ENABLED=on — v0.46.0 Student Transcript tab (Azure only)
   langToggle: boolean;                 // LANG_TOGGLE=on — v0.57.0 Tamil / English switch, Stage 1 (public/aps-lang.js + public/i18n/ta.json); off = page unchanged
   transcriptLogoUrl: string;           // TRANSCRIPT_LOGO_URL — the logo on the transcript (https)
@@ -107,6 +109,32 @@ export interface AppConfig {
   runningInAzure: boolean;
 }
 
+export interface WorkspaceConfig {
+  enabled: boolean;          // WORKSPACE_ENABLED=on
+  domains: string[];         // WORKSPACE_DOMAINS (comma list) — default: APS_ALLOWED_DOMAINS
+  reminderOn: boolean;       // WORKSPACE_REMINDER_ENABLED (default on)
+  inactiveDays: number;      // WORKSPACE_INACTIVE_DAYS (default 30): no sign-in for this many days = Inactive
+  newDays: number;           // WORKSPACE_NEW_DAYS (default 14): created this recently and never signed in = New
+  cooldownDays: number;      // WORKSPACE_REMINDER_COOLDOWN_DAYS (default 30): one reminder per person per this many days
+  syncMinutes: number;       // WORKSPACE_SYNC_MINUTES (default 360): the Google user list is re-read when older than this
+  adminSuspend: boolean;     // WORKSPACE_ADMIN_SUSPEND (default on): Admins may Suspend / Restore (Super Admin always may)
+  bodView: boolean;          // WORKSPACE_BOD_VIEW (default off): BOD may view (read-only)
+  bulkMax: number;           // WORKSPACE_BULK_MAX (default 25): most accounts in one bulk reminder / suspend
+  exclude: string[];         // WORKSPACE_EXCLUDE (comma list): never sent a reminder, never suspended from the Dashboard
+}
+const onOff = (v: unknown, dflt: boolean) => { const t = String(v === undefined ? '' : v).trim(); return t === '' ? dflt : /^(on|true|1|yes)$/i.test(t); };
+const intIn = (v: unknown, dflt: number, lo: number, hi: number) => { const t = String(v === undefined ? '' : v).trim(); const n = Math.floor(Number(t)); return t === '' || !isFinite(n) ? dflt : Math.min(hi, Math.max(lo, n)); };
+export function workspaceConfigFrom(env: NodeJS.ProcessEnv, allowedDomains: string[]): WorkspaceConfig {
+  const list = (v: unknown) => String(v || '').split(/[\s,;]+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
+  const doms = list(env.WORKSPACE_DOMAINS).filter((d) => /^[a-z0-9.-]+\.[a-z]{2,}$/.test(d));
+  return {
+    enabled: onOff(env.WORKSPACE_ENABLED, false), domains: doms.length ? doms : allowedDomains.slice(),
+    reminderOn: onOff(env.WORKSPACE_REMINDER_ENABLED, true), inactiveDays: intIn(env.WORKSPACE_INACTIVE_DAYS, 30, 7, 365), newDays: intIn(env.WORKSPACE_NEW_DAYS, 14, 1, 90),
+    cooldownDays: intIn(env.WORKSPACE_REMINDER_COOLDOWN_DAYS, 30, 1, 365), syncMinutes: intIn(env.WORKSPACE_SYNC_MINUTES, 360, 15, 10080),
+    adminSuspend: onOff(env.WORKSPACE_ADMIN_SUSPEND, true), bodView: onOff(env.WORKSPACE_BOD_VIEW, false), bulkMax: intIn(env.WORKSPACE_BULK_MAX, 25, 1, 100),
+    exclude: list(env.WORKSPACE_EXCLUDE).filter((e) => e.indexOf('@') > 0),
+  };
+}
 const DEFAULT_ALLOWED_DOMAINS = ['avvaiyarpadasalai.org', 'amchats.org', 'namaps.org', 'apsamerica.org'];
 
 export function parseList(raw: string | undefined, name: string, fallback: string[] = []): string[] {
@@ -249,6 +277,7 @@ export function loadConfig(envIn: NodeJS.ProcessEnv = process.env): AppConfig {
     globalProcessing: /^(on|true|1|yes)$/i.test(String(env.GLOBAL_PROCESSING || '').trim()),
     processingPortraitUrl: /^https:\/\/[^\s"'<>]{1,400}$/.test(String(env.PROCESSING_PORTRAIT_URL || '').trim()) ? String(env.PROCESSING_PORTRAIT_URL).trim() : '',
     community: /^(on|true|1|yes)$/i.test(String(env.COMMUNITY_ENABLED || '').trim()),
+    workspace: workspaceConfigFrom(env, parseList(env.APS_ALLOWED_DOMAINS, 'APS_ALLOWED_DOMAINS', DEFAULT_ALLOWED_DOMAINS).map((d) => d.trim().toLowerCase())),
     transcript: /^(on|true|1|yes)$/i.test(String(env.TRANSCRIPT_ENABLED || '').trim()),
     langToggle: /^(on|true|1|yes)$/i.test(String(env.LANG_TOGGLE || '').trim()),
     transcriptLogoUrl: /^https:\/\/[^\s"'<>]+$/.test(String(env.TRANSCRIPT_LOGO_URL || '').trim()) ? String(env.TRANSCRIPT_LOGO_URL).trim() : 'https://www.avvaiyarpadasalai.org/media/aps-logo.jpg',

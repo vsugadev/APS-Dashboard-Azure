@@ -47,6 +47,8 @@ export interface AppContext {
   attOwner?: import('../db/attendanceOwner').AttendanceOwnerSync;
   /** v0.43.0: daily syncs run and written by Azure (NATIVE_WRITE). */
   nativeWriter?: import('../jobs/nativeWrite').NativeWriter;
+  /** v0.58.0: Google Workspace User Management (WORKSPACE_ENABLED=on) */
+  workspace?: import('../api/endpoints/workspace').WorkspaceService;
   /** v0.46.0: Student Transcript (TRANSCRIPT_ENABLED=on) */
   transcript?: import('../api/endpoints/transcript').TranscriptService;
   community?: import('../api/endpoints/community').CommunityService; // v0.49.0 Community & Culture card

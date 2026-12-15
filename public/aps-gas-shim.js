@@ -87,6 +87,10 @@
   window.apsTranscript = {
     call: function (fn, args, onOk, onErr) { if (!/^transcript[A-Za-z]+$/.test(String(fn))) { onErr(new Error('not allowed')); return; } if (!lastToken) { onErr(new Error('Please sign in first.')); return; } call(fn, [lastToken].concat(args || []), onOk, onErr, undefined, false); }
   };
+  /** v0.58.0 Google Workspace User Management (public/aps-workspace.js): only the workspace* calls; the server checks the role on every call. */
+  window.apsWorkspace = {
+    call: function (fn, args, onOk, onErr) { if (!/^workspace[A-Za-z]+$/.test(String(fn))) { onErr(new Error('not allowed')); return; } if (!lastToken) { onErr(new Error('Please sign in first.')); return; } call(fn, [lastToken].concat(args || []), onOk, onErr, undefined, false); }
+  };
   /** v0.54.0 merged header + online-now badge (public/aps-header.js): only getOnlineNow; the server answers { allowed: false } to everyone but Admin / Super Admin. */
   window.apsHeader = {
     ready: function () { return !!lastToken; },
