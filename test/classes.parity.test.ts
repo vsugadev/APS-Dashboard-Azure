@@ -841,3 +841,31 @@ test('v0.28.0 tables owned by Azure SQL (hmVp, accessControl, ctaSelection): the
   await owner.flush(); assert.deepEqual(owner.pending(), []);
   for (const t of TABLES) for (const s of t.sheets) { const g = owner.gridOf(t.book, s.name); if (g && owner.ready.has(t.key)) assert.ok(sameGrid(fake.sheets.get(s.name)!.grid, g.values), s.name + ': mirrored Sheet == Azure SQL'); }
 });
+
+test('v0.59.0 Weekly Availability planner (copied Code.gs) agrees with ctaBuildReport_: same class teacher, same open / answered classes', { skip: !have && 'Apps Script fixture not found' }, async () => {
+  const F = loadFixture(); const G = F.G;
+  seedSheets(F);
+  const now = new Date(), wk = G.getCurrentWeekId_(now);
+  const rep = J(G.ctaBuildReport_(now));
+  const list = (k: string) => J(G.getConfigList_(k, []));
+  const cfg = testConfig({ superadminEmails: list('SUPERADMIN_EMAILS'), adminEmails: J(G.ADMIN_EMAILS), headmasterEmails: J(G.HEADMASTER_EMAILS), scriptSettings: scriptSettingsFrom(J(G.PropertiesService.getScriptProperties().getProperties())), attendanceSpreadsheetId: 'mock', targetSpreadsheetId: 'TGT' });
+  const ctx = testContext({ cfg }); const courses = J(G.readAllCoursesFromCache_());
+  ctx.data = new FixtureDataSource({ courses, userRoles: {}, accessOverrides: {}, sheets: sheetsFromMock(F) }); ctx.live = liveFromMock(F);
+  const { gasRun } = await import('../src/api/endpoints/classes');
+  const { planWithScope } = await import('../src/participation/plan');
+  const plan = await gasRun(ctx, null, (S: any) => planWithScope(S, wk, courses));
+  assert.equal(plan.weekId, wk); assert.equal(plan.label, G.getWeekLabel_(wk));
+  // every class Code.gs lists as "Not Set" / "Not Available" (with its class teacher) is in the plan with the same teacher and answer
+  const az = new Map<string, string>(); for (const t of plan.teachers) for (const c of t.classes) az.set(c.name, t.email + '|' + c.status);
+  let compared = 0;
+  for (const a of rep.attention) {
+    if (!a.email) continue;
+    compared++;
+    assert.equal(az.get(a.classroom), a.email + '|' + (a.status === 'Not Set' ? 'pending' : 'not_available'), a.classroom);
+  }
+  assert.ok(compared > 0, 'some classes compared');
+  // and the plan has no class Code.gs leaves out (only ACTIVE classes of the year that are not on a school leave)
+  const total = rep.gradeLevel.reduce((n: number, g: any) => n + g.classes, 0);
+  assert.ok(plan.teachers.reduce((n, t) => n + t.classes.length, 0) <= total + 0, 'no extra classes');
+  assert.equal(plan.appsScriptReminderOn, !!G.arEnabled_());
+});

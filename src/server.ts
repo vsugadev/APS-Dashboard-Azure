@@ -16,6 +16,13 @@ import { registerWorkspace } from './api/endpoints/workspace';
 import { MssqlWorkspaceStore, MemoryWorkspaceStore } from './workspace/store';
 import { googleDirectory } from './workspace/google';
 import { zohoStudentIndex } from './workspace/zoho';
+import { registerWeeklyConfirm } from './api/endpoints/weeklyConfirm';
+import { ParticipationService } from './participation/service';
+import { MssqlWaStore, MemoryWaStore } from './participation/store';
+import { planWithScope } from './participation/plan';
+import { gasRun } from './api/endpoints/classes';
+import { hmvpRows } from './auth/roles';
+import { G as GC } from './gas/classes.generated';
 import { registerCommunity } from './api/endpoints/community';
 import { registerStudentSummary } from './api/endpoints/studentSummary';
 import { registerManagementReports } from './api/endpoints/managementReports';
@@ -99,6 +106,7 @@ export function buildRegistry(fetchImpl?: FetchLike): Registry {
   registerAttendanceInsights(reg); // v0.45.0: Ask Suga operational answers
   registerTranscript(reg); // v0.46.0: Student Transcript
   registerWorkspace(reg); // v0.58.0: Google Workspace User Management
+  registerWeeklyConfirm(reg); // v0.59.0: Weekly Availability Participation & Confirmation
   registerSmoke(reg); // v0.47.0: go-live smoke test (Admin)
   registerCommunity(reg); // v0.49.0: Community & Culture card
   registerStudentSummary(reg); // v0.52.0: one student's grades + attendance for Ask Suga (staff)
@@ -244,7 +252,7 @@ export function createApp(ctx: AppContext, page: DashboardPage | null, reg: Regi
     res.setHeader('Cache-Control', 'no-store');
     const parallel = ctx.cfg.parallelRunOn ? { officialUrl: ctx.cfg.parallelRunOfficialUrl || ctx.cfg.appsScriptBridgeUrl }
       : ctx.cfg.reportProblems ? { officialUrl: '', mode: 'live' as const } : null; // v0.25.2: live "Report a problem"
-    res.type('html').send(page.render({ authUrl, ...boot, ticket, parallel, suga: sugaReady(ctx), attSql: !!ctx.attSql, transcript: !!ctx.transcript, workspace: !!ctx.workspace, lang: !!ctx.cfg.langToggle, community: !!ctx.community, processing: ctx.cfg.globalProcessing ? { portrait: ctx.cfg.processingPortraitUrl } : null, errors: ctx.cfg.errorNotices, header: (ctx.cfg.headerV2 || ctx.cfg.onlineNow) ? { hero: ctx.cfg.headerV2, online: ctx.cfg.onlineNow } : null, smoke: ctx.cfg.smokeAccounts.length > 0 })); // v0.38.0: chat panel script; v0.40.0: attendance SQL panel
+    res.type('html').send(page.render({ authUrl, ...boot, ticket, parallel, suga: sugaReady(ctx), attSql: !!ctx.attSql, transcript: !!ctx.transcript, workspace: !!ctx.workspace, weeklyConfirm: !!ctx.participation, lang: !!ctx.cfg.langToggle, community: !!ctx.community, processing: ctx.cfg.globalProcessing ? { portrait: ctx.cfg.processingPortraitUrl } : null, errors: ctx.cfg.errorNotices, header: (ctx.cfg.headerV2 || ctx.cfg.onlineNow) ? { hero: ctx.cfg.headerV2, online: ctx.cfg.onlineNow } : null, smoke: ctx.cfg.smokeAccounts.length > 0 })); // v0.38.0: chat panel script; v0.40.0: attendance SQL panel
   };
 
   app.get('/', async (req, res) => {
@@ -424,6 +432,20 @@ if (require.main === module) {
         directory: googleDirectory(serviceAccountTokenProvider(cfg)), parents: zohoParentFinder(cfg), zoho: zohoStudentIndex(cfg), mail: createMailSender(cfg, 'Avvaiyar Padasalai'),
       };
       console.log('[Workspace] Google Workspace User Management on (' + cfg.workspace.domains.join(', ') + ')' + (db ? '' : ' (records in memory — no Azure SQL)') + (ctx.workspace.mail ? '' : ' — reminder e-mail off (AZURE_MAIL)') + '.');
+    }
+    if (cfg.availability.enabled) { // v0.59.0 Weekly Availability Participation & Confirmation (APS_AVAILABILITY_PARTICIPATION=on); records in Azure SQL
+      const db = ctx.data instanceof DbBackedDataSource ? ctx.data : null;
+      const p = new ParticipationService({
+        cfg: cfg.availability, store: db ? new MssqlWaStore(() => (db.storeRef() as unknown as MssqlSheetStore).connectPool()) : new MemoryWaStore(),
+        plan: async (weekId) => { const courses = await ctx.data.readCourses(); return gasRun(ctx, null, (S) => planWithScope(S, weekId, courses)); },
+        mail: createMailSender(cfg, 'Avvaiyar Padasalai'), hmvp: () => hmvpRows(ctx.data), headmasterEmails: cfg.headmasterEmails.map((e) => e.toLowerCase()),
+        dashboardUrl: cfg.publicBaseUrl, nilaiOf: (n) => String(GC.extractNilaiFromCourseName_(n) || ''),
+      });
+      ctx.participation = p;
+      let running = false;
+      const tick = () => { if (running) return; running = true; void p.tick().then((r) => { if (r.did.some((d) => /^(OPEN|FRIENDLY|FINAL|hm|admin|backfill)/.test(d))) p.log(r.weekId + ': ' + r.did.join(', ')); }, (e) => p.log('scheduled run failed: ' + String((e as Error).message).slice(0, 160))).finally(() => { running = false; }); };
+      setTimeout(tick, 120_000).unref?.(); setInterval(tick, 5 * 60_000).unref?.();
+      console.log('[WeeklyConfirm] Weekly Availability on' + (db ? '' : ' (records in memory — no Azure SQL)') + ' — e-mails ' + (cfg.availability.reminders ? (p.d.mail ? 'ON (' + cfg.availability.open + ' / ' + cfg.availability.friendly + ' / ' + cfg.availability.final + ', deadline ' + cfg.availability.deadline + ' ET; skipped while Apps Script APS_AVAIL_REMINDER_ENABLED is true)' : 'off (AZURE_MAIL)') : 'off (APS_AVAILABILITY_REMINDER_ENABLED)') + '.');
     }
     if (cfg.community) { // v0.49.0 Community & Culture card (COMMUNITY_ENABLED=on): settings in Azure SQL, Thirukkural from the internal library
       const db = ctx.data instanceof DbBackedDataSource ? ctx.data : null;

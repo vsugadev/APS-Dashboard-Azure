@@ -92,6 +92,8 @@ export interface AppConfig {
   community: boolean;                  // COMMUNITY_ENABLED=on — v0.49.0 APS Community & Culture card (Azure only)
   /** v0.58.0 Google Workspace User Management (Azure only; WORKSPACE_ENABLED=on). Admin / Super Admin; BOD read-only only if WORKSPACE_BOD_VIEW=on. */
   workspace: WorkspaceConfig;
+  /** v0.59.0 Weekly Availability Participation & Confirmation (Azure only; APS_AVAILABILITY_PARTICIPATION=on). */
+  availability: AvailabilityConfig;
   transcript: boolean;                 // TRANSCRIPT_ENABLED=on — v0.46.0 Student Transcript tab (Azure only)
   langToggle: boolean;                 // LANG_TOGGLE=on — v0.57.0 Tamil / English switch, Stage 1 (public/aps-lang.js + public/i18n/ta.json); off = page unchanged
   transcriptLogoUrl: string;           // TRANSCRIPT_LOGO_URL — the logo on the transcript (https)
@@ -122,6 +124,29 @@ export interface WorkspaceConfig {
   bulkMax: number;           // WORKSPACE_BULK_MAX (default 25): accounts per request (Select all runs in batches of this size)
   reminderHourly: number;    // WORKSPACE_REMINDER_HOURLY (default 500): most reminder e-mails one admin may send per hour
   exclude: string[];         // WORKSPACE_EXCLUDE (comma list): never sent a reminder, never suspended from the Dashboard
+}
+export interface AvailabilityConfig {
+  enabled: boolean;          // APS_AVAILABILITY_PARTICIPATION=on — the tab, the banner and the weekly records
+  reminders: boolean;        // APS_AVAILABILITY_REMINDER_ENABLED=on — the 3 e-mails + the deadline notices (refused while Apps Script's APS_AVAIL_REMINDER_ENABLED is true)
+  open: string;              // APS_AVAILABILITY_REMINDER_1_DAY      (default "TUE 19:00") — confirmation opens (first e-mail)
+  friendly: string;          // APS_AVAILABILITY_REMINDER_2_DAY      (default "THU 19:00") — friendly reminder
+  final: string;             // APS_AVAILABILITY_FINAL_REMINDER_DAY  (default "FRI 12:00") — final friendly reminder
+  deadline: string;          // APS_AVAILABILITY_DEADLINE            (default "FRI 17:00") — after this: Needs Follow-up + HM / VP notice + admin summary
+  thresholds: [number, number, number]; // APS_AVAILABILITY_PARTICIPATION_THRESHOLDS (default "100,90,75") — Excellent / Strong / Could Improve
+  adminEmails: string[];     // APS_AVAILABILITY_ADMIN_EMAILS — who gets the weekly summary (empty = no summary e-mail)
+  windowHours: number;       // APS_AVAILABILITY_SEND_WINDOW_HOURS (default 3): an e-mail is sent only this long after its time (no catch-up later)
+}
+export function availabilityConfigFrom(env: NodeJS.ProcessEnv): AvailabilityConfig {
+  const slot = (v: unknown, d: string) => { const t = String(v || '').trim().toUpperCase().replace(/\s+/g, ' '); return /^(MON|TUE|WED|THU|FRI) ([01]?\d|2[0-3]):[0-5]\d$/.test(t) ? t : d; };
+  const th = String(env.APS_AVAILABILITY_PARTICIPATION_THRESHOLDS || '').split(/[\s,;]+/).map(Number).filter((n) => isFinite(n) && n >= 0 && n <= 100);
+  const t3: [number, number, number] = th.length === 3 && th[0] >= th[1] && th[1] >= th[2] ? [th[0], th[1], th[2]] : [100, 90, 75];
+  return {
+    enabled: onOff(env.APS_AVAILABILITY_PARTICIPATION, false), reminders: onOff(env.APS_AVAILABILITY_REMINDER_ENABLED, false),
+    open: slot(env.APS_AVAILABILITY_REMINDER_1_DAY, 'TUE 19:00'), friendly: slot(env.APS_AVAILABILITY_REMINDER_2_DAY, 'THU 19:00'),
+    final: slot(env.APS_AVAILABILITY_FINAL_REMINDER_DAY, 'FRI 12:00'), deadline: slot(env.APS_AVAILABILITY_DEADLINE, 'FRI 17:00'), thresholds: t3,
+    adminEmails: String(env.APS_AVAILABILITY_ADMIN_EMAILS || '').split(/[\s,;]+/).map((x) => x.trim().toLowerCase()).filter((x) => /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(x)).slice(0, 20),
+    windowHours: intIn(env.APS_AVAILABILITY_SEND_WINDOW_HOURS, 3, 1, 12),
+  };
 }
 const onOff = (v: unknown, dflt: boolean) => { const t = String(v === undefined ? '' : v).trim(); return t === '' ? dflt : /^(on|true|1|yes)$/i.test(t); };
 const intIn = (v: unknown, dflt: number, lo: number, hi: number) => { const t = String(v === undefined ? '' : v).trim(); const n = Math.floor(Number(t)); return t === '' || !isFinite(n) ? dflt : Math.min(hi, Math.max(lo, n)); };
@@ -279,6 +304,7 @@ export function loadConfig(envIn: NodeJS.ProcessEnv = process.env): AppConfig {
     processingPortraitUrl: /^https:\/\/[^\s"'<>]{1,400}$/.test(String(env.PROCESSING_PORTRAIT_URL || '').trim()) ? String(env.PROCESSING_PORTRAIT_URL).trim() : '',
     community: /^(on|true|1|yes)$/i.test(String(env.COMMUNITY_ENABLED || '').trim()),
     workspace: workspaceConfigFrom(env, parseList(env.APS_ALLOWED_DOMAINS, 'APS_ALLOWED_DOMAINS', DEFAULT_ALLOWED_DOMAINS).map((d) => d.trim().toLowerCase())),
+    availability: availabilityConfigFrom(env),
     transcript: /^(on|true|1|yes)$/i.test(String(env.TRANSCRIPT_ENABLED || '').trim()),
     langToggle: /^(on|true|1|yes)$/i.test(String(env.LANG_TOGGLE || '').trim()),
     transcriptLogoUrl: /^https:\/\/[^\s"'<>]+$/.test(String(env.TRANSCRIPT_LOGO_URL || '').trim()) ? String(env.TRANSCRIPT_LOGO_URL).trim() : 'https://www.avvaiyarpadasalai.org/media/aps-logo.jpg',

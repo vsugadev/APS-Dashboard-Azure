@@ -13,7 +13,7 @@ import * as fs from 'fs';
 import * as nodePath from 'path';
 import { createHash } from 'crypto';
 
-export interface BootValues { authUrl: string; token: string | null; user: unknown; error: unknown; ticket?: string | null; parallel?: { officialUrl: string; mode?: 'test' | 'live' } | null; suga?: boolean; attSql?: boolean; transcript?: boolean; /** v0.58.0 */ workspace?: boolean; lang?: boolean; community?: boolean; smoke?: boolean; processing?: { portrait: string } | null; errors?: boolean; header?: { hero: boolean; online: boolean } | null }
+export interface BootValues { authUrl: string; token: string | null; user: unknown; error: unknown; ticket?: string | null; parallel?: { officialUrl: string; mode?: 'test' | 'live' } | null; suga?: boolean; attSql?: boolean; transcript?: boolean; /** v0.58.0 */ workspace?: boolean; /** v0.59.0 */ weeklyConfirm?: boolean; lang?: boolean; community?: boolean; smoke?: boolean; processing?: { portrait: string } | null; errors?: boolean; header?: { hero: boolean; online: boolean } | null }
 const KNOWN = new Set([
   '<?= APS_OAUTH_AUTH_URL ?>',
   '<?!= JSON.stringify(APS_BOOT_SESSION_TOKEN) ?>',
@@ -101,6 +101,7 @@ export class DashboardPage {
     const as = v.attSql ? '<script src="/aps-att-sql.js" defer></script>' : ''; // v0.40.0: Attendance in Azure SQL panel (Admin / Super Admin only — attendanceSqlStatus decides)
     const tr = v.transcript ? '<script src="/aps-transcript.js" defer></script>' : ''; // v0.46.0: Student Transcript tab (transcriptStatus decides who sees it)
     const wk = v.workspace ? '<script src="/aps-workspace.js" defer></script>' : ''; // v0.58.0: Google Workspace tab (workspaceStatus decides who sees it)
+    const wc = v.weeklyConfirm ? '<script src="/aps-weekly-confirm.js" defer></script>' : ''; // v0.59.0: Weekly Availability banner + tab (weeklyConfirmStatus decides)
     const lg = v.lang ? '<script src="/aps-lang.js" defer></script>' : ''; // v0.57.0: Tamil / English switch (LANG_TOGGLE=on; display only)
     const sm = v.smoke ? '<script src="/aps-smoke.js" defer></script>' : ''; // v0.47.0: go-live smoke test button (Admin / Super Admin — smokeTestStatus decides)
     const cm = v.community ? '<script src="/aps-community.js" defer></script>' : ''; // v0.49.0: Community & Culture card (communityCard decides)
@@ -109,7 +110,7 @@ export class DashboardPage {
     // v0.54.0: merged header (HEADER_V2) and / or online-now badge (ONLINE_NOW; the server decides who sees it)
     const hd = v.header ? '<script src="/aps-header.js" defer' + (v.header.hero ? ' data-hero="1"' : '') + (v.header.online ? ' data-online="1"' : '') + '></script>' : '';
     const er = v.errors ? '<script src="/aps-errors.js" defer></script>' : ''; // v0.51.0: branded error notices (GlobalErrorHandler)
-    const head = '<meta name="viewport" content="width=device-width, initial-scale=1"><script src="/aps-gas-shim.js"></script>' + gp + er + hd + pr + sg + as + tr + wk + lg + sm + cm;
+    const head = '<meta name="viewport" content="width=device-width, initial-scale=1"><script src="/aps-gas-shim.js"></script>' + gp + er + hd + pr + sg + as + tr + wk + wc + lg + sm + cm;
     out = out.replace(/<head>/i, '<head>' + head + (/<title>/i.test(out) ? '' : `<title>${PAGE_TITLE}</title>`));
     return out;
   }

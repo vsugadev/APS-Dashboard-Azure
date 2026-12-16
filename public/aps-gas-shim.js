@@ -88,6 +88,10 @@
     call: function (fn, args, onOk, onErr) { if (!/^transcript[A-Za-z]+$/.test(String(fn))) { onErr(new Error('not allowed')); return; } if (!lastToken) { onErr(new Error('Please sign in first.')); return; } call(fn, [lastToken].concat(args || []), onOk, onErr, undefined, false); }
   };
   /** v0.58.0 Google Workspace User Management (public/aps-workspace.js): only the workspace* calls; the server checks the role on every call. */
+  /** v0.59.0 Weekly Availability (public/aps-weekly-confirm.js): only the weeklyConfirm* calls; the server checks the role and scope on every call. */
+  window.apsWeeklyConfirm = {
+    call: function (fn, args, onOk, onErr) { if (!/^weeklyConfirm[A-Za-z]+$/.test(String(fn))) { onErr(new Error('not allowed')); return; } if (!lastToken) { onErr(new Error('Please sign in first.')); return; } call(fn, [lastToken].concat(args || []), onOk, onErr, undefined, false); }
+  };
   window.apsWorkspace = {
     call: function (fn, args, onOk, onErr) { if (!/^workspace[A-Za-z]+$/.test(String(fn))) { onErr(new Error('not allowed')); return; } if (!lastToken) { onErr(new Error('Please sign in first.')); return; } call(fn, [lastToken].concat(args || []), onOk, onErr, undefined, false); }
   };

@@ -367,6 +367,18 @@ These steps happen only after §3–5:
 
 **v0.56.3 + Apps Script r165 (2026-12-11) — Kahoot progress for every role; Kahoot name APSID_<attempt no.>.** New read `getKahootProgress` (Azure answers it from the workbook copy): student own; Teacher own classes; HM/VP Access their classes; Admin / Super Admin / BOD every class. Kahoot name APS1132_1, _2 … (every Continue is a numbered attempt; stars still once per new day). **Deploy:** Apps Script (replace `Code.gs`, `Dashboard.html` → New version; AzureBridge.gs unchanged since r164), then push Azure (healthz 0.56.3). Nothing to set.
 
+**v0.59.0 (2026-12-16, Azure only) — 🙏 Weekly Availability Participation & Confirmation.**
+- A persistent banner with one click: "Click to Confirm – I'm Available", saved through the existing `setTeacherAvailabilityStatus`. The thank-you appears in Tamil and English.
+- A teacher card: My Weeks, with 4- and 12-week participation.
+- An overview for Admin / Super Admin (all classes) and HM / VP (their Nilai): filters, this week vs the previous week, and Teachers Needing Friendly Follow-up with Send Friendly Reminder.
+- Admin "Confirm for teacher", which needs a reason.
+- A History Log.
+- Three friendly e-mails (Tue 7 PM / Thu 7 PM / Fri 12 PM ET), then at the Fri 5 PM deadline: Needs Follow-up, an HM / VP notice and an admin summary. The scheduler is idempotent (one-time keys in `dbo.wa_event`).
+- New tables `dbo.wa_week` and `dbo.wa_event`. New calls `weeklyConfirm*` (8).
+- New app settings: `APS_AVAILABILITY_PARTICIPATION`, `APS_AVAILABILITY_REMINDER_ENABLED`, `APS_AVAILABILITY_REMINDER_1_DAY`, `APS_AVAILABILITY_REMINDER_2_DAY`, `APS_AVAILABILITY_FINAL_REMINDER_DAY`, `APS_AVAILABILITY_DEADLINE`, `APS_AVAILABILITY_PARTICIPATION_THRESHOLDS`, `APS_AVAILABILITY_ADMIN_EMAILS`, `APS_AVAILABILITY_SEND_WINDOW_HOURS`.
+- **Azure sends no reminder while the Apps Script `APS_AVAIL_REMINDER_ENABLED` is true:** switch that OFF first.
+- **Deploy:** push Azure (healthz 0.59.0). Nothing changes until `APS_AVAILABILITY_PARTICIPATION=on`. Setup is in `docs/WEEKLY_AVAILABILITY.md`.
+
 **v0.58.1 (2026-12-15, Azure only) — Workspace after the first Admin test.** Zoho Student Contacts read in bulk once per sync ("Zoho Student" instead of "No APS record"; family e-mail for reminders); full Google Classroom name; Select all (page / all matching) with batched reminders and Suspend (typed count over 25, protected accounts skipped); "Ask them to add a recovery e-mail" (to the APS address, copy to the Zoho family e-mail; own cooldown); Show = that list only. New call `workspaceSelect`; new optional app setting `WORKSPACE_REMINDER_HOURLY` (500). **Deploy:** push Azure (healthz 0.58.1).
 
 **v0.58.0 (2026-12-15, Azure only) — 🛡️ Google Workspace User Management.** New tab for Admin / Super Admin (BOD read-only only with `WORKSPACE_BOD_VIEW=on`); every `workspace*` call checks the session role on the server. Google user list (Directory API, read-only scope) saved in Azure SQL and re-read every `WORKSPACE_SYNC_MINUTES` or with Sync now; APS matching from the Dashboard's own lists / rosters; lifecycle, issues, missing accounts; reminder e-mails to the personal address (Zoho, then Google recovery; 30-day cooldown; preview + count check); Suspend / Restore with reason and protections (write scope `admin.directory.user`, new); CSV; append-only Audit Log. No Delete, no passwords. New tables `dbo.workspace_snapshot / _reminder / _audit / _contact` (created on first use). **Deploy:** push Azure (healthz 0.58.0) — nothing changes until `WORKSPACE_ENABLED=on`. Setup in `docs/WORKSPACE_USER_MANAGEMENT.md`.

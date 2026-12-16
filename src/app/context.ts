@@ -49,6 +49,8 @@ export interface AppContext {
   nativeWriter?: import('../jobs/nativeWrite').NativeWriter;
   /** v0.58.0: Google Workspace User Management (WORKSPACE_ENABLED=on) */
   workspace?: import('../api/endpoints/workspace').WorkspaceService;
+  /** v0.59.0: Weekly Availability Participation & Confirmation (APS_AVAILABILITY_PARTICIPATION=on) */
+  participation?: import('../participation/service').ParticipationService;
   /** v0.46.0: Student Transcript (TRANSCRIPT_ENABLED=on) */
   transcript?: import('../api/endpoints/transcript').TranscriptService;
   community?: import('../api/endpoints/community').CommunityService; // v0.49.0 Community & Culture card

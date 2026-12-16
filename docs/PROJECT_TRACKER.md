@@ -33,10 +33,11 @@
 
 | Live Meet status: confirm r172 in the next classes (MAZHALAI-LA → Class Started; GCM - Preview "started, not re-checked N") | dashboard-architecture-and-config.md r167–r172 | **To check Fri 12/18** |
 | Live Meet: MUNMAZHALAI-LA teacher (Clamanciya Mary) not identified — need her Meet tile name | — | **Waiting for the tile name** |
-| Class-list sync differs for p•••@ (VP All Classes in Admin Control; also in the Apps Script `HEADMASTER_EMAILS` Script Property) — 19 Primary Role / 23 Dashboard Permission rows; blocks `NATIVE_WRITE=all` | r176 | **Deploy r176 + 0.57.11, remove p•••@ from the Script Property**, then check the next 5:15 PM ET log |
+| Class-list sync (`apsDailyForceSync`) written by Azure | r176 + 0.57.11 | **`NATIVE_WRITE=all` set 2026-12-16** (12/15 trial run: only p•••@ Primary Role VP/HM — accepted by Admin — and e•••@ 4 report rows; Class_Access_Map is a report sheet). Check the next 5:15 PM ET log: `written by Azure` or `handed to Apps Script` (co-teacher day); check e•••@ in HM & VP Access |
 | Exam QP auto email: 6 one-off failures on 12/14 (TIMEOUT ×3, NOT_JSON, HTTP 503, NETWORK), each recovered 5 min later | — | Watching; give the job more time if it continues |
 | Google Workspace User Management (v0.58.0): add DWD scope `admin.directory.user` for Suspend / Restore, set `WORKSPACE_ENABLED=on`, Admin test | `docs/WORKSPACE_USER_MANAGEMENT.md` | **0.58.0 live 12/15** (Admin test); 0.58.1 built |
 | Apps Script repo: r166–r172 pushed to branch `feature-SugaTask-260930` | — | Merge to main |
+| Weekly Availability Participation & Confirmation (Azure only): banner + one click, My Weeks, HM / VP / Admin participation view, friendly reminders Tue / Thu / Fri, deadline Fri 5 PM ET, replaces the r166 reminder e-mails | `docs/WEEKLY_AVAILABILITY.md` | **0.59.0 built 12/16** (306 tests pass). To switch on: push; `APS_AVAILABILITY_PARTICIPATION=on` + `APS_AVAILABILITY_ADMIN_EMAILS`; Admin look; then Apps Script `APS_AVAIL_REMINDER_ENABLED=false` and Azure `APS_AVAILABILITY_REMINDER_ENABLED=on` |
 
 Scheduled reminders in the Claude session: Fri 12/11 (build day), Sat 12/12 (weekend test), Mon 12/14 (switch on), all at 10 AM ET.
 
