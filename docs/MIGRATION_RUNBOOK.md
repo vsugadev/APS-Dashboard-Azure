@@ -367,6 +367,20 @@ These steps happen only after §3–5:
 
 **v0.56.3 + Apps Script r165 (2026-12-11) — Kahoot progress for every role; Kahoot name APSID_<attempt no.>.** New read `getKahootProgress` (Azure answers it from the workbook copy): student own; Teacher own classes; HM/VP Access their classes; Admin / Super Admin / BOD every class. Kahoot name APS1132_1, _2 … (every Continue is a numbered attempt; stars still once per new day). **Deploy:** Apps Script (replace `Code.gs`, `Dashboard.html` → New version; AzureBridge.gs unchanged since r164), then push Azure (healthz 0.56.3). Nothing to set.
 
+**v0.60.0 (2026-12-16, Azure only) — compact header, grouped menus, phone menu (`NAV_V2`).**
+- Presentation only.
+  - The header is about 80 px instead of about 350 px.
+  - Six menus replace the tab rows. Each item clicks the existing tab, and only tabs the person has are shown.
+  - Calendar, Syllabus and Live Tech Support sit in the menu bar; the other header buttons are under More.
+  - New: a breadcrumb and Quick access.
+  - The Thirukkural card moves to a right-hand column on the Classes page.
+  - The two searches become one box with a Class / teacher ↔ Student switch (same inputs, same events).
+  - On phones: ☰ menu, ⋮ account, Filters button.
+- No API, permission, data or Code.gs / Dashboard.html change.
+- New app setting `NAV_V2` (off = today's page, byte for byte).
+- **Deploy:** push Azure (healthz 0.60.0), then set `NAV_V2=on`. Remove the setting to undo.
+- Details and regression results: `docs/NAV_V2.md`.
+
 **v0.59.0 (2026-12-16, Azure only) — 🙏 Weekly Availability Participation & Confirmation.**
 - A persistent banner with one click: "Click to Confirm – I'm Available", saved through the existing `setTeacherAvailabilityStatus`. The thank-you appears in Tamil and English.
 - A teacher card: My Weeks, with 4- and 12-week participation.

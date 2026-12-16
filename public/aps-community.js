@@ -179,7 +179,7 @@
   }
 
   function render() {
-    if (heroHeader()) { renderCompact(); return; }
+    if (heroHeader() || navSide()) { renderCompact(); return; } // v0.60.0: the compact card also in the NAV_V2 right-hand column
     var c = card; root.textContent = '';
     root.className = 'apsc' + (getPref() ? ' apsc-collapsed' : '') + (heroHeader() ? ' in-hero' : '');
     if (c.art && !heroHeader()) root.appendChild(el('div', 'apsc-thoranam')); // the merged header has its own thoranam
@@ -255,10 +255,12 @@
   /** v0.54.0: with the merged header (HEADER_V2 — .app-header.aps-hero) the card sits at the bottom of the header, on every tab;
    *  otherwise at the top of the Classes view as before. */
   function heroHeader() { return document.querySelector('.app-header.aps-hero'); }
+  /** v0.60.0 (NAV_V2): aps-nav.js makes a right-hand column (#apsNavAside) — the small kural card goes there. */
+  function navSide() { return document.getElementById('apsNavAside'); }
   function place() {
-    var hero = heroHeader(), view = hero ? (hero.querySelector('.aps-hero-side') || hero) : document.getElementById('classesView'); if (!view) return false; // v0.55.0: the right-hand space of the banner
+    var hero = heroHeader(), view = navSide() || (hero ? (hero.querySelector('.aps-hero-side') || hero) : document.getElementById('classesView')); if (!view) return false; // v0.55.0: the right-hand space of the banner
     if (!root) { css(); root = el('section'); root.id = 'apsCommunityCard'; root.setAttribute('aria-label', 'Dhinam Oru Thirukural'); }
-    if (root.parentNode !== view) { if (hero) view.appendChild(root); else view.insertBefore(root, view.firstChild); }
+    if (root.parentNode !== view) { if (hero || navSide()) view.appendChild(root); else view.insertBefore(root, view.firstChild); }
     return true;
   }
   function load() {

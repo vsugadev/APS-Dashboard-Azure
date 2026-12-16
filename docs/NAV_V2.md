@@ -1,0 +1,73 @@
+# Compact header, grouped menus and phone menu (Azure v0.60.0, `NAV_V2`)
+
+**Azure only, switchable.**
+- **Unchanged:** the Apps Script dashboard (Code.gs, Dashboard.html).
+- **Not set or `off`:** the page is byte-for-byte today's page. A test checks this.
+- **`NAV_V2=on`:** adds `public/aps-nav.js`.
+
+**Presentation only.** No API, role, permission, data, search or filter logic changed.
+
+## What it does
+
+| Area | Before | With NAV_V2 |
+|---|---|---|
+| Header | Tall banner (thoranam, kolam, title, accreditation, sync, role, language, Sign Out, kural, six buttons), about 350 px | One maroon row, about 80 px: logo, title + Tamil line + sync status, Online now, role, தமிழ்/English, Sign Out. The accreditation line moves to the footer (same text). |
+| Main menu | 20+ equal tab buttons on 2–3 rows | 6 menus (below) with drop-downs, keyboard accessible (↓ ↑ Esc Tab), close on outside click |
+| Six header buttons | Big white buttons | In the menu bar: **School Calendar · Syllabus · Live Tech Support (Zoom)** inline, **More ▾** = Raise Service Request · Share Your Idea · Review APS on Google · Google Review. Same elements, same links and handlers (moved, not copied). Under 1280 px and in Tamil, Calendar / Syllabus also show under More. |
+| Where am I | — | Breadcrumb (Group › Tab › Sub-tab) + **Quick access**: Attendance · Assign Classroom · Teacher Availability · Assignment Monitoring · Tickets (each only if that tab is shown to the person today) |
+| Sub-tabs | Button rows | Underline tabs (desktop); chip row that scrolls sideways (phone) |
+| Daily Thirukkural | In the header | Right-hand column on the Classes page (desktop ≥1100 px); card above the content on tablet / phone. All its features unchanged. |
+| Search | 2 boxes (class / teacher, student) | **1 box** with a **Class / teacher ↔ Student** switch. It types into the same hidden `#search` / `#studentSearch` and fires the same `input` events, so results are identical. The Dashboard's Clear buttons also empty it. |
+| Filters (phone) | Always open | **Filters** button (with the number of filters in use) opens the same filter rows |
+| Phone / tablet (<960 px) | Shrunk desktop | ☰ menu (groups, + Help & Resources), short title "APS Dashboard", ⋮ for Online now / role / language / Sign Out |
+
+## Menu groups (each item clicks the existing tab button)
+
+| Group | Items (existing button id) |
+|---|---|
+| Classes & Teaching | Classes `tabClasses` (sub: Google Classroom `subTabClasses`, Teacher Availability Report `tabTeacherAvail`, Temporary Class Coverage `subTabCoverage`, Class Coverage Tracking `subTabCoverageTracking`, Temp Teacher `subTabTempTeacher`), Assign Classroom `tabAssignClassroom`, Special Classes `tabSpecialClasses` |
+| Students | Attendance `tabAttendance`, Student Transcript `tabTranscript`, Letters `rl-tab`, Examination `tabExamination`, Tamil Thadam `tabTamilThadam` |
+| Teachers & Volunteers | Volunteer/Teacher Management `tabTeacherMgmt`, Weekly Availability `tabWeeklyConfirm`, Apply Leave `tabApplyLeave` |
+| Learning | Assignment Monitoring `tabAssignMon`, Kahoot Games `tabKahoot` (keeps NEW), Knowledge Base – Videos `tabKb` |
+| Integrations | Google Workspace `tabWorkspace`, Zoho CRM Sync `tabZohoSync`, GCM – Preview `tabMeetPreview`, Tickets `tabTickets` |
+| Administration | Active Directory `tabOnboarding`, Admin Control `tabAdminControl` |
+| More (only if needed) | Any tab this file does not know (a future tab is never lost) |
+
+Rules:
+- An item shows only while its existing button is shown to that person, and a group shows only if it has an item.
+- Class Change Requests, User Roles, Letter Approvals and Backup & Archive stay sub-tabs of Assign Classroom / Admin Control, as today.
+- Tabs added later by the Azure scripts are picked up by a MutationObserver.
+
+## Settings
+- `NAV_V2=on`: switch on. Off or not set means today's layout. Nothing else to set.
+- Works with or without `HEADER_V2`, `LANG_TOGGLE`, `COMMUNITY_ENABLED` and `ONLINE_NOW`. Tamil menu labels are in `public/i18n/ta.json`; they are drafts for the Tamil teacher review.
+
+## Files
+- `public/aps-nav.js` (new): menus, header, column, search and phone menu, with its CSS inside.
+- `public/aps-community.js`: the kural card goes into `#apsNavAside` when it exists.
+- `public/i18n/ta.json`: 18 Tamil labels added.
+- `src/config.ts` (`navV2`), `src/web/render.ts` (`nav` adds the script), `src/server.ts` (passes it).
+- `test/nav.test.ts` (new).
+
+Not changed: Code.gs, Dashboard.html, every API, every endpoint, the database, permissions.
+
+## Regression check (2026-12-16, local Azure build, test data)
+
+| Check | Result |
+|---|---|
+| Each of the 25 menu items (Admin) opens the same tab / sub-tab as the old button | PASS 25/25 |
+| Menu shows exactly the tabs the old bar shows: Admin, Super Admin, HM, Teacher, Student, BOD | PASS 6/6 |
+| Quick access only lists tabs the person has (Teacher: Attendance, Teacher Availability, Tickets; HM: Tickets; Student: Attendance, Assign Classroom, Tickets) | PASS |
+| One search box, Class / teacher: same filter as `#search` ("NILAI 3" → 1 class) | PASS |
+| One search box, Student: same as `#studentSearch` ("devi" → "1 class with a student matching…") | PASS |
+| Dashboard Clear button empties the box, all classes back | PASS |
+| More menu holds Service Request / Share Idea / Review / Google Review; Esc closes it | PASS |
+| Keyboard: ↓ opens a menu on its first item, Esc returns focus to the menu button | PASS |
+| Phone: ⋮ shows Online now / role / language / Sign Out (language switch stays in place) | PASS |
+| Phone: Filters opens the filter rows; ☰ › Students › Attendance opens Attendance and closes the menu | PASS |
+| No sideways page scroll at 375, 390, 414, 768, 820, 1024, 1280, 1440, 1920 px | PASS 9/9 |
+| Tamil switch: menus translated and on one line (1280 / 1440) | PASS |
+| Browser errors during all of the above | none |
+| `npm test` | 311 / 311 |
+
+Not checked here (needs the real site): Google sign-in, real Classroom / Workspace / Zoho data. The pages are unchanged, so behaviour should match. Check them in the first live session.
