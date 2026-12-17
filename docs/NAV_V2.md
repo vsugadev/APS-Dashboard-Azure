@@ -16,7 +16,7 @@
 | Six header buttons | Big white buttons | In the menu bar: **School Calendar · Syllabus · Live Tech Support (Zoom)** inline, **More ▾** = Raise Service Request · Share Your Idea · Review APS on Google · Google Review. Same elements, same links and handlers (moved, not copied). Under 1280 px and in Tamil, Calendar / Syllabus also show under More. |
 | Where am I | — | Breadcrumb (Group › Tab › Sub-tab) + **Quick access**: Attendance · Assign Classroom · Teacher Availability · Assignment Monitoring · Tickets (each only if that tab is shown to the person today) |
 | Sub-tabs | Button rows | Underline tabs (desktop); chip row that scrolls sideways (phone) |
-| Daily Thirukkural | In the header | Right-hand column on the Classes page (desktop ≥1100 px); card above the content on tablet / phone. All its features unchanged. |
+| Daily Thirukkural | In the header | **Inside the title card** (v0.61.1), on every tab: from 1600 px it fills the empty space between the title and the account buttons (one row, header about 130 px); 1100–1599 px it sits under the account buttons (header about 170 px); below 1100 px it is a card above the classes on the Classes page. Card unchanged (Share, Hide, Settings, More). |
 | Search | 2 boxes (class / teacher, student) | **1 box** (v0.60.1): class, teacher **or** student by name, APS e-mail or APSID. It runs the Dashboard's own searches (same Tamil / English matching): class / teacher first; if no class matches, the same words as a student search (the Dashboard's own “N classes with a student matching …” line and ✕ Clear). Filters still apply. |
 | Filters (phone) | Always open | **Filters** button (with the number of filters in use) opens the same filter rows |
 | Phone / tablet (<960 px) | Shrunk desktop | ☰ menu (groups, + Help & Resources), short title "APS Dashboard", ⋮ for Online now / role / language / Sign Out |
@@ -41,6 +41,9 @@ Rules:
 ## v0.60.1 (2026-12-16)
 - One search box without the Class / teacher ↔ Student switch (above).
 - Daily Thirukkural: line 1 (4 words) and line 2 (3 words) each stay on ONE line; the text gets smaller (down to 11 px) on a narrow card instead of wrapping. The right-hand column is 400 px with a 40 px picture.
+
+## v0.61.1 (2026-12-17)
+- The Daily Thirukkural card moves into the title card's empty space (wide screens), so the Classes page uses the full width again. Same card, same buttons; only its place changes.
 
 ## Settings
 - `NAV_V2=on`: switch on. Off or not set means today's layout. Nothing else to set.

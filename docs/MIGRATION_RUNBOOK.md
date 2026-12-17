@@ -367,6 +367,11 @@ These steps happen only after §3–5:
 
 **v0.56.3 + Apps Script r165 (2026-12-11) — Kahoot progress for every role; Kahoot name APSID_<attempt no.>.** New read `getKahootProgress` (Azure answers it from the workbook copy): student own; Teacher own classes; HM/VP Access their classes; Admin / Super Admin / BOD every class. Kahoot name APS1132_1, _2 … (every Continue is a numbered attempt; stars still once per new day). **Deploy:** Apps Script (replace `Code.gs`, `Dashboard.html` → New version; AzureBridge.gs unchanged since r164), then push Azure (healthz 0.56.3). Nothing to set.
 
+**v0.61.1 (2026-12-17, Azure only) — Thirukkural inside the title card.**
+- On wide screens (1100 px and up) the Daily Thirukkural card sits in the title card's empty space, on every tab. On smaller screens it is above the classes on the Classes page.
+- The card is unchanged; presentation only.
+- **Deploy:** push Azure (healthz 0.61.1).
+
 **v0.61.0 (2026-12-16, Azure only) — "Not Available" e-mail to the class's VP / HM.**
 - After a successful "Not Available to Take Classes" save, the class's VP / HM get one e-mail. Recipients: named on the class, plus active HM & VP Access people for its Nilai; the teacher is on CC.
 - Need HM Support sends "Action needed: arrange an alternative teacher"; Parent Teacher Arranged sends "For your information".

@@ -68,7 +68,7 @@
       '.apsc-compact .apsc-kt{flex:1;margin:0;line-height:1.15;min-width:0}',
       '.apsc-compact .apsc-kt .ta{display:block;font-size:15px;font-weight:800;color:#f6d27a;font-family:"Noto Sans Tamil","Latha","Nirmala UI",sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
       '.apsc-compact .apsc-kt .en{display:block;font-size:10.5px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#f3e3c8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
-      '@media (max-width:480px){.apsc-compact .apsc-no{display:none}.apsc-compact .apsc-kt .en{letter-spacing:.06em}.apsc.apsc-compact{grid-template-columns:52px minmax(0,1fr)}.apsc-compact .apsc-pic{width:40px;height:40px;margin:12px 0 12px 10px}}',
+      '@media (max-width:480px){.apsc-compact .apsc-no{display:none}.apsc-compact .apsc-kt .en{letter-spacing:.06em}.apsc.apsc-compact{grid-template-columns:44px minmax(0,1fr)}.apsc-compact .apsc-pic{width:34px;height:34px;margin:12px 0 12px 8px}}',
       '.apsc-compact .apsc-no{font-size:11px;font-weight:800;background:#e8be5a;color:#3a1e00;border-radius:999px;padding:3px 9px;white-space:nowrap;flex:none}',
       '.apsc-ico{width:26px;height:26px;border-radius:8px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);display:inline-flex;align-items:center;justify-content:center;font-size:13px;color:#fff;cursor:pointer;padding:0;line-height:1;flex:none}',
       '.apsc-ico:hover{background:rgba(255,255,255,.25)}.apsc-ico:focus-visible,.apsc-more:focus-visible{outline:3px solid #e8be5a;outline-offset:2px}',
@@ -146,7 +146,7 @@
     if (!reviewWatch && window.MutationObserver) { reviewWatch = true; new MutationObserver(oneReview).observe(g, { attributes: true, attributeFilter: ['style'] }); }
   }
   /** v0.60.1: the kural as the poet wrote it, line 1 (4 words) and line 2 (3 words), each kept on ONE line: when the card is
-   *  narrow the text gets smaller (down to 11px) instead of wrapping. Text only (textContent). */
+   *  narrow the text gets smaller (down to 10.5px) instead of wrapping. Text only (textContent). */
   function kuralLines(cls, k) {
     var p = el('p', cls); p.lang = 'ta';
     p.appendChild(el('span', 'apsc-l', k.line1)); p.appendChild(el('span', 'apsc-l', k.line2));
@@ -160,7 +160,7 @@
     if (!(avail > 0)) return;
     var widest = function () { var w = 0; p.querySelectorAll('.apsc-l').forEach(function (l) { w = Math.max(w, l.scrollWidth); }); return w; };
     var guard = 0;
-    while (widest() > avail + 0.5 && size > 11 && guard++ < 40) { size -= 0.5; p.style.fontSize = size + 'px'; }
+    while (widest() > avail + 0.5 && size > 10.5 && guard++ < 40) { size -= 0.5; p.style.fontSize = size + 'px'; }
   }
   var fitTimer = 0;
   window.addEventListener('resize', function () { clearTimeout(fitTimer); fitTimer = setTimeout(function () { document.querySelectorAll('#apsCommunityCard .apsc-ct, #apsCommunityCard .apsc-ta').forEach(fitKural); }, 150); });
