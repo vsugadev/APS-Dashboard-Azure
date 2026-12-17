@@ -104,7 +104,7 @@ function registerThrough(reg: Registry, name: string, isWrite: boolean, fetchImp
   reg.register(name, async (ctx, args) => {
     const s = await requireSession(ctx, args[0]);
     // v0.61.0: after a SUCCESSFUL availability save, a "Not Available" class e-mails its VP / HM (never blocks or fails the save)
-    const saved = (v: unknown) => { if (name === 'setTeacherAvailabilityStatus') void notifyNotAvailable(ctx, s, args.slice(1)); return v; };
+    const saved = (v: unknown) => { if (name === 'setTeacherAvailabilityStatus') { if (ctx.participation) ctx.participation.forget(); void notifyNotAvailable(ctx, s, args.slice(1)); } return v; }; // v0.62.0: the banner shows the new answer at once
     // v0.41.0: attendance owned by Azure SQL — "Sync Attendance Now" runs the sync here (Admin / Super Admin, as Code.gs requires)
     if (name === 'forceSyncAttendanceNow' && ctx.attOwner && ctx.attOwner.ready()) {
       if (s.role !== 'admin' && s.role !== 'superadmin') throw new Error('Only Admin/Super Admin can run the attendance sync manually.');

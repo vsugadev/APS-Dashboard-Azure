@@ -80,6 +80,7 @@
     var view = els.view, tab = els.tab;
     if (on) {
       Array.prototype.forEach.call(view.parentNode.children, function (c) { if (c !== view && /View$|-view$/.test(c.id || '')) c.style.display = 'none'; });
+      var cs = document.getElementById('classesSubTabs'); if (cs) cs.style.display = 'none'; // v0.63.0: the Classes sub-tab row belongs to Classes (the Dashboard shows it again on its own tabs)
       Array.prototype.forEach.call(document.querySelectorAll('.view-tab.active'), function (x) { x.classList.remove('active'); });
       frame();
     }

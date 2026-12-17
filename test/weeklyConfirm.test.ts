@@ -248,3 +248,23 @@ test('the page: banner + tab script only when switched on; the shim allows only 
   const src = readFileSync(join(__dirname, '..', '..', 'src/web/render.ts'), 'utf8');
   assert.match(src, /v\.weeklyConfirm \? '<script src="\/aps-weekly-confirm\.js" defer><\/script>' : ''/);
 });
+
+test('v0.62.0 speed: student → no week plan built; banners share one sync for 20 s; a 1–10 min old plan answered at once and rebuilt in the background; a class-card save shows at once', async () => {
+  const x = setup();
+  const meena = await x.as('meena_aps5555' + D, 'student');
+  const s0 = ok(await x.reg.call(x.ctx, 'weeklyConfirmStatus', [meena]));
+  assert.equal(s0.mine, null); assert.equal(s0.showBanner, false); assert.equal(x.plans(), 0, 'student: no plan built');
+  const kavi = await x.as('kavi_aps8002' + D, 'teacher'), pr = await x.as('priya_aps8001' + D, 'teacher');
+  await Promise.all([x.reg.call(x.ctx, 'weeklyConfirmStatus', [kavi]), x.reg.call(x.ctx, 'weeklyConfirmStatus', [pr])]);
+  assert.equal(x.plans(), 1, 'one plan for both banners');
+  x.at(TUE_OPEN + 60_000 + 5 * 60_000); // 5 min later: answered at once from the old plan, a fresh one is built in the background
+  const before = x.plans();
+  assert.equal(ok(await x.reg.call(x.ctx, 'weeklyConfirmStatus', [kavi])).mine.status, 'PENDING');
+  await new Promise((r) => setImmediate(r));
+  assert.equal(x.plans(), before + 1, 'rebuilt in the background');
+  // the existing class-card save (Azure writes.ts calls forget()) → the next banner reads the new answer
+  x.teachers[1].classes.forEach((c) => { c.status = 'confirmed'; }); x.p.forget();
+  assert.equal(ok(await x.reg.call(x.ctx, 'weeklyConfirmStatus', [kavi])).mine.status, 'CONFIRMED');
+  x.at(TUE_OPEN + 60_000 + 20 * 60_000); // more than 10 min: waits for a fresh plan (never older than 10 min)
+  const b2 = x.plans(); await x.reg.call(x.ctx, 'weeklyConfirmStatus', [kavi]); assert.equal(x.plans(), b2 + 1);
+});

@@ -6,7 +6,7 @@
  */
 import { AsyncLocalStorage } from 'async_hooks';
 
-export interface RequestInfo { email: string | null; dataMs: number; runs: number }
+export interface RequestInfo { email: string | null; dataMs: number; runs: number; /** v0.62.0: time spent waiting for Apps Script's live snapshot */ liveMs?: number }
 export const REQUEST = new AsyncLocalStorage<RequestInfo>();
-export const newRequest = (): RequestInfo => ({ email: null, dataMs: 0, runs: 0 });
+export const newRequest = (): RequestInfo => ({ email: null, dataMs: 0, runs: 0, liveMs: 0 });
 export function requestEmail(): string | null { const s = REQUEST.getStore(); return s ? s.email : null; }

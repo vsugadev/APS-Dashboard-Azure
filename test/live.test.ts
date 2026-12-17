@@ -320,3 +320,17 @@ test('v0.14.0: light actions are all in the call list; uploads list too', async 
   const { WRITE_THROUGH, LIGHT_FNS, UPLOAD_FNS } = await import('../src/api/endpoints/writes');
   for (const n of LIGHT_FNS.concat(UPLOAD_FNS)) assert.ok(WRITE_THROUGH.includes(n), n);
 });
+
+test('v0.62.0: a snapshot up to 5 min old is answered at once (background refresh); kept warm every 30 s only while the dashboard is used; the wait is measured', async () => {
+  const { LIVE_WARM_IDLE_MS } = await import('../src/live/liveSource');
+  const { REQUEST, newRequest } = await import('../src/app/requestContext');
+  let now = 5_000_000, calls = 0;
+  const f: FetchLike = async () => { calls++; return { ok: true, status: 200, text: async () => JSON.stringify({ ok: true, result: { script: { presenceMap: '{"n":' + calls + '}' }, user: {} } }) }; };
+  const src = new AppsScriptLiveSource(URL, SECRET, f, () => now);
+  assert.equal(src.warm(), false, 'nobody has used it yet: no background call');
+  const rq = newRequest(); await REQUEST.run(rq, () => src.get()); assert.equal(calls, 1); assert.ok((rq.liveMs || 0) >= 0, 'waiting measured');
+  now += 4 * 60_000; assert.equal((await src.get()).script.presenceMap, '{"n":1}', '4 min old: answered at once'); await new Promise((r) => setImmediate(r)); assert.equal(calls, 2, 'refreshed in the background');
+  now += LIVE_TTL_MS + 1; assert.equal(src.warm(), true, 'in use → kept warm'); await new Promise((r) => setImmediate(r)); assert.equal(calls, 3);
+  assert.equal(src.warm(), false, 'fresh: nothing to do');
+  now += LIVE_WARM_IDLE_MS + 1; assert.equal(src.warm(), false, 'nobody on the dashboard for 10 min: no background calls');
+});

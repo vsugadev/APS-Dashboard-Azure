@@ -13,6 +13,7 @@
 import crypto from 'crypto';
 import fs from 'fs';
 import { filterLive } from './allowlist';
+import { REQUEST } from '../app/requestContext';
 import type { AppConfig } from '../config';
 
 /** The bridge is used only with the real /exec address and a long enough secret (config warnings say why not). */
@@ -26,7 +27,9 @@ export interface LiveSource { get(): Promise<LiveProps>; status(): { ok: boolean
 
 export const LIVE_TTL_MS = 20_000;            // presence is "online" for minutes; 20 s keeps it as fresh as a page refresh
 export const LIVE_STALE_MAX_MS = 5 * 60_000;
-export const LIVE_SWR_MAX_MS = 90_000;         // v0.48.0: up to 90 s old → answered at once, refreshed in the background  // after a failed refresh, the last good snapshot is used up to 5 minutes
+export const LIVE_SWR_MAX_MS = 5 * 60_000;      // v0.62.0: was 90 s — after a quiet spell people waited 3–8 s for Apps Script (1,994 + 946 properties); a background refresh follows at once
+/** v0.62.0: while people use the dashboard, the snapshot is refreshed in the background every 30 s, so nobody waits for it. */
+export const LIVE_WARM_EVERY_MS = 30_000, LIVE_WARM_IDLE_MS = 10 * 60_000;         // v0.48.0: up to 90 s old → answered at once, refreshed in the background  // after a failed refresh, the last good snapshot is used up to 5 minutes
 const EMPTY: LiveProps = { script: {}, user: {} };
 
 /** No bridge configured (local development, tests without live data): Phase 2 behaviour — nothing stored. */
@@ -66,9 +69,28 @@ export class AppsScriptLiveSource implements LiveSource {
   /** v0.10.0: a save went through to Apps Script — the next read fetches a fresh snapshot (the old one stays as fallback). */
   invalidate(): void { this.stale = true; }
 
-  async get(): Promise<LiveProps> {
+  private usedAt = 0;
+  private warmTimer: NodeJS.Timeout | null = null;
+  /** v0.62.0: keeps the snapshot fresh in the background while the dashboard is in use (nothing runs when nobody is on it). */
+  startWarm(everyMs = LIVE_WARM_EVERY_MS): void {
+    if (this.warmTimer) return;
+    this.warmTimer = setInterval(() => { this.warm(); }, everyMs); this.warmTimer.unref?.();
+  }
+  /** One warm-up step (tests call it directly): refresh when someone used it in the last 10 min and the snapshot is 20 s old. */
+  warm(): boolean {
     const t = this.now();
+    if (this.inflight || !this.usedAt || t - this.usedAt > LIVE_WARM_IDLE_MS || (this.last && !this.stale && t - this.last.at < LIVE_TTL_MS)) return false;
+    this.inflight = this.fetchOnce().finally(() => { this.inflight = null; });
+    this.inflight.then((s) => this.gotSnapshot(s), (e) => this.failed(e, t));
+    return true;
+  }
+  async get(): Promise<LiveProps> {
+    const t = this.now(); this.usedAt = t;
     if (this.last && !this.stale && t - this.last.at < LIVE_TTL_MS) return copy(this.last);
+    const rq = REQUEST.getStore(), t0 = Date.now();
+    try { return await this.getSlow(t); } finally { if (rq) rq.liveMs = (rq.liveMs || 0) + (Date.now() - t0); }
+  }
+  private async getSlow(t: number): Promise<LiveProps> {
     // v0.48.0 (performance): a snapshot a little past its 20 s is answered AT ONCE while a fresh one is fetched in the background —
     // every screen used to wait 3–6 s for Apps Script whenever the snapshot had just expired. Not after a save (`stale`): the person
     // who saved still waits for the fresh snapshot, so they always see their own change.

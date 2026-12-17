@@ -367,6 +367,17 @@ These steps happen only after §3–5:
 
 **v0.56.3 + Apps Script r165 (2026-12-11) — Kahoot progress for every role; Kahoot name APSID_<attempt no.>.** New read `getKahootProgress` (Azure answers it from the workbook copy): student own; Teacher own classes; HM/VP Access their classes; Admin / Super Admin / BOD every class. Kahoot name APS1132_1, _2 … (every Continue is a numbered attempt; stars still once per new day). **Deploy:** Apps Script (replace `Code.gs`, `Dashboard.html` → New version; AzureBridge.gs unchanged since r164), then push Azure (healthz 0.56.3). Nothing to set.
 
+**v0.63.0 (2026-12-17, Azure only) — Availability Text Follow-up (Administration ▾).**
+- Teachers who have not answered this week, split USA / Canada and Rest of world, with the number from the class section, a ready message, copy buttons and an audit log of texts sent by hand through Google Voice. Admin / Super Admin / HM / VP record; BOD view only; HM / VP their Nilai.
+- Also: opening Weekly Availability or this tab now hides the Classes sub-tab row (it belongs to Classes).
+- **Deploy:** push Azure (healthz 0.63.0). Nothing to set (optional `APS_AVAILABILITY_TEXT_URL`, `APS_AVAILABILITY_TEXT=off`).
+
+**v0.62.0 (2026-12-17, Azure only) — performance.**
+- Small screens no longer wait for Apps Script's live snapshot: up to 5 min old is answered at once (fresh one loaded in the background) and it is refreshed every 30 s while the dashboard is in use.
+- Weekly Availability banner: no week plan for students, one run instead of two, one shared check per 20 s, plan up to 10 min old answered at once.
+- `[Perf] slow:` lines add "waiting for Apps Script" and "server busy"; the hourly line adds the longest block.
+- **Deploy:** push Azure (healthz 0.62.0). Nothing to set. **Check:** the next hourly `[Perf]` lines — `weeklyConfirmStatus`, `getRealtimeStatusSnapshot`, `getAuthenticatedAPSUser` p95 should drop below ~2 s.
+
 **v0.61.2 (2026-12-17, Azure only) — new release scripts load at once.**
 - The page links every `/aps-*.js` with `?v=<release>`, so browsers fetch new scripts right after a deploy instead of using the 1-hour cached copy (why v0.61.1's header kural did not show at first).
 - **Deploy:** push Azure (healthz 0.61.2). Nothing to set.

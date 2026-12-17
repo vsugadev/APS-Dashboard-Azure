@@ -80,7 +80,7 @@ test('the person who pressed the button is not e-mailed; e-mail off / switch off
 
 test('wired after the existing save (table path and Apps Script path), never before it', () => {
   const w = fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'api', 'endpoints', 'writes.ts'), 'utf8');
-  assert.match(w, /if \(name === 'setTeacherAvailabilityStatus'\) void notifyNotAvailable\(ctx, s, args\.slice\(1\)\)/);
+  assert.match(w, /if \(name === 'setTeacherAvailabilityStatus'\) \{ if \(ctx\.participation\) ctx\.participation\.forget\(\); void notifyNotAvailable\(ctx, s, args\.slice\(1\)\); \}/); // v0.62.0: + banner refresh
   assert.match(w, /responseCache\.clear\(\); return saved\(v\); \}/);
   assert.match(w, /return saved\(r \? r\.value : null\);/);
 });

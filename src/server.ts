@@ -17,6 +17,7 @@ import { MssqlWorkspaceStore, MemoryWorkspaceStore } from './workspace/store';
 import { googleDirectory } from './workspace/google';
 import { zohoStudentIndex } from './workspace/zoho';
 import { registerWeeklyConfirm } from './api/endpoints/weeklyConfirm';
+import { registerAvailText } from './api/endpoints/availText';
 import { ParticipationService } from './participation/service';
 import { MssqlWaStore, MemoryWaStore } from './participation/store';
 import { planWithScope } from './participation/plan';
@@ -40,6 +41,7 @@ import type { ApiGate } from './google/apiGate';
 import * as path from 'path';
 import { loadConfig, configProblems, configWarnings, type AppConfig } from './config';
 import { FixtureDataSource, SheetsDataSource } from './data/sources';
+import { LoopBusy } from './api/loopBusy';
 import { bridgeUsable, bridgeCall, secretFingerprint, AppsScriptLiveSource, EmptyLiveSource, FixtureLiveSource } from './live/liveSource';
 import { BridgeHeartbeat, NoopHeartbeat } from './live/heartbeat';
 import { registerWrites } from './api/endpoints/writes';
@@ -107,6 +109,7 @@ export function buildRegistry(fetchImpl?: FetchLike): Registry {
   registerTranscript(reg); // v0.46.0: Student Transcript
   registerWorkspace(reg); // v0.58.0: Google Workspace User Management
   registerWeeklyConfirm(reg); // v0.59.0: Weekly Availability Participation & Confirmation
+  registerAvailText(reg); // v0.63.0: Availability Text Follow-up (Administration ▾)
   registerSmoke(reg); // v0.47.0: go-live smoke test (Admin)
   registerCommunity(reg); // v0.49.0: Community & Culture card
   registerStudentSummary(reg); // v0.52.0: one student's grades + attendance for Ask Suga (staff)
@@ -252,7 +255,7 @@ export function createApp(ctx: AppContext, page: DashboardPage | null, reg: Regi
     res.setHeader('Cache-Control', 'no-store');
     const parallel = ctx.cfg.parallelRunOn ? { officialUrl: ctx.cfg.parallelRunOfficialUrl || ctx.cfg.appsScriptBridgeUrl }
       : ctx.cfg.reportProblems ? { officialUrl: '', mode: 'live' as const } : null; // v0.25.2: live "Report a problem"
-    res.type('html').send(page.render({ authUrl, ...boot, ticket, parallel, suga: sugaReady(ctx), attSql: !!ctx.attSql, transcript: !!ctx.transcript, workspace: !!ctx.workspace, weeklyConfirm: !!ctx.participation, nav: ctx.cfg.navV2, assetTag: APP_VERSION, lang: !!ctx.cfg.langToggle, community: !!ctx.community, processing: ctx.cfg.globalProcessing ? { portrait: ctx.cfg.processingPortraitUrl } : null, errors: ctx.cfg.errorNotices, header: (ctx.cfg.headerV2 || ctx.cfg.onlineNow) ? { hero: ctx.cfg.headerV2, online: ctx.cfg.onlineNow } : null, smoke: ctx.cfg.smokeAccounts.length > 0 })); // v0.38.0: chat panel script; v0.40.0: attendance SQL panel
+    res.type('html').send(page.render({ authUrl, ...boot, ticket, parallel, suga: sugaReady(ctx), attSql: !!ctx.attSql, transcript: !!ctx.transcript, workspace: !!ctx.workspace, weeklyConfirm: !!ctx.participation, availText: !!ctx.participation && ctx.cfg.availabilityText.enabled, nav: ctx.cfg.navV2, assetTag: APP_VERSION, lang: !!ctx.cfg.langToggle, community: !!ctx.community, processing: ctx.cfg.globalProcessing ? { portrait: ctx.cfg.processingPortraitUrl } : null, errors: ctx.cfg.errorNotices, header: (ctx.cfg.headerV2 || ctx.cfg.onlineNow) ? { hero: ctx.cfg.headerV2, online: ctx.cfg.onlineNow } : null, smoke: ctx.cfg.smokeAccounts.length > 0 })); // v0.38.0: chat panel script; v0.40.0: attendance SQL panel
   };
 
   app.get('/', async (req, res) => {
@@ -346,6 +349,7 @@ if (require.main === module) {
   for (const w of configWarnings(cfg)) console.warn('[Config] ' + w);
   const page = new DashboardPage(path.resolve(cfg.dashboardHtmlPath), { theme: cfg.theme }); // v0.25.0 APS theme
   const ctx = createContext(cfg);
+  if (ctx.live instanceof AppsScriptLiveSource) ctx.live.startWarm(); // v0.62.0: live snapshot kept fresh in the background while people use the dashboard
   const reg = buildRegistry();
   let copySyncs: { takeStats(): string }[] = []; // v0.24.2: copy timings for the hourly [Perf] line
   { // v0.24.0: performance — reused answers (#2) + measurement (#7)
@@ -354,15 +358,17 @@ if (require.main === module) {
     responseCache.swrMaxMs = cfg.perfSwrSeconds * 1000; // v0.53.0
     if (cfg.perfSwrSeconds > 0) { reg.cache = responseCache; for (const n of SWR_NAMES) if (reg.has(n)) reg.swrNames.add(n); }
     const perf = new PerfMonitor(); perf.start();
+    const busy = new LoopBusy(); busy.start(); // v0.62.0
     { // v0.24.1: the hourly line also says how many Google Sheets calls were made for people vs background, and how long people waited
       const inner = ctx.data instanceof DbBackedDataSource ? ctx.data.innerSource() : ctx.data;
       const gate = (inner as unknown as { gate?: ApiGate }).gate;
       perf.extra = () => [gate && typeof gate.takeStats === 'function' ? gate.takeStats() : '', copySyncs.length ? 'database copies: ' + copySyncs.map((c) => c.takeStats()).join('; ') : '',
-        (() => { const m = process.memoryUsage(); return 'memory: ' + Math.round(m.rss / 1048576) + ' MB in use, JavaScript heap ' + Math.round(m.heapUsed / 1048576) + ' MB'; })()].filter(Boolean).join(' | '); // v0.29.1: memory (the container was "Killed" twice)
+        busy.takeStats(), (() => { const m = process.memoryUsage(); return 'memory: ' + Math.round(m.rss / 1048576) + ' MB in use, JavaScript heap ' + Math.round(m.heapUsed / 1048576) + ' MB'; })()].filter(Boolean).join(' | '); // v0.29.1: memory (the container was "Killed" twice)
     }
     reg.addObserver((_c, name, _a, out, ms, cached, info) => perf.record(name, ms, !('err' in out), !!cached, () => { // v0.24.2: where the time went (only for slow calls)
       let kb = 0; try { kb = Math.round(JSON.stringify(out).length / 1024); } catch { /* size unknown */ }
-      return 'waiting for data ' + ((info ? info.dataMs : 0) / 1000).toFixed(1) + ' s, ' + (info ? info.runs : 0) + ' run(s), answer ' + kb + ' KB';
+      const live = info && info.liveMs ? ', waiting for Apps Script ' + (info.liveMs / 1000).toFixed(1) + ' s' : ''; // v0.62.0
+      return 'waiting for data ' + ((info ? info.dataMs : 0) / 1000).toFixed(1) + ' s' + live + ', ' + (info ? info.runs : 0) + ' run(s), answer ' + kb + ' KB, server busy ' + (busy.maxMs(ms) / 1000).toFixed(1) + ' s';
     }));
     console.log('[Perf] measuring every screen ([Perf] hourly summary); answers reused ' + (cfg.perfCacheSeconds > 0 ? cfg.perfCacheSeconds + ' s for ' + reg.cacheable.size + ' read screens' : 'OFF (PERF_CACHE_SECONDS=0)') + '; slow screens shown at once and refreshed in the background ' + (cfg.perfSwrSeconds > 0 ? '(≤ ' + cfg.perfSwrSeconds + ' s old, ' + reg.swrNames.size + ' screens)' : 'OFF (PERF_SWR_SECONDS=0)') + '; responses compressed.');
   }
@@ -437,7 +443,7 @@ if (require.main === module) {
       const db = ctx.data instanceof DbBackedDataSource ? ctx.data : null;
       const p = new ParticipationService({
         cfg: cfg.availability, store: db ? new MssqlWaStore(() => (db.storeRef() as unknown as MssqlSheetStore).connectPool()) : new MemoryWaStore(),
-        plan: async (weekId) => { const courses = await ctx.data.readCourses(); return gasRun(ctx, null, (S) => planWithScope(S, weekId, courses)); },
+        plan: async (weekId) => { const courses = await ctx.data.readCourses(); return gasRun(ctx, null, (S) => planWithScope(S, weekId, courses), { key: 'weeklyConfirmPlan' }); }, // v0.62.0: learned preload (1 run, was 2)
         mail: createMailSender(cfg, 'Avvaiyar Padasalai'), hmvp: () => hmvpRows(ctx.data), headmasterEmails: cfg.headmasterEmails.map((e) => e.toLowerCase()),
         dashboardUrl: cfg.publicBaseUrl, nilaiOf: (n) => String(GC.extractNilaiFromCourseName_(n) || ''),
       });

@@ -96,6 +96,8 @@ export interface AppConfig {
   workspace: WorkspaceConfig;
   /** v0.59.0 Weekly Availability Participation & Confirmation (Azure only; APS_AVAILABILITY_PARTICIPATION=on). */
   availability: AvailabilityConfig;
+  /** v0.63.0 Availability Text Follow-up (Administration ▾): APS_AVAILABILITY_TEXT (default on with participation), APS_AVAILABILITY_TEXT_URL (link in the message). */
+  availabilityText: { enabled: boolean; url: string };
   transcript: boolean;                 // TRANSCRIPT_ENABLED=on — v0.46.0 Student Transcript tab (Azure only)
   langToggle: boolean;                 // LANG_TOGGLE=on — v0.57.0 Tamil / English switch, Stage 1 (public/aps-lang.js + public/i18n/ta.json); off = page unchanged
   transcriptLogoUrl: string;           // TRANSCRIPT_LOGO_URL — the logo on the transcript (https)
@@ -299,6 +301,8 @@ export function loadConfig(envIn: NodeJS.ProcessEnv = process.env): AppConfig {
     smokeAccounts: String(env.SMOKE_TEST_ACCOUNTS || '').split(/[\s,;]+/).map((x) => x.trim().toLowerCase()).filter((x) => /^[^@\s]+@[^@\s]+$/.test(x)).slice(0, 12),
     onlineNow: /^(on|true|1|yes)$/i.test(String(env.ONLINE_NOW || '').trim()),
     availNaEmail: !/^(off|false|0|no)$/i.test(String(env.APS_AVAILABILITY_NA_EMAIL || '').trim()),
+    availabilityText: { enabled: !/^(off|false|0|no)$/i.test(String(env.APS_AVAILABILITY_TEXT || '').trim()),
+      url: /^https:\/\/[^\s"'<>]+$/.test(String(env.APS_AVAILABILITY_TEXT_URL || '').trim()) ? String(env.APS_AVAILABILITY_TEXT_URL).trim() : 'https://www.namaps.org/dashboard' },
     navV2: /^(on|true|1|yes)$/i.test(String(env.NAV_V2 || '').trim()),
     headerV2: /^(on|true|1|yes)$/i.test(String(env.HEADER_V2 || '').trim()),
     errorNotices: /^(on|true|1|yes)$/i.test(String(env.ERROR_NOTICES || '').trim()),

@@ -70,7 +70,7 @@ export function rateOf(rows: WaWeek[], weeks: string[]): { rate: number | null; 
 }
 
 export class ParticipationService {
-  private planMemo = new Map<string, { at: number; p: Promise<WeekPlan> }>();
+  private planMemo = new Map<string, { at: number; p: Promise<WeekPlan>; done?: boolean }>();
   private backfilledOn = '';
   private warnedOn = '';
   constructor(public d: ParticipationDeps) {}
@@ -78,15 +78,37 @@ export class ParticipationService {
   log(m: string) { (this.d.log || ((x: string) => console.log(x)))('[WeeklyConfirm] ' + m); }
   schedule(weekId: string): WeekSchedule { return weekSchedule(weekId, this.d.cfg); }
   currentWeek(): string { return weekIdFor(new Date(this.now())); }
-  /** Fresh reads at most once a minute (after a confirmation: dropped at once). */
+  /** Fresh reads at most once a minute (after a confirmation or any class-card availability save: dropped at once).
+   *  v0.62.0: a plan 1–10 min old is answered at once while a fresh one is built in the background (the scheduler builds a
+   *  fresh one every few minutes anyway). */
   plan(weekId: string, fresh = false): Promise<WeekPlan> {
-    const m = this.planMemo.get(weekId);
-    if (!fresh && m && this.now() - m.at < 60_000) return m.p;
-    const p = this.d.plan(weekId); this.planMemo.set(weekId, { at: this.now(), p });
-    p.catch(() => this.planMemo.delete(weekId));
-    return p;
+    const m = this.planMemo.get(weekId), age = m ? this.now() - m.at : Infinity;
+    if (!fresh && m && age < 60_000) return m.p;
+    if (!fresh && m && m.done && age < 600_000) {
+      if (!this.refreshing.has(weekId)) {
+        this.refreshing.add(weekId); const at = this.now(), p = this.d.plan(weekId);
+        p.then(() => { if (this.planMemo.get(weekId) === m) this.planMemo.set(weekId, { at, p, done: true }); }, () => { /* the old one stays */ })
+          .finally(() => this.refreshing.delete(weekId));
+      }
+      return m.p;
+    }
+    const e: { at: number; p: Promise<WeekPlan>; done?: boolean } = { at: this.now(), p: this.d.plan(weekId) };
+    this.planMemo.set(weekId, e);
+    e.p.then(() => { e.done = true; }, () => { if (this.planMemo.get(weekId) === e) this.planMemo.delete(weekId); });
+    return e.p;
   }
-  forget(): void { this.planMemo.clear(); }
+  private refreshing = new Set<string>();
+  private syncMemo = new Map<string, { at: number; p: Promise<{ plan: WeekPlan; rows: TeacherWeek[] }> }>();
+  forget(): void { this.planMemo.clear(); this.syncMemo.clear(); }
+  /** v0.62.0: the banner of everyone who opens the dashboard within 20 s shares one sync (was one each, at the same time). */
+  syncShared(weekId: string): Promise<{ plan: WeekPlan; rows: TeacherWeek[] }> {
+    const m = this.syncMemo.get(weekId);
+    if (m && this.now() - m.at < 20_000) return m.p;
+    const e = { at: this.now(), p: this.sync(weekId) };
+    this.syncMemo.set(weekId, e);
+    e.p.catch(() => { if (this.syncMemo.get(weekId) === e) this.syncMemo.delete(weekId); });
+    return e.p;
+  }
 
   private view(t: PlanTeacher, w: WaWeek, weekId: string): TeacherWeek {
     const exp = t.classes.filter((c) => !c.onLeave);

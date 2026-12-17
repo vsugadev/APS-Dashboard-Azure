@@ -26,7 +26,7 @@
     { key: 'teachers', label: 'Teachers & Volunteers', items: [['tabTeacherMgmt', 'Volunteer/Teacher Management'], ['tabWeeklyConfirm', 'Weekly Availability'], ['tabApplyLeave', 'Apply Leave']] },
     { key: 'learning', label: 'Learning', items: [['tabAssignMon', 'Assignment Monitoring'], ['tabKahoot', 'Kahoot Games'], ['tabKb', 'Knowledge Base – Videos']] },
     { key: 'integrations', label: 'Integrations', items: [['tabWorkspace', 'Google Workspace'], ['tabZohoSync', 'Zoho CRM Sync'], ['tabMeetPreview', 'GCM – Preview'], ['tabTickets', 'Tickets']] },
-    { key: 'admin', label: 'Administration', items: [['tabOnboarding', 'Active Directory'], ['tabAdminControl', 'Admin Control']] },
+    { key: 'admin', label: 'Administration', items: [['tabOnboarding', 'Active Directory'], ['tabAvailText', 'Availability Text Follow-up'], ['tabAdminControl', 'Admin Control']] },
   ];
   var QUICK = [['tabAttendance', 'Attendance'], ['tabAssignClassroom', 'Assign Classroom'], ['tabClasses>tabTeacherAvail', 'Teacher Availability'], ['tabAssignMon', 'Assignment Monitoring'], ['tabTickets', 'Tickets']];
   var KNOWN = {}; GROUPS.forEach(function (g) { g.items.forEach(function (i) { KNOWN[i[0]] = 1; }); });

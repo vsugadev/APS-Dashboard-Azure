@@ -113,6 +113,21 @@ The rules are the same as the Class Teacher Availability report and the r166 rem
 
 **Switch off:** `APS_AVAILABILITY_REMINDER_ENABLED=off` stops the e-mails only. `APS_AVAILABILITY_PARTICIPATION=off` removes the tab and the banner. The records stay.
 
+## Availability Text Follow-up (v0.63.0, Administration ▾)
+A tab for following up by text message, sent BY HAND through Google Voice. The Dashboard itself never sends a text; it keeps the list and the record.
+- **List:** teachers still Waiting for confirmation / Needs Follow-up this week (same rules as the banner), with the classes not yet answered.
+- **Two tabs:** 🇺🇸🇨🇦 **USA / Canada** (a +1 number) and 🌍 **Rest of world** (other numbers, or no number). Google Voice usually can't text outside the US and Canada, so the Rest of world tab says to call / message another way and record it with Skip → "Contacted another way".
+- **Number:** taken from the class section in Google Classroom ("Teacher: Name📞[+1…]" or "ஆசிரியர்: …📞: […]"); "TBD" or none → no number. The HM number in the same section is never used.
+- **Message** (editable before copying): `Vanakkam {Teacher name}!` / `Please confirm your class availability for this week ({Dec 17–19}) for {classes}.` / `Login to APS Dashboard https://www.namaps.org/dashboard.` / `Thank you for all you do for our students!` The link is `APS_AVAILABILITY_TEXT_URL`.
+- **Buttons:** Copy number (or Copy e-mail), Copy message, Reset text, **Mark as sent** (USA / Canada), **Skip…** with a fixed reason, **Undo**. Success messages only after the server saves (English / Tamil); one click = one request.
+- **Audit log** (`dbo.wa_event`, events `TEXT_SENT` / `TEXT_SKIPPED` / `TEXT_UNDONE`, reminder type `GOOGLE_VOICE`): when, teacher, who (e-mail + role), the number and the exact text sent, or the skip reason. Undo adds a row; nothing is deleted. Refusals are recorded as `DENIED`.
+- **Who (server-side, every call):** Admin / Super Admin — every teacher, can record. Head Master / Vice Principal — the teachers of their Nilai (HM & VP Access), can record. BOD — every teacher, view and copy only. Everyone else is refused.
+- **Endpoints:** `weeklyConfirmTextAccess`, `weeklyConfirmTextList`, `weeklyConfirmTextRecord` (shim allow-list `weeklyConfirm*`). Script `public/aps-avail-text.js`; menu item Administration ▾ → Availability Text Follow-up (`tabAvailText`).
+- **Settings:** on with Weekly Availability; `APS_AVAILABILITY_TEXT=off` hides it; `APS_AVAILABILITY_TEXT_URL` (default `https://www.namaps.org/dashboard`).
+
+## Speed (v0.62.0)
+- The banner check (`weeklyConfirmStatus`) took 5–8 s in the 12/16 log. Now: students get their answer at once (no week plan built); the plan loads in one run (was two); banners opened within 20 s share one check; a plan up to 10 min old is answered at once and rebuilt in the background; a class-card availability save refreshes it at once. Nothing else changes.
+
 ## "Not Available" e-mail to the class's VP / HM (v0.61.0)
 
 When a class is marked **Not Available to Take Classes** (class card → 📅 Class Teacher Availability → I'm Not Available), Azure sends one e-mail **after the save succeeds**. The save itself is unchanged, and a mail problem never stops it.

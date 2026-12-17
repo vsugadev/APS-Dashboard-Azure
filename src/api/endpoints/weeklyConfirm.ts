@@ -49,7 +49,8 @@ export function registerWeeklyConfirm(reg: Registry): void {
     const s = await requireSession(ctx, token), sc = await scopeOf(ctx, s);
     const weekId = p.currentWeek(), sch = p.schedule(weekId);
     let mine: TeacherWeek | null = null;
-    try { mine = (await p.sync(weekId)).rows.find((r) => r.email === normalizeEmail(s.email)) || null; } catch (e) { p.log('banner not built: ' + String((e as Error).message).slice(0, 120)); }
+    // v0.62.0: a student is never an expected class teacher (a teacher's role always wins over student) → no week plan built
+    if (s.role !== 'student') try { mine = (await p.syncShared(weekId)).rows.find((r) => r.email === normalizeEmail(s.email)) || null; } catch (e) { p.log('banner not built: ' + String((e as Error).message).slice(0, 120)); }
     const open = p.now() >= sch.open.getTime();
     return { enabled: true, weekId, weekLabel: weekLabel(weekId), opensAt: etText(sch.open), deadline: etText(sch.deadline), open,
       overview: !!sc, admin: !!(sc && sc.admin), scopeLabel: sc ? sc.label : '',
