@@ -30,7 +30,7 @@ test('Google callback: valid code + fresh state → page carries the session tok
     const first = await (await fetch(s.base + '/')).text();
     const state = (first.match(/state=([A-Za-z0-9_.-]+)/) || [])[1];
     assert.ok(state, 'sign-in link with a state nonce'); assert.ok(first.includes('&amp;x=&lt;&amp;&gt;'), 'auth URL HTML-escaped like <?= ?>');
-    assert.ok(first.includes('<script src="/aps-gas-shim.js"></script>'), 'shim injected');
+    assert.ok(/<script src="\/aps-gas-shim\.js\?v=[0-9.]+"><\/script>/.test(first), 'shim injected (with the release tag, v0.61.2)');
     assert.ok(first.includes('var t = (null)'), 'no token on a plain visit');
     const ok = await (await fetch(s.base + '/?code=good&state=' + state)).text();
     const token = bootToken(ok); assert.ok(token);

@@ -13,7 +13,7 @@ import * as fs from 'fs';
 import * as nodePath from 'path';
 import { createHash } from 'crypto';
 
-export interface BootValues { authUrl: string; token: string | null; user: unknown; error: unknown; ticket?: string | null; parallel?: { officialUrl: string; mode?: 'test' | 'live' } | null; suga?: boolean; attSql?: boolean; transcript?: boolean; /** v0.58.0 */ workspace?: boolean; /** v0.59.0 */ weeklyConfirm?: boolean; /** v0.60.0 */ nav?: boolean; lang?: boolean; community?: boolean; smoke?: boolean; processing?: { portrait: string } | null; errors?: boolean; header?: { hero: boolean; online: boolean } | null }
+export interface BootValues { authUrl: string; token: string | null; user: unknown; error: unknown; ticket?: string | null; parallel?: { officialUrl: string; mode?: 'test' | 'live' } | null; suga?: boolean; attSql?: boolean; transcript?: boolean; /** v0.58.0 */ workspace?: boolean; /** v0.59.0 */ weeklyConfirm?: boolean; /** v0.60.0 */ nav?: boolean; /** v0.61.2: release tag added to every /aps-*.js link (static files are cached for 1 h) */ assetTag?: string; lang?: boolean; community?: boolean; smoke?: boolean; processing?: { portrait: string } | null; errors?: boolean; header?: { hero: boolean; online: boolean } | null }
 const KNOWN = new Set([
   '<?= APS_OAUTH_AUTH_URL ?>',
   '<?!= JSON.stringify(APS_BOOT_SESSION_TOKEN) ?>',
@@ -111,7 +111,9 @@ export class DashboardPage {
     const nv = v.nav ? '<script src="/aps-nav.js" defer></script>' : ''; // v0.60.0: compact header + grouped menus (NAV_V2=on; presentation only)
     const hd = v.header ? '<script src="/aps-header.js" defer' + (v.header.hero ? ' data-hero="1"' : '') + (v.header.online ? ' data-online="1"' : '') + '></script>' : '';
     const er = v.errors ? '<script src="/aps-errors.js" defer></script>' : ''; // v0.51.0: branded error notices (GlobalErrorHandler)
-    const head = '<meta name="viewport" content="width=device-width, initial-scale=1"><script src="/aps-gas-shim.js"></script>' + gp + er + hd + pr + sg + as + tr + wk + wc + nv + lg + sm + cm;
+    const head0 = '<meta name="viewport" content="width=device-width, initial-scale=1"><script src="/aps-gas-shim.js"></script>' + gp + er + hd + pr + sg + as + tr + wk + wc + nv + lg + sm + cm;
+    const tag = v.assetTag ? encodeURIComponent(v.assetTag) : '';
+    const head = tag ? head0.replace(/src="\/(aps-[a-z0-9-]+\.js)"/g, 'src="/$1?v=' + tag + '"') : head0; // v0.61.2: a new release is fetched at once
     out = out.replace(/<head>/i, '<head>' + head + (/<title>/i.test(out) ? '' : `<title>${PAGE_TITLE}</title>`));
     return out;
   }

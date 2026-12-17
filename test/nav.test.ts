@@ -25,6 +25,17 @@ test('the page gets /aps-nav.js only when NAV_V2 is on (off = exactly the page a
   assert.equal(on.replace('<script src="/aps-nav.js" defer></script>', ''), off, 'nothing else changes');
 });
 
+test('v0.61.2: with a release tag every /aps-*.js link carries ?v=<release> (new release fetched at once); nothing else changes', () => {
+  const page = new DashboardPage(path.join(PUB, 'Dashboard.html'));
+  const v = { authUrl: 'https://accounts.google.com/x', token: null, user: null, error: null, nav: true, community: true } as any;
+  const plain = page.render(v), tagged = page.render({ ...v, assetTag: '0.61.2' });
+  assert.ok(tagged.includes('<script src="/aps-gas-shim.js?v=0.61.2"></script>'));
+  assert.ok(tagged.includes('<script src="/aps-nav.js?v=0.61.2" defer></script>'));
+  assert.ok(tagged.includes('<script src="/aps-community.js?v=0.61.2" defer></script>'));
+  assert.equal(tagged.replace(/\?v=0\.61\.2"/g, '"'), plain, 'only the links change');
+  assert.ok(/assetTag: APP_VERSION/.test(fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'server.ts'), 'utf8')), 'server passes the release');
+});
+
 test('every tab of the old tab bar has a place in the new menus (none lost); every id the menus click exists', () => {
   const bar = HTML.slice(HTML.indexOf('<div class="view-tabs">'), HTML.indexOf('</div>', HTML.indexOf('<div class="view-tabs">')));
   const tabs = Array.from(bar.matchAll(/<button class="view-tab[^"]*" id="([^"]+)"/g)).map((m) => m[1]);

@@ -42,6 +42,10 @@ Rules:
 - One search box without the Class / teacher ↔ Student switch (above).
 - Daily Thirukkural: line 1 (4 words) and line 2 (3 words) each stay on ONE line; the text gets smaller (down to 11 px) on a narrow card instead of wrapping. The right-hand column is 400 px with a 40 px picture.
 
+## v0.61.2 (2026-12-17)
+- Every `/aps-*.js` link on the page now ends in `?v=<release>` (for example `/aps-nav.js?v=0.61.2`). Static files are cached for 1 hour, so after v0.61.1 went live browsers kept the old aps-nav.js and the kural stayed in the right column. From now on, every release is fetched at once.
+- `src/web/render.ts` (`assetTag`), `src/server.ts` (passes the release). No change to any script's content.
+
 ## v0.61.1 (2026-12-17)
 - The Daily Thirukkural card moves into the title card's empty space (wide screens), so the Classes page uses the full width again. Same card, same buttons; only its place changes.
 
