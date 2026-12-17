@@ -112,3 +112,19 @@ The rules are the same as the Class Teacher Availability report and the r166 rem
 5. After Tue 7 PM ET, the log shows `[WeeklyConfirm] OPEN e-mail for WK-…: N sent.`
 
 **Switch off:** `APS_AVAILABILITY_REMINDER_ENABLED=off` stops the e-mails only. `APS_AVAILABILITY_PARTICIPATION=off` removes the tab and the banner. The records stay.
+
+## "Not Available" e-mail to the class's VP / HM (v0.61.0)
+
+When a class is marked **Not Available to Take Classes** (class card → 📅 Class Teacher Availability → I'm Not Available), Azure sends one e-mail **after the save succeeds**. The save itself is unchanged, and a mail problem never stops it.
+
+| | |
+|---|---|
+| **To** | The VP / HM named on that class (Course Description / Classroom), plus the active people in 🎖️ Head Master & Vice Principal Access whose Nilai covers the class (or ALL). The person who pressed the button is left out. |
+| **CC / Reply-To** | The class teacher |
+| **Need HM Support** (or no arrangement) | Subject "Action needed: arrange an alternative teacher · <class> · <date>", with the "How to arrange" steps (Temporary Class Coverage, record Sub-Teacher Arranged / On-Call Assigned, Class Coverage Tracking) |
+| **Parent Teacher Arranged** (or another arrangement) | Subject "For your information: teacher not available, <arrangement> · <class> · <date>" |
+| **Details** | Class, class date & time (ET), week, class teacher (name, APS e-mail, phone), arrangement, who marked it and when, number of students, the Google Classroom contacts line, Classroom link, dashboard button |
+| **How often** | Once per class + week + arrangement. Pressing again does not resend; changing the arrangement sends again. Kept in `dbo.wa_event` (`NA_NOTICE`) when Weekly Availability is on. A failed e-mail is tried again on the next save. |
+| **Setting** | `APS_AVAILABILITY_NA_EMAIL`: on by default, `off` stops it. Needs `AZURE_MAIL=on`. |
+
+The e-mail goes only from saves made on the Azure dashboard. A save made on the Apps Script dashboard sends nothing (Apps Script is unchanged).

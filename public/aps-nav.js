@@ -8,8 +8,8 @@
  *   - the old tab bar (.view-tabs) is hidden and stays in the page (other scripts and the Dashboard keep using its buttons);
  *   - the six header buttons move into the menu bar (Calendar · Syllabus · Live Tech Support inline, the rest under "More");
  *   - the Daily Thirukkural card (aps-community.js) moves into a right-hand column on the Classes page (#apsNavAside);
- *   - the two search boxes become ONE box with a "Class / teacher" ↔ "Student" choice: it types into the same hidden #search /
- *     #studentSearch inputs and fires the same input events, so searching works exactly as before.
+ *   - the two search boxes become ONE box (class, teacher or student by name, e-mail or APSID): it drives the same hidden #search /
+ *     #studentSearch inputs through the Dashboard's own search, so matching works exactly as before (class / teacher first, then student).
  * Labels are text only (textContent). Tabs added later by other scripts (Google Workspace, Student Transcript, Weekly Availability)
  * are picked up by a MutationObserver; a tab this file does not know goes under "More" so nothing is ever lost.
  */
@@ -34,7 +34,7 @@
   var $ = function (id) { return document.getElementById(id); };
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined && text !== null) e.textContent = text; return e; }
   var root = document.documentElement;
-  var parts = {}, openKey = '', subSeen = false, rafId = 0, scope = 'class';
+  var parts = {}, openKey = '', subSeen = false, rafId = 0;
 
   /* ---------- visibility of an existing button (exactly what the person sees today) ---------- */
   function shown(b) { return !!b && !b.classList.contains('aps-moved') && b.style.display !== 'none' && !b.hidden && getComputedStyle(b).display !== 'none'; }
@@ -235,33 +235,39 @@
     var card = $('apsCommunityCard'); if (card) a.appendChild(card); // already drawn by aps-community.js: move it (its next render keeps it here)
   }
 
-  /* ---------- ONE search box (types into the existing inputs; same events) ---------- */
+  /* ---------- ONE search box: class, teacher OR student, by name, e-mail or APSID ----------
+   * It drives the Dashboard's own two searches (same matching: Tamil / English, name, APS e-mail, APSID):
+   *   1. the class / teacher search (#search) is tried first;
+   *   2. if no class matches, the same words are tried as a student search (#studentSearch) — the classes that have that student,
+   *      with the Dashboard's own "N classes with a student matching …" line and ✕ Clear.
+   * Both run through the Dashboard's own render (Enter on #studentSearch = runStudentSearch), so every filter still applies. */
   function search() {
     var row = $('clsSearchRow'), s1 = $('search'), s2 = $('studentSearch'); if (!row || !s1 || !s2) return;
     var box = el('div', 'apsn-search'); box.setAttribute('role', 'search');
     var ico = el('span', 'ico'); ico.setAttribute('aria-hidden', 'true'); ico.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>';
     var inp = el('input'); inp.type = 'search'; inp.id = 'apsnSearch'; inp.autocomplete = 'off';
-    var seg = el('div', 'seg'); seg.setAttribute('role', 'radiogroup'); seg.setAttribute('aria-label', 'Search for');
-    var bc = el('button', null, 'Class / teacher'), bs = el('button', null, 'Student');
-    [bc, bs].forEach(function (b, i) { b.type = 'button'; b.setAttribute('role', 'radio'); b.setAttribute('data-s', i ? 'student' : 'class'); seg.appendChild(b); });
-    box.appendChild(ico); box.appendChild(inp); box.appendChild(seg);
-    row.insertBefore(box, row.firstChild); row.classList.add('apsn-one');
-    function target() { return scope === 'student' ? s2 : s1; }
-    function other() { return scope === 'student' ? s1 : s2; }
-    function fire(t) { t.dispatchEvent(new Event('input', { bubbles: true })); }
-    function setScope(sc, keep) {
-      scope = sc;
-      [bc, bs].forEach(function (b) { var on = b.getAttribute('data-s') === sc; b.classList.toggle('on', on); b.setAttribute('aria-checked', on ? 'true' : 'false'); });
-      inp.placeholder = sc === 'student' ? 'Find student by name, email, or APSID' : 'Search class or teacher by name, email, or APSID';
-      inp.setAttribute('aria-label', inp.placeholder);
-      if (keep) { var o = other(); if (o.value) { o.value = ''; fire(o); } var t = target(); if (t.value !== inp.value) { t.value = inp.value; fire(t); } }
+    inp.placeholder = 'Search class, teacher or student by name, email or APSID'; inp.setAttribute('aria-label', inp.placeholder);
+    var hint = el('span', 'apsn-hint'); hint.setAttribute('role', 'status'); hint.setAttribute('aria-live', 'polite');
+    box.appendChild(ico); box.appendChild(inp); row.insertBefore(box, row.firstChild); row.insertBefore(hint, box.nextSibling); row.classList.add('apsn-one');
+    var cards = function () { return document.querySelectorAll('#grid .card').length; };
+    // runs the Dashboard's render now: Enter on the student box = runStudentSearch() → render() (reads both boxes)
+    var run = function (cls, stu) { s1.value = cls; s2.value = stu; s2.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); };
+    var timer = 0, last = null;
+    function apply() {
+      var q = inp.value.trim(); if (q === last) return; last = q;
+      if (!q) { run('', ''); hint.textContent = ''; return; }
+      run(q, ''); var n = cards();
+      if (n) { hint.textContent = n + ' class' + (n === 1 ? '' : 'es') + ' matching “' + q + '” (class / teacher)'; return; }
+      run('', q); n = cards(); // the Dashboard shows "N classes with a student matching …"
+      if (n) { hint.textContent = ''; return; }
+      run(q, ''); hint.textContent = 'No class, teacher or student matches “' + q + '”. Try a name, APS email or APSID.';
     }
-    seg.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('button[data-s]'); if (b) { setScope(b.getAttribute('data-s'), true); inp.focus(); } });
-    inp.addEventListener('input', function () { var t = target(); t.value = inp.value; fire(t); });
-    inp.addEventListener('keydown', function (e) { if (e.key === 'Enter' && scope === 'student') s2.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
-    // the Dashboard's own Clear buttons empty the hidden inputs: show that in the one box too
-    ['clearFilters', 'clearStudentSearch'].forEach(function (id) { var b = $(id); if (b) b.addEventListener('click', function () { setTimeout(function () { inp.value = target().value; }, 0); }); });
-    setScope(s2.value && !s1.value ? 'student' : 'class', false); inp.value = target().value;
+    inp.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(apply, 300); });
+    inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { clearTimeout(timer); last = null; apply(); } });
+    inp.addEventListener('search', function () { clearTimeout(timer); apply(); }); // the ✕ in the box
+    // the Dashboard's own Clear buttons empty both searches: show that in the one box too
+    ['clearFilters', 'clearStudentSearch'].forEach(function (id) { var b = $(id); if (b) b.addEventListener('click', function () { setTimeout(function () { inp.value = s1.value || s2.value; last = inp.value.trim(); if (!inp.value) hint.textContent = ''; }, 0); }); });
+    inp.value = s1.value || s2.value; last = inp.value.trim();
   }
 
   /* ---------- phone: "Filters" opens the existing filter rows ---------- */
@@ -358,8 +364,9 @@
     /* Thirukkural column (Classes page) */
     '.apsn-aside{display:none}',
     'html.apsn.apsn-home .apsn-aside{display:block}',
-    '@media (min-width:1100px){html.apsn.apsn-home .apsn-aside{float:right;width:340px;margin:0 0 16px 16px}html.apsn.apsn-home #classesView{display:flow-root}}',
+    '@media (min-width:1100px){html.apsn.apsn-home .apsn-aside{float:right;width:400px;margin:0 0 16px 16px}html.apsn.apsn-home #classesView{display:flow-root}}',
     'html.apsn .apsn-aside .apsc{margin:0!important;border-radius:12px!important;overflow:hidden}',
+    'html.apsn .apsn-aside .apsc-compact{grid-template-columns:auto minmax(0,1fr)!important}html.apsn .apsn-aside .apsc-compact .apsc-pic{width:40px!important;height:40px!important;margin:12px 0 12px 10px!important}html.apsn .apsn-aside .apsc-compact .apsc-cb{padding:10px 12px 10px 0!important}',
     'html.apsn .apsn-aside:empty{display:none!important}',
     /* Assignment Health strip, search, filters */
     'html.apsn .am-home{border-left-width:1px!important;border-color:var(--apsn-line)!important;padding:10px 16px!important;gap:6px 16px!important}',
@@ -372,9 +379,7 @@
     '.apsn-search{flex:1 1 420px;display:flex;align-items:center;gap:8px;height:42px;background:#fff;border:1px solid #d9d2c7;border-radius:10px;padding:0 6px 0 12px;color:#8a817a}',
     '.apsn-search:focus-within{border-color:var(--apsn-m);box-shadow:0 0 0 3px rgba(122,0,25,.12)}',
     '.apsn-search input{flex:1;min-width:0;border:0!important;outline:0;background:none;font:inherit;font-size:14px;color:#1f1b18;box-shadow:none!important;padding:0!important;height:auto!important}',
-    '.apsn-search .seg{display:flex;background:#f3eee6;border-radius:8px;padding:2px;flex:none}',
-    '.apsn-search .seg button{border:0;background:none;font:inherit;font-size:12px;color:var(--apsn-mute);padding:6px 10px;border-radius:6px;cursor:pointer;white-space:nowrap}',
-    '.apsn-search .seg button.on{background:#fff;color:var(--apsn-m);font-weight:700;box-shadow:0 1px 2px rgba(0,0,0,.08)}',
+    '.apsn-hint{font-size:12px;color:var(--apsn-mute)}.apsn-hint:empty{display:none}',
     '.apsn-filters{display:none;align-items:center;gap:6px;height:44px;padding:0 14px;border:1px solid #d9d2c7;border-radius:10px;background:#fff;font:inherit;font-size:14px;font-weight:600;color:#2b2724;cursor:pointer}',
     '.apsn-filters .n:not(:empty){background:var(--apsn-m);color:#fff;border-radius:9px;padding:0 7px;font-size:11px}',
     /* focus and touch */
@@ -425,7 +430,7 @@
     ' html.apsn .apsn-aside{margin:0 0 12px}',
     ' html.apsn .am-home .am-home-stats{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px!important;width:100%}',
     ' html.apsn .am-home .am-home-stats span{background:#faf7f2;border-radius:8px;padding:6px 8px;font-size:11.5px;display:flex;flex-direction:column}',
-    ' .apsn-search{flex-basis:100%;height:auto;flex-wrap:wrap;padding:6px 6px 6px 12px}.apsn-search input{height:34px!important}.apsn-search .seg{flex-basis:100%}.apsn-search .seg button{flex:1;padding:9px 8px}',
+    ' .apsn-search{flex-basis:100%;height:46px}',
     ' .apsn-filters{display:inline-flex}',
     ' html.apsn:not(.apsn-filters-open) #classesView .cls-filter-toolbar,html.apsn:not(.apsn-filters-open) #classesStatusToolbar{display:none!important}',
     ' html.apsn #classesStatusToolbar{overflow-x:auto}',

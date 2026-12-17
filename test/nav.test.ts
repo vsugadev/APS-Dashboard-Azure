@@ -41,7 +41,7 @@ test('presentation only: clicks the existing buttons, no calls to the server, no
   assert.ok(!/fetch\(|XMLHttpRequest|apsScriptRun|google\.script|window\.aps[A-Z]\w*\.call\(/.test(NAV), 'no server calls');
   const html = NAV.match(/innerHTML\s*=\s*[^;]+/g) || [];
   for (const h of html) assert.match(h, /^innerHTML = '<svg [^']*'$/, 'innerHTML only for fixed icons: ' + h.slice(0, 60));
-  assert.match(NAV, /b\.click\(\)/); assert.match(NAV, /dispatchEvent\(new Event\('input'/, 'the one search box fires the same input events');
+  assert.match(NAV, /b\.click\(\)/); assert.match(NAV, /dispatchEvent\(new KeyboardEvent\('keydown', \{ key: 'Enter'/, 'the one search box runs the Dashboard\'s own search');
   assert.ok(!/https?:\/\//.test(NAV.replace(/http:\/\/www\.w3\.org\/2000\/svg/g, '')), 'no outside addresses');
   // the kural card follows the right-hand column
   const comm = fs.readFileSync(path.join(PUB, 'aps-community.js'), 'utf8');

@@ -35,6 +35,7 @@
       '.apsc-label{font-size:12px;font-weight:700;letter-spacing:.04em;color:#8a6018;text-transform:uppercase;margin-bottom:6px}',
       '.apsc-kural{background:#fff;border:1px solid #f0e2c8;border-left:4px solid #c8962e;border-radius:10px;padding:12px 14px}',
       '.apsc-ta{font-size:19px;line-height:1.7;color:#2b1b0e;font-weight:600;margin:0}',
+      '.apsc-ta .apsc-l,.apsc-ct .apsc-l{display:block;white-space:nowrap}', /* v0.60.1: line 1 = 4 words, line 2 = 3 words */
       '.apsc-tr{font-size:12.5px;color:#7a5a3a;font-style:italic;margin:4px 0 8px}',
       '.apsc-en{font-size:14px;line-height:1.55;color:#3a2a1a;margin:0}',
       '.apsc-prose{font-size:13px;color:#5f5345;margin:6px 0 0}',
@@ -67,7 +68,7 @@
       '.apsc-compact .apsc-kt{flex:1;margin:0;line-height:1.15;min-width:0}',
       '.apsc-compact .apsc-kt .ta{display:block;font-size:15px;font-weight:800;color:#f6d27a;font-family:"Noto Sans Tamil","Latha","Nirmala UI",sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
       '.apsc-compact .apsc-kt .en{display:block;font-size:10.5px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#f3e3c8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
-      '@media (max-width:480px){.apsc-compact .apsc-no{display:none}.apsc-compact .apsc-kt .en{letter-spacing:.06em}}',
+      '@media (max-width:480px){.apsc-compact .apsc-no{display:none}.apsc-compact .apsc-kt .en{letter-spacing:.06em}.apsc.apsc-compact{grid-template-columns:52px minmax(0,1fr)}.apsc-compact .apsc-pic{width:40px;height:40px;margin:12px 0 12px 10px}}',
       '.apsc-compact .apsc-no{font-size:11px;font-weight:800;background:#e8be5a;color:#3a1e00;border-radius:999px;padding:3px 9px;white-space:nowrap;flex:none}',
       '.apsc-ico{width:26px;height:26px;border-radius:8px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);display:inline-flex;align-items:center;justify-content:center;font-size:13px;color:#fff;cursor:pointer;padding:0;line-height:1;flex:none}',
       '.apsc-ico:hover{background:rgba(255,255,255,.25)}.apsc-ico:focus-visible,.apsc-more:focus-visible{outline:3px solid #e8be5a;outline-offset:2px}',
@@ -144,6 +145,26 @@
     if (gOn) { var at = r || document.getElementById('shareIdeaBtn'); if (at && at.parentNode && at.nextSibling !== g) at.parentNode.insertBefore(g, at.nextSibling); }
     if (!reviewWatch && window.MutationObserver) { reviewWatch = true; new MutationObserver(oneReview).observe(g, { attributes: true, attributeFilter: ['style'] }); }
   }
+  /** v0.60.1: the kural as the poet wrote it, line 1 (4 words) and line 2 (3 words), each kept on ONE line: when the card is
+   *  narrow the text gets smaller (down to 11px) instead of wrapping. Text only (textContent). */
+  function kuralLines(cls, k) {
+    var p = el('p', cls); p.lang = 'ta';
+    p.appendChild(el('span', 'apsc-l', k.line1)); p.appendChild(el('span', 'apsc-l', k.line2));
+    setTimeout(function () { fitKural(p); }, 0);
+    return p;
+  }
+  function fitKural(p) {
+    if (!p || !p.isConnected) return;
+    p.style.fontSize = '';
+    var size = parseFloat(getComputedStyle(p).fontSize) || 15, avail = p.clientWidth - (parseFloat(getComputedStyle(p).paddingLeft) || 0) - (parseFloat(getComputedStyle(p).paddingRight) || 0);
+    if (!(avail > 0)) return;
+    var widest = function () { var w = 0; p.querySelectorAll('.apsc-l').forEach(function (l) { w = Math.max(w, l.scrollWidth); }); return w; };
+    var guard = 0;
+    while (widest() > avail + 0.5 && size > 11 && guard++ < 40) { size -= 0.5; p.style.fontSize = size + 'px'; }
+  }
+  var fitTimer = 0;
+  window.addEventListener('resize', function () { clearTimeout(fitTimer); fitTimer = setTimeout(function () { document.querySelectorAll('#apsCommunityCard .apsc-ct, #apsCommunityCard .apsc-ta').forEach(fitKural); }, 150); });
+  if (window.ResizeObserver) new ResizeObserver(function () { document.querySelectorAll('#apsCommunityCard .apsc-ct, #apsCommunityCard .apsc-ta').forEach(fitKural); }).observe(document.documentElement);
   function renderCompact() {
     var c = card, k = c.kural, hid = heroHidden(); root.textContent = '';
     root.className = 'apsc apsc-compact' + (hid ? ' apsc-collapsed' : '') + (c.art ? '' : ' no-art');
@@ -160,7 +181,7 @@
     var b = el('div', 'apsc-cb');
     if (c.switchedOff) b.appendChild(el('div', 'apsc-note', 'Switched off for other users — only administrators see this card.'));
     if (k) {
-      var ta = el('p', 'apsc-ct'); ta.lang = 'ta'; ta.appendChild(document.createTextNode(k.line1)); ta.appendChild(el('br')); ta.appendChild(document.createTextNode(k.line2)); b.appendChild(ta);
+      var ta = kuralLines('apsc-ct', k); b.appendChild(ta); // v0.60.1: 4 words / 3 words, each on one line
       if (k.popeVerse) b.appendChild(el('p', 'apsc-ce', k.popeVerse));
       var cm = el('div', 'apsc-cm'); cm.appendChild(el('span', null, k.chapter.ta + ' (' + k.chapter.en + ') · ' + String(c.date || '').replace(/,\s*\d{4}$/, '')));
       var more = el('button', 'apsc-more', 'More ›'); more.type = 'button'; more.setAttribute('aria-expanded', 'false');
@@ -196,7 +217,7 @@
     if (c.kural) {
       var k = c.kural, box = el('div', 'apsc-kural');
       box.appendChild(el('div', 'apsc-label', 'இன்றைய குறள் · Today’s Thirukkural' + (k.pinned ? ' (chosen by APS)' : '')));
-      var ta = el('p', 'apsc-ta'); ta.lang = 'ta'; ta.appendChild(document.createTextNode(k.line1)); ta.appendChild(el('br')); ta.appendChild(document.createTextNode(k.line2)); box.appendChild(ta);
+      var ta = kuralLines('apsc-ta', k); box.appendChild(ta);
       box.appendChild(el('p', 'apsc-tr', k.transliteration));
       if (k.popeVerse) { var en = el('p', 'apsc-en'); k.popeVerse.split(' / ').forEach(function (line, i) { if (i) en.appendChild(el('br')); en.appendChild(document.createTextNode(line)); }); box.appendChild(en); }
       if (k.prose) box.appendChild(el('p', 'apsc-prose', 'Meaning: ' + k.prose));

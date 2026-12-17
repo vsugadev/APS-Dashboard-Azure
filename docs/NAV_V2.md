@@ -17,7 +17,7 @@
 | Where am I | — | Breadcrumb (Group › Tab › Sub-tab) + **Quick access**: Attendance · Assign Classroom · Teacher Availability · Assignment Monitoring · Tickets (each only if that tab is shown to the person today) |
 | Sub-tabs | Button rows | Underline tabs (desktop); chip row that scrolls sideways (phone) |
 | Daily Thirukkural | In the header | Right-hand column on the Classes page (desktop ≥1100 px); card above the content on tablet / phone. All its features unchanged. |
-| Search | 2 boxes (class / teacher, student) | **1 box** with a **Class / teacher ↔ Student** switch. It types into the same hidden `#search` / `#studentSearch` and fires the same `input` events, so results are identical. The Dashboard's Clear buttons also empty it. |
+| Search | 2 boxes (class / teacher, student) | **1 box** (v0.60.1): class, teacher **or** student by name, APS e-mail or APSID. It runs the Dashboard's own searches (same Tamil / English matching): class / teacher first; if no class matches, the same words as a student search (the Dashboard's own “N classes with a student matching …” line and ✕ Clear). Filters still apply. |
 | Filters (phone) | Always open | **Filters** button (with the number of filters in use) opens the same filter rows |
 | Phone / tablet (<960 px) | Shrunk desktop | ☰ menu (groups, + Help & Resources), short title "APS Dashboard", ⋮ for Online now / role / language / Sign Out |
 
@@ -37,6 +37,10 @@ Rules:
 - An item shows only while its existing button is shown to that person, and a group shows only if it has an item.
 - Class Change Requests, User Roles, Letter Approvals and Backup & Archive stay sub-tabs of Assign Classroom / Admin Control, as today.
 - Tabs added later by the Azure scripts are picked up by a MutationObserver.
+
+## v0.60.1 (2026-12-16)
+- One search box without the Class / teacher ↔ Student switch (above).
+- Daily Thirukkural: line 1 (4 words) and line 2 (3 words) each stay on ONE line; the text gets smaller (down to 11 px) on a narrow card instead of wrapping. The right-hand column is 400 px with a 40 px picture.
 
 ## Settings
 - `NAV_V2=on`: switch on. Off or not set means today's layout. Nothing else to set.
@@ -58,8 +62,9 @@ Not changed: Code.gs, Dashboard.html, every API, every endpoint, the database, p
 | Each of the 25 menu items (Admin) opens the same tab / sub-tab as the old button | PASS 25/25 |
 | Menu shows exactly the tabs the old bar shows: Admin, Super Admin, HM, Teacher, Student, BOD | PASS 6/6 |
 | Quick access only lists tabs the person has (Teacher: Attendance, Teacher Availability, Tickets; HM: Tickets; Student: Attendance, Assign Classroom, Tickets) | PASS |
-| One search box, Class / teacher: same filter as `#search` ("NILAI 3" → 1 class) | PASS |
-| One search box, Student: same as `#studentSearch` ("devi" → "1 class with a student matching…") | PASS |
+| One search box (v0.60.1), class / teacher: "NILAI 3" → 1, "nilai" → 2, teacher name "kavi", APSID "APS8001", e-mail → their class | PASS |
+| One search box, student: "devi", APSID "APS5557", e-mail "meena_aps5555" → the class with that student, Dashboard's own status line | PASS |
+| One search box, nothing matches ("zzz") → "No class, teacher or student matches"; empty box → all classes | PASS |
 | Dashboard Clear button empties the box, all classes back | PASS |
 | More menu holds Service Request / Share Idea / Review / Google Review; Esc closes it | PASS |
 | Keyboard: ↓ opens a menu on its first item, Esc returns focus to the menu button | PASS |

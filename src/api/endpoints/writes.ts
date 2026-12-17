@@ -20,6 +20,7 @@ import { SC_OWNED_FNS, scOwnedByAzure, runOwnedSave } from '../../db/scOwner';
 import { ownedChatList, ownedChatPost } from '../../db/chatOwner';
 import { TABLES_NOT_READY } from '../../db/tablesOwner';
 import { runTableSave, TICKET_MAIL_OFF } from '../../db/tablesSave';
+import { notifyNotAvailable } from '../../mail/availNotify';
 
 /** v0.27.0: an owned-table save that Azure cannot run itself is passed to Apps Script (Code.gs = the backup) — never a
  *  technical message for the person. Code.gs's own messages (validation, permissions) are shown unchanged. */
@@ -102,6 +103,8 @@ export function registerWrites(reg: Registry, fetchImpl?: FetchLike, sleep: (ms:
 function registerThrough(reg: Registry, name: string, isWrite: boolean, fetchImpl: FetchLike | undefined, sleep: (ms: number) => Promise<void>, now: () => number): void {
   reg.register(name, async (ctx, args) => {
     const s = await requireSession(ctx, args[0]);
+    // v0.61.0: after a SUCCESSFUL availability save, a "Not Available" class e-mails its VP / HM (never blocks or fails the save)
+    const saved = (v: unknown) => { if (name === 'setTeacherAvailabilityStatus') void notifyNotAvailable(ctx, s, args.slice(1)); return v; };
     // v0.41.0: attendance owned by Azure SQL — "Sync Attendance Now" runs the sync here (Admin / Super Admin, as Code.gs requires)
     if (name === 'forceSyncAttendanceNow' && ctx.attOwner && ctx.attOwner.ready()) {
       if (s.role !== 'admin' && s.role !== 'superadmin') throw new Error('Only Admin/Super Admin can run the attendance sync manually.');
@@ -111,7 +114,7 @@ function registerThrough(reg: Registry, name: string, isWrite: boolean, fetchImp
       return ctx.attOwner.lastValue;
     }
     if (isWrite && ctx.tables && ctx.tables.tableForFn(name)) { // v0.27.0: tables owned by Azure SQL (TABLES_OWNER)
-      try { const v = await runTableSave(ctx, s, String(args[0]), name, args.slice(1)); responseCache.clear(); return v; }
+      try { const v = await runTableSave(ctx, s, String(args[0]), name, args.slice(1)); responseCache.clear(); return saved(v); }
       catch (e) {
         const why = tableFallbackReason(e); if (!why) throw e;
         ctx.tables.stats.fallbacks++;
@@ -152,6 +155,6 @@ function registerThrough(reg: Registry, name: string, isWrite: boolean, fetchImp
     if (isWrite) { ctx.live.invalidate?.(); if (LIGHT_FNS.indexOf(name) < 0) ctx.data.invalidate?.(s.email); responseCache.clear(); } // v0.24.0: reused answers cleared at once
     // v0.32.0: a save of an owned table that went to Apps Script (fallback) is copied into Azure SQL now, not at the next check
     if (isWrite && ctx.tables && ctx.tables.tableForFn(name)) setTimeout(() => { void ctx.tables!.check().catch(() => undefined); }, 1500).unref?.();
-    return r ? r.value : null;
+    return saved(r ? r.value : null);
   });
 }

@@ -367,6 +367,18 @@ These steps happen only after §3–5:
 
 **v0.56.3 + Apps Script r165 (2026-12-11) — Kahoot progress for every role; Kahoot name APSID_<attempt no.>.** New read `getKahootProgress` (Azure answers it from the workbook copy): student own; Teacher own classes; HM/VP Access their classes; Admin / Super Admin / BOD every class. Kahoot name APS1132_1, _2 … (every Continue is a numbered attempt; stars still once per new day). **Deploy:** Apps Script (replace `Code.gs`, `Dashboard.html` → New version; AzureBridge.gs unchanged since r164), then push Azure (healthz 0.56.3). Nothing to set.
 
+**v0.61.0 (2026-12-16, Azure only) — "Not Available" e-mail to the class's VP / HM.**
+- After a successful "Not Available to Take Classes" save, the class's VP / HM get one e-mail. Recipients: named on the class, plus active HM & VP Access people for its Nilai; the teacher is on CC.
+- Need HM Support sends "Action needed: arrange an alternative teacher"; Parent Teacher Arranged sends "For your information".
+- The e-mail goes once per class + week + arrangement.
+- New optional setting `APS_AVAILABILITY_NA_EMAIL` (on by default; `off` stops it). Needs `AZURE_MAIL=on`.
+- **Deploy:** push Azure (healthz 0.61.0). Details: `docs/WEEKLY_AVAILABILITY.md`.
+
+**v0.60.1 (2026-12-16, Azure only)**
+- One search box on Classes › Google Classroom: class, teacher or student by name, APS e-mail or APSID, using the Dashboard's own searches (class / teacher first, then student).
+- Daily Thirukkural shows line 1 (4 words) and line 2 (3 words) on one line each.
+- No setting change. **Deploy:** push Azure (healthz 0.60.1).
+
 **v0.60.0 (2026-12-16, Azure only) — compact header, grouped menus, phone menu (`NAV_V2`).**
 - Presentation only.
   - The header is about 80 px instead of about 350 px.

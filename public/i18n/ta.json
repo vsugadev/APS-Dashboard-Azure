@@ -1222,5 +1222,9 @@
 {
 "en": "Teacher Availability",
 "ta": "ஆசிரியர் கிடைப்பு"
+},
+{
+"en": "Search class, teacher or student by name, email or APSID",
+"ta": "வகுப்பு, ஆசிரியர் அல்லது மாணவரைப் பெயர், மின்னஞ்சல் அல்லது APSID மூலம் தேடுக"
 }
 ]

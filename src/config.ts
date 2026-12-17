@@ -83,6 +83,7 @@ export interface AppConfig {
   shadowIgnore: string;                // SHADOW_IGNORE — regular expression of result paths not compared (expected differences)
   smokeAccounts: string[];             // SMOKE_TEST_ACCOUNTS — v0.47.0 go-live smoke test: one APS test account per role (comma list)
   onlineNow: boolean;                  // ONLINE_NOW=on — v0.54.0 "online now" count by role in the header (Admin / Super Admin only)
+  availNaEmail: boolean;               // APS_AVAILABILITY_NA_EMAIL (default on) — v0.61.0 e-mail the class's VP / HM when a class is marked Not Available (needs AZURE_MAIL=on)
   navV2: boolean;                      // NAV_V2=on — v0.60.0 compact header + grouped menus + phone menu (public/aps-nav.js); off = today's layout
   headerV2: boolean;                   // HEADER_V2=on — v0.54.0 one merged, redesigned header (Community & Culture inside it)
   errorNotices: boolean;               // ERROR_NOTICES=on — v0.51.0 branded error notices + client error log in the dashboard
@@ -297,6 +298,7 @@ export function loadConfig(envIn: NodeJS.ProcessEnv = process.env): AppConfig {
     shadowIgnore: String(env.SHADOW_IGNORE || '').trim(),
     smokeAccounts: String(env.SMOKE_TEST_ACCOUNTS || '').split(/[\s,;]+/).map((x) => x.trim().toLowerCase()).filter((x) => /^[^@\s]+@[^@\s]+$/.test(x)).slice(0, 12),
     onlineNow: /^(on|true|1|yes)$/i.test(String(env.ONLINE_NOW || '').trim()),
+    availNaEmail: !/^(off|false|0|no)$/i.test(String(env.APS_AVAILABILITY_NA_EMAIL || '').trim()),
     navV2: /^(on|true|1|yes)$/i.test(String(env.NAV_V2 || '').trim()),
     headerV2: /^(on|true|1|yes)$/i.test(String(env.HEADER_V2 || '').trim()),
     errorNotices: /^(on|true|1|yes)$/i.test(String(env.ERROR_NOTICES || '').trim()),
