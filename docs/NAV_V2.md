@@ -16,7 +16,7 @@
 | Six header buttons | Big white buttons | In the menu bar: **School Calendar · Syllabus · Live Tech Support (Zoom)** inline, **More ▾** = Raise Service Request · Share Your Idea · Review APS on Google · Google Review. Same elements, same links and handlers (moved, not copied). Under 1280 px and in Tamil, Calendar / Syllabus also show under More. |
 | Where am I | — | Breadcrumb (Group › Tab › Sub-tab) + **Quick access**: Attendance · Assign Classroom · Teacher Availability · Assignment Monitoring · Tickets (each only if that tab is shown to the person today) |
 | Sub-tabs | Button rows | Underline tabs (desktop); chip row that scrolls sideways (phone) |
-| Daily Thirukkural | In the header | **Inside the title card** (v0.61.1), on every tab: from 1600 px it fills the empty space between the title and the account buttons (one row, header about 130 px); 1100–1599 px it sits under the account buttons (header about 170 px); below 1100 px it is a card above the classes on the Classes page. Card unchanged (Share, Hide, Settings, More). |
+| Daily Thirukkural | In the header | **Inside the title card** (v0.61.1; v0.63.1 layout), on every tab: under the account buttons, beside the school logo and title (header about 185–190 px). It goes there only when the title keeps at least 380 px beside it — measured from the header's own buttons, so Admin (more buttons) and students both fit; otherwise it is a card above the classes on the Classes page. Title text wraps, never cut off. Card unchanged (Share, Hide, Settings, More). |
 | Search | 2 boxes (class / teacher, student) | **1 box** (v0.60.1): class, teacher **or** student by name, APS e-mail or APSID. It runs the Dashboard's own searches (same Tamil / English matching): class / teacher first; if no class matches, the same words as a student search (the Dashboard's own “N classes with a student matching …” line and ✕ Clear). Filters still apply. |
 | Filters (phone) | Always open | **Filters** button (with the number of filters in use) opens the same filter rows |
 | Phone / tablet (<960 px) | Shrunk desktop | ☰ menu (groups, + Help & Resources), short title "APS Dashboard", ⋮ for Online now / role / language / Sign Out |
@@ -41,6 +41,10 @@ Rules:
 ## v0.60.1 (2026-12-16)
 - One search box without the Class / teacher ↔ Student switch (above).
 - Daily Thirukkural: line 1 (4 words) and line 2 (3 words) each stay on ONE line; the text gets smaller (down to 11 px) on a narrow card instead of wrapping. The right-hand column is 400 px with a 40 px picture.
+
+## v0.63.1 (2026-12-18)
+- Fix: on some laptops (about 1600–1800 px wide, Admin with the online-now badge) the one-row header squeezed the school logo and title into a thin column ("A… P… Ta…"). The one-row layout is gone: the kural always sits under the account buttons, beside the logo and title, and only when the title keeps at least 380 px; otherwise it moves above the classes. The title, Tamil line and sync line wrap instead of being cut off ("Classro…"). Checked 390–1920 px, Admin and student, no sideways scroll.
+- Test fix: the Weekly Availability planner parity test uses a fixed school week (it failed on Fri 12/18 only because of the date).
 
 ## v0.63.0 (2026-12-17)
 - Administration ▾ gets **Availability Text Follow-up** (`tabAvailText`, between Active Directory and Admin Control) for Admin / Super Admin / HM / VP / BOD. Opening it (or Weekly Availability) hides the Classes sub-tab row.

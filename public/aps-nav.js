@@ -233,17 +233,39 @@
   function aside() {
     var cv = $('classesView'); if (!cv || $('apsNavAside')) return;
     var a = el('aside', 'apsn-aside'); a.id = 'apsNavAside'; a.setAttribute('aria-label', 'Daily Thirukkural');
-    parts.aside = a; placeAside();
+    parts.aside = a; placeAside(); watchHeader();
     var card = $('apsCommunityCard'); if (card) a.appendChild(card); // already drawn by aps-community.js: move it (its next render keeps it here)
     var on = function () { placeAside(); };
     if (WIDE.addEventListener) WIDE.addEventListener('change', on); else WIDE.addListener(on);
   }
+  /** v0.63.1: the kural goes into the title card only when the title (with the school logo) keeps at least 380 px beside it;
+   *  otherwise it sits above the classes. Measured from the header's own buttons, so it fits every role (Admin has more buttons). */
+  var BRAND_MIN = 380, ASIDE_MIN = 740, GAP = 10; // the kural card needs about 740 px for its two lines
+  function headerFits(top) {
+    if (!WIDE.matches || !top) return false;
+    var cs = getComputedStyle(top), inner = top.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0), brand = top.querySelector(':scope > div'), used = 0, n = 0;
+    Array.prototype.forEach.call(top.children, function (c) {
+      if (c === brand || c === parts.aside) return;
+      var w = c.getBoundingClientRect().width; if (w > 0) { used += w; n++; }
+    });
+    return inner - Math.max(used + GAP * Math.max(0, n - 1), ASIDE_MIN) - GAP >= BRAND_MIN;
+  }
+  var placing = 0;
   function placeAside() {
     var a = parts.aside, top = parts.header && parts.header.querySelector('.app-header-top'), cv = $('classesView'); if (!a) return;
-    if (WIDE.matches && top) { if (a.parentNode !== top) top.appendChild(a); }
+    var inHeader = headerFits(top);
+    if (inHeader) { if (a.parentNode !== top) top.appendChild(a); }
     else if (cv && a.parentNode !== cv) cv.insertBefore(a, cv.firstChild);
-    root.classList.toggle('apsn-kural-top', !!(WIDE.matches && top));
-    setTimeout(function () { window.dispatchEvent(new Event('resize')); }, 50); // the card fits its two kural lines to the new width
+    if (root.classList.contains('apsn-kural-top') !== inHeader) {
+      root.classList.toggle('apsn-kural-top', inHeader);
+      setTimeout(function () { window.dispatchEvent(new Event('resize')); }, 50); // the card fits its two kural lines to the new width
+    }
+  }
+  function watchHeader() { // re-check when the window or the header's buttons change (online-now badge, language switch appear later)
+    var top = parts.header && parts.header.querySelector('.app-header-top'); if (!top || watchHeader.on) return; watchHeader.on = true;
+    var again = function () { if (placing) return; placing = requestAnimationFrame(function () { placing = 0; placeAside(); }); };
+    window.addEventListener('resize', again);
+    try { new MutationObserver(again).observe(top, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class', 'hidden'] }); } catch (e) { /* old browser: resize only */ }
   }
 
   /* ---------- ONE search box: class, teacher OR student, by name, e-mail or APSID ----------
@@ -317,9 +339,9 @@
     'html.apsn .app-header-top > div:first-of-type{flex:1 1 auto!important;min-width:0}',
     'html.apsn .app-header .brand-row{display:flex;align-items:center;gap:10px;margin:0!important}',
     'html.apsn .app-header .brand-logo{width:40px!important;height:40px!important;padding:2px!important;border-width:2px!important;box-shadow:none!important;flex:none}',
-    'html.apsn .app-header #dashboardTitle{font-size:17px!important;line-height:1.25!important;color:#fff!important;margin:0!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
-    'html.apsn .app-header .aps-hero-ta{font-size:12px!important;margin:1px 0 0 50px!important;color:#ecd4a4!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
-    'html.apsn .app-header .subtitle{margin:2px 0 0 50px!important;font-size:11.5px!important;color:#f0dcc0!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    'html.apsn .app-header #dashboardTitle{font-size:17px!important;line-height:1.25!important;color:#fff!important;margin:0!important;white-space:normal;overflow-wrap:break-word}', /* v0.63.1: wraps instead of being cut off */
+    'html.apsn .app-header .aps-hero-ta{font-size:12px!important;margin:1px 0 0 50px!important;color:#ecd4a4!important;white-space:normal;overflow-wrap:break-word}',
+    'html.apsn .app-header .subtitle{margin:2px 0 0 50px!important;font-size:11.5px!important;color:#f0dcc0!important;white-space:normal;overflow-wrap:break-word}',
     'html.apsn .app-header #syncInfo{background:none!important;padding:0!important;display:inline!important}',
     'html.apsn .app-header .aps-deployment-info{margin-left:50px;font-size:11px!important}',
     'html.apsn .app-header .aps-online{padding:4px 10px!important;border-radius:10px!important;box-shadow:none!important;margin:0!important;gap:6px!important}',
@@ -380,9 +402,11 @@
     /* wide screens: the kural card sits in the title card's empty space (one row from 1600 px; under the account buttons below that) */
     '@media (min-width:1100px){',
     ' html.apsn.apsn-kural-top .app-header-top{display:grid!important;grid-template-columns:minmax(0,1fr) repeat(6,auto);column-gap:10px!important;row-gap:8px!important;align-items:center!important}',
-    ' html.apsn.apsn-kural-top .app-header-top > div:first-of-type{grid-column:1;grid-row:1 / span 2}',
+    ' html.apsn.apsn-kural-top .app-header-top > div:first-of-type{grid-column:1;grid-row:1 / span 2;min-width:0;align-self:center}',
     ' html.apsn.apsn-kural-top .app-header-top > :not(div:first-of-type):not(.apsn-aside){grid-row:1;justify-self:end}',
-    ' html.apsn.apsn-kural-top .app-header .apsn-aside{display:block;grid-column:2 / -1;grid-row:2;min-width:0}',
+    ' html.apsn.apsn-kural-top .app-header .apsn-aside{display:block;grid-column:2 / -1;grid-row:2;min-width:560px;max-width:780px;justify-self:end;width:100%}',
+    ' html.apsn.apsn-kural-top .app-header .brand-row{display:flex;align-items:center;gap:12px;flex-wrap:nowrap}html.apsn.apsn-kural-top .app-header .brand-logo{flex:none;display:block}',
+    ' html.apsn.apsn-kural-top .app-header #dashboardTitle{white-space:normal;overflow-wrap:break-word;min-width:0}',
     ' html.apsn.apsn-kural-top .app-header .apsn-aside:empty{display:none}',
     ' html.apsn .app-header .apsn-aside .apsc-compact{grid-template-columns:46px minmax(0,1fr)!important;border-radius:10px!important;box-shadow:none!important;text-align:left}',
     ' html.apsn .app-header .apsn-aside .apsc-compact .apsc-rib{padding:4px 8px 4px 12px!important;gap:6px}',
@@ -394,12 +418,6 @@
     ' html.apsn .app-header .apsn-aside .apsc-compact .apsc-ct{grid-column:1;grid-row:1;font-size:15px;line-height:1.3;padding-left:10px}',
     ' html.apsn .app-header .apsn-aside .apsc-compact .apsc-ce{grid-column:1 / -1;grid-row:2;font-size:11px;line-height:1.35;margin:3px 0 0}',
     ' html.apsn .app-header .apsn-aside .apsc-compact .apsc-cm{grid-column:2;grid-row:1;align-self:center;flex-direction:column;align-items:flex-end;gap:3px;margin:0;text-align:right;max-width:210px;font-size:10px}',
-    '}',
-    '@media (min-width:1600px){',
-    ' html.apsn.apsn-kural-top .app-header-top:has(> .apsn-aside:not(:empty)){grid-template-columns:minmax(0,1fr) minmax(520px,720px) repeat(6,auto)}',
-    ' html.apsn.apsn-kural-top .app-header-top:has(> .apsn-aside:not(:empty)) > div:first-of-type{grid-row:1}',
-    ' html.apsn.apsn-kural-top .app-header-top:has(> .apsn-aside:not(:empty)) > .apsn-aside{grid-column:2;grid-row:1}',
-    ' html.apsn.apsn-kural-top .app-header #dashboardTitle{white-space:normal}',
     '}',
     'html.apsn .apsn-aside:empty{display:none!important}',
     /* Assignment Health strip, search, filters */

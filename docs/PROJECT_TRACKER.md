@@ -36,6 +36,7 @@
 | Class-list sync (`apsDailyForceSync`) written by Azure | r176 + 0.57.11 | **`NATIVE_WRITE=all` set 2026-12-16** (12/15 trial run: only p•••@ Primary Role VP/HM — accepted by Admin — and e•••@ 4 report rows; Class_Access_Map is a report sheet). Check the next 5:15 PM ET log: `written by Azure` or `handed to Apps Script` (co-teacher day); check e•••@ in HM & VP Access |
 | Exam QP auto email: 6 one-off failures on 12/14 (TIMEOUT ×3, NOT_JSON, HTTP 503, NETWORK), each recovered 5 min later | — | Watching; give the job more time if it continues |
 | Google Workspace User Management (v0.58.0): add DWD scope `admin.directory.user` for Suspend / Restore, set `WORKSPACE_ENABLED=on`, Admin test | `docs/WORKSPACE_USER_MANAGEMENT.md` | **0.58.0 live 12/15** (Admin test); 0.58.1 built |
+| Header fix: logo + title squeezed on 1600–1800 px screens (Admin) | `docs/NAV_V2.md` | **0.63.1 built 12/18** (325 tests; 390–1920 px checked). Push |
 | Availability Text Follow-up: USA / Canada and Rest of world tabs, number + message + copy + audit, Google Voice by hand (Administration ▾, Azure only) | `docs/WEEKLY_AVAILABILITY.md` | **0.63.0 built 12/17** (325 tests; tab, scope, record checked on a local server). Push |
 | Performance: no waiting for Apps Script's live snapshot; faster Weekly Availability banner; "server busy" in `[Perf]` lines (Azure only) | `docs/PERFORMANCE.md` #16–18 | **0.62.0 built 12/17** (321 tests). Push; compare the hourly `[Perf]` p95 with 12/16 |
 | Apps Script repo: r166–r172 pushed to branch `feature-SugaTask-260930` | — | Merge to main |

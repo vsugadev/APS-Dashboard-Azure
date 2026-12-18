@@ -845,7 +845,7 @@ test('v0.28.0 tables owned by Azure SQL (hmVp, accessControl, ctaSelection): the
 test('v0.59.0 Weekly Availability planner (copied Code.gs) agrees with ctaBuildReport_: same class teacher, same open / answered classes', { skip: !have && 'Apps Script fixture not found' }, async () => {
   const F = loadFixture(); const G = F.G;
   seedSheets(F);
-  const now = new Date(), wk = G.getCurrentWeekId_(now);
+  const now = new Date('2026-12-10T17:00:00Z'), wk = G.getCurrentWeekId_(now); // v0.63.1: a fixed school week, so the result does not depend on the day the tests run (on Fri 12/18 the list came out empty)
   const rep = J(G.ctaBuildReport_(now));
   const list = (k: string) => J(G.getConfigList_(k, []));
   const cfg = testConfig({ superadminEmails: list('SUPERADMIN_EMAILS'), adminEmails: J(G.ADMIN_EMAILS), headmasterEmails: J(G.HEADMASTER_EMAILS), scriptSettings: scriptSettingsFrom(J(G.PropertiesService.getScriptProperties().getProperties())), attendanceSpreadsheetId: 'mock', targetSpreadsheetId: 'TGT' });

@@ -367,6 +367,10 @@ These steps happen only after §3–5:
 
 **v0.56.3 + Apps Script r165 (2026-12-11) — Kahoot progress for every role; Kahoot name APSID_<attempt no.>.** New read `getKahootProgress` (Azure answers it from the workbook copy): student own; Teacher own classes; HM/VP Access their classes; Admin / Super Admin / BOD every class. Kahoot name APS1132_1, _2 … (every Continue is a numbered attempt; stars still once per new day). **Deploy:** Apps Script (replace `Code.gs`, `Dashboard.html` → New version; AzureBridge.gs unchanged since r164), then push Azure (healthz 0.56.3). Nothing to set.
 
+**v0.63.1 (2026-12-18, Azure only) — header fix.**
+- The title card no longer squeezes the logo and title on 1600–1800 px screens; kural under the account buttons only when the title has room, else above the classes; title text wraps. Parity test made date-independent (it would have failed the 12/18 deploy).
+- **Deploy:** push Azure (healthz 0.63.1). Nothing to set.
+
 **v0.63.0 (2026-12-17, Azure only) — Availability Text Follow-up (Administration ▾).**
 - Teachers who have not answered this week, split USA / Canada and Rest of world, with the number from the class section, a ready message, copy buttons and an audit log of texts sent by hand through Google Voice. Admin / Super Admin / HM / VP record; BOD view only; HM / VP their Nilai.
 - Also: opening Weekly Availability or this tab now hides the Classes sub-tab row (it belongs to Classes).
