@@ -100,6 +100,8 @@ export interface AppConfig {
   availabilityText: { enabled: boolean; url: string };
   /** v0.64.0 On-Call link: APS_ONCALL_LINK (default on with Weekly Availability), APS_ONCALL_LINK_ACTOR (an Admin e-mail; default the first ADMIN_EMAILS), APS_ONCALL_LINK_MINUTES (default 5). */
   onCallLink: { enabled: boolean; actor: string; minutes: number };
+  /** v0.65.0 Contact & Emergency Information (CONTACT_PROFILE=on). */
+  contactProfile: import('./contact/service').ContactConfig;
   transcript: boolean;                 // TRANSCRIPT_ENABLED=on — v0.46.0 Student Transcript tab (Azure only)
   langToggle: boolean;                 // LANG_TOGGLE=on — v0.57.0 Tamil / English switch, Stage 1 (public/aps-lang.js + public/i18n/ta.json); off = page unchanged
   transcriptLogoUrl: string;           // TRANSCRIPT_LOGO_URL — the logo on the transcript (https)
@@ -153,6 +155,20 @@ export function availabilityConfigFrom(env: NodeJS.ProcessEnv): AvailabilityConf
     adminEmails: String(env.APS_AVAILABILITY_ADMIN_EMAILS || '').split(/[\s,;]+/).map((x) => x.trim().toLowerCase()).filter((x) => /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(x)).slice(0, 20),
     windowHours: intIn(env.APS_AVAILABILITY_SEND_WINDOW_HOURS, 3, 1, 12),
   };
+}
+/** v0.65.0 Contact & Emergency Information: CONTACT_PROFILE (off by default), CONTACT_PROFILE_DEADLINE (YYYY-MM-DD; after it "Remind me later" stops,
+ *  except during the person's class time), CONTACT_REMIND_MAX (3), OTP_EXPIRATION_MINUTES (10), OTP_MAX_ATTEMPTS (5), OTP_RESEND_COOLDOWN_SECONDS (60),
+ *  OTP_DAILY_MAX (5), GOOGLE_PLACES_API_KEY (address suggestions; Key Vault), CONTACT_CONSENT_VERSION, wording: CONTACT_NOTICE_TEXT,
+ *  CONTACT_ADDRESS_TEXT, CONTACT_EMERGENCY_TEXT, WHATSAPP_CONSENT_TEXT, WHATSAPP_OPT_OUT_TEXT. */
+export function contactConfigFrom(env: NodeJS.ProcessEnv): import('./contact/service').ContactConfig {
+  const { DEFAULT_TEXTS } = require('./contact/service') as typeof import('./contact/service');
+  const txt = (v: unknown, d: string) => { const t = String(v || '').trim(); return t && t.length <= 1200 ? t : d; };
+  const dl = String(env.CONTACT_PROFILE_DEADLINE || '').trim();
+  return { enabled: onOff(env.CONTACT_PROFILE, false), deadline: /^\d{4}-\d{2}-\d{2}$/.test(dl) ? dl : '', remindMax: intIn(env.CONTACT_REMIND_MAX, 3, 0, 20),
+    otpMinutes: intIn(env.OTP_EXPIRATION_MINUTES, 10, 3, 30), otpMaxTries: intIn(env.OTP_MAX_ATTEMPTS, 5, 3, 10), otpCooldownSeconds: intIn(env.OTP_RESEND_COOLDOWN_SECONDS, 60, 30, 600),
+    otpDailyMax: intIn(env.OTP_DAILY_MAX, 5, 1, 20), placesKey: String(env.GOOGLE_PLACES_API_KEY || '').trim(), consentVersion: txt(env.CONTACT_CONSENT_VERSION, 'v1-2026-12').slice(0, 40),
+    texts: { notice: txt(env.CONTACT_NOTICE_TEXT, DEFAULT_TEXTS.notice), address: txt(env.CONTACT_ADDRESS_TEXT, DEFAULT_TEXTS.address), emergency: txt(env.CONTACT_EMERGENCY_TEXT, DEFAULT_TEXTS.emergency),
+      whatsappIn: txt(env.WHATSAPP_CONSENT_TEXT, DEFAULT_TEXTS.whatsappIn), whatsappOut: txt(env.WHATSAPP_OPT_OUT_TEXT, DEFAULT_TEXTS.whatsappOut) } };
 }
 const onOff = (v: unknown, dflt: boolean) => { const t = String(v === undefined ? '' : v).trim(); return t === '' ? dflt : /^(on|true|1|yes)$/i.test(t); };
 const intIn = (v: unknown, dflt: number, lo: number, hi: number) => { const t = String(v === undefined ? '' : v).trim(); const n = Math.floor(Number(t)); return t === '' || !isFinite(n) ? dflt : Math.min(hi, Math.max(lo, n)); };
@@ -303,6 +319,7 @@ export function loadConfig(envIn: NodeJS.ProcessEnv = process.env): AppConfig {
     smokeAccounts: String(env.SMOKE_TEST_ACCOUNTS || '').split(/[\s,;]+/).map((x) => x.trim().toLowerCase()).filter((x) => /^[^@\s]+@[^@\s]+$/.test(x)).slice(0, 12),
     onlineNow: /^(on|true|1|yes)$/i.test(String(env.ONLINE_NOW || '').trim()),
     availNaEmail: !/^(off|false|0|no)$/i.test(String(env.APS_AVAILABILITY_NA_EMAIL || '').trim()),
+    contactProfile: contactConfigFrom(env),
     onCallLink: { enabled: !/^(off|false|0|no)$/i.test(String(env.APS_ONCALL_LINK || '').trim()),
       actor: /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(String(env.APS_ONCALL_LINK_ACTOR || '').trim()) ? String(env.APS_ONCALL_LINK_ACTOR).trim().toLowerCase() : '',
       minutes: Math.min(60, Math.max(2, Math.floor(Number(env.APS_ONCALL_LINK_MINUTES) || 5))) },

@@ -367,6 +367,10 @@ These steps happen only after §3–5:
 
 **v0.56.3 + Apps Script r165 (2026-12-11) — Kahoot progress for every role; Kahoot name APSID_<attempt no.>.** New read `getKahootProgress` (Azure answers it from the workbook copy): student own; Teacher own classes; HM/VP Access their classes; Admin / Super Admin / BOD every class. Kahoot name APS1132_1, _2 … (every Continue is a numbered attempt; stars still once per new day). **Deploy:** Apps Script (replace `Code.gs`, `Dashboard.html` → New version; AzureBridge.gs unchanged since r164), then push Azure (healthz 0.56.3). Nothing to set.
 
+**v0.65.0 (2026-12-18, Azure only) — Contact & Emergency Information.** (docs/CONTACT_INFORMATION.md)
+- Own profile for every staff user (personal e-mail with a code, mobile / WhatsApp with country code, mailing address from Google suggestions or the form + Confirm, emergency contact, WhatsApp Opt In / Out with a consent log); students see their family-contact status only; soft gate (Remind me later until the deadline, never during class time); Administration ▾ Contact Information Status (Complete / Incomplete only); Admin 7-day bypass.
+- **Deploy:** push Azure (healthz 0.65.0; new package libphonenumber-js). **Set:** `CONTACT_PROFILE=on`; optional `CONTACT_PROFILE_DEADLINE`, `GOOGLE_PLACES_API_KEY` (Places API (New), paid — check pricing). Needs `AZURE_MAIL` for the e-mail code.
+
 **v0.64.0 (2026-12-18, Azure only) — On-Call link + live Meet status from Azure only.**
 - Temp Teacher assignment → availability "🟣 On-Call Assigned" (teacher's own Available kept) + Class Coverage Tracking for every Not Available class (On-Call / Parent Volunteer / Substitute / Pending Coverage); person's records never changed; undo on cancel; no new e-mail. Every 5 min + after each save.
 - `AZURE_CLASS_LIVE=azure` (new): live Google Meet status worked out on Azure only (Apps Script never asked); "Teacher joined" = the class's Primary Teacher only; Azure's run may take up to 40 steps (was 12 — the Fri/Sat "too many passes (12)" failures).

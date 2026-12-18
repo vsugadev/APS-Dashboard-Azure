@@ -18,6 +18,9 @@ import { googleDirectory } from './workspace/google';
 import { zohoStudentIndex } from './workspace/zoho';
 import { registerWeeklyConfirm } from './api/endpoints/weeklyConfirm';
 import { registerAvailText } from './api/endpoints/availText';
+import { registerContact } from './api/endpoints/contact';
+import { ContactService } from './contact/service';
+import { MemoryContactStore, MssqlContactStore } from './contact/store';
 import { ParticipationService } from './participation/service';
 import { MssqlWaStore, MemoryWaStore } from './participation/store';
 import { planWithScope } from './participation/plan';
@@ -111,6 +114,7 @@ export function buildRegistry(fetchImpl?: FetchLike): Registry {
   registerWorkspace(reg); // v0.58.0: Google Workspace User Management
   registerWeeklyConfirm(reg); // v0.59.0: Weekly Availability Participation & Confirmation
   registerAvailText(reg); // v0.63.0: Availability Text Follow-up (Administration ▾)
+  registerContact(reg); // v0.65.0: Contact & Emergency Information
   registerSmoke(reg); // v0.47.0: go-live smoke test (Admin)
   registerCommunity(reg); // v0.49.0: Community & Culture card
   registerStudentSummary(reg); // v0.52.0: one student's grades + attendance for Ask Suga (staff)
@@ -256,7 +260,7 @@ export function createApp(ctx: AppContext, page: DashboardPage | null, reg: Regi
     res.setHeader('Cache-Control', 'no-store');
     const parallel = ctx.cfg.parallelRunOn ? { officialUrl: ctx.cfg.parallelRunOfficialUrl || ctx.cfg.appsScriptBridgeUrl }
       : ctx.cfg.reportProblems ? { officialUrl: '', mode: 'live' as const } : null; // v0.25.2: live "Report a problem"
-    res.type('html').send(page.render({ authUrl, ...boot, ticket, parallel, suga: sugaReady(ctx), attSql: !!ctx.attSql, transcript: !!ctx.transcript, workspace: !!ctx.workspace, weeklyConfirm: !!ctx.participation, availText: !!ctx.participation && ctx.cfg.availabilityText.enabled, nav: ctx.cfg.navV2, assetTag: APP_VERSION, lang: !!ctx.cfg.langToggle, community: !!ctx.community, processing: ctx.cfg.globalProcessing ? { portrait: ctx.cfg.processingPortraitUrl } : null, errors: ctx.cfg.errorNotices, header: (ctx.cfg.headerV2 || ctx.cfg.onlineNow) ? { hero: ctx.cfg.headerV2, online: ctx.cfg.onlineNow } : null, smoke: ctx.cfg.smokeAccounts.length > 0 })); // v0.38.0: chat panel script; v0.40.0: attendance SQL panel
+    res.type('html').send(page.render({ authUrl, ...boot, ticket, parallel, suga: sugaReady(ctx), attSql: !!ctx.attSql, transcript: !!ctx.transcript, workspace: !!ctx.workspace, weeklyConfirm: !!ctx.participation, availText: !!ctx.participation && ctx.cfg.availabilityText.enabled, contact: !!ctx.contact, nav: ctx.cfg.navV2, assetTag: APP_VERSION, lang: !!ctx.cfg.langToggle, community: !!ctx.community, processing: ctx.cfg.globalProcessing ? { portrait: ctx.cfg.processingPortraitUrl } : null, errors: ctx.cfg.errorNotices, header: (ctx.cfg.headerV2 || ctx.cfg.onlineNow) ? { hero: ctx.cfg.headerV2, online: ctx.cfg.onlineNow } : null, smoke: ctx.cfg.smokeAccounts.length > 0 })); // v0.38.0: chat panel script; v0.40.0: attendance SQL panel
   };
 
   app.get('/', async (req, res) => {
@@ -460,6 +464,12 @@ if (require.main === module) {
         console.log('[OnCall] On-Call link on — every ' + cfg.onCallLink.minutes + ' min and after each Temp Teacher / availability save (Class Teacher Availability + Class Coverage Tracking).');
       }
       console.log('[WeeklyConfirm] Weekly Availability on' + (db ? '' : ' (records in memory — no Azure SQL)') + ' — e-mails ' + (cfg.availability.reminders ? (p.d.mail ? 'ON (' + cfg.availability.open + ' / ' + cfg.availability.friendly + ' / ' + cfg.availability.final + ', deadline ' + cfg.availability.deadline + ' ET; skipped while Apps Script APS_AVAIL_REMINDER_ENABLED is true)' : 'off (AZURE_MAIL)') : 'off (APS_AVAILABILITY_REMINDER_ENABLED)') + '.');
+    }
+    if (cfg.contactProfile.enabled) { // v0.65.0 Contact & Emergency Information (CONTACT_PROFILE=on): own profile, e-mail code, Google address suggestions, soft gate
+      const db = ctx.data instanceof DbBackedDataSource ? ctx.data : null;
+      ctx.contact = new ContactService({ cfg: cfg.contactProfile, store: db ? new MssqlContactStore(() => (db.storeRef() as unknown as MssqlSheetStore).connectPool()) : new MemoryContactStore(),
+        mail: createMailSender(cfg, 'Avvaiyar Padasalai'), fetch: (u, i) => fetch(u, i as RequestInit) as unknown as Promise<{ status: number; json(): Promise<any> }>, familyIndex: zohoStudentIndex(cfg) });
+      console.log('[Contact] Contact & Emergency Information on' + (db ? '' : ' (records in memory — no Azure SQL)') + ' — e-mail code ' + (ctx.contact.d.mail ? 'on' : 'OFF (AZURE_MAIL)') + ', address suggestions ' + (cfg.contactProfile.placesKey ? 'on (Google Places)' : 'off (no GOOGLE_PLACES_API_KEY — structured form)') + (cfg.contactProfile.deadline ? ', deadline ' + cfg.contactProfile.deadline : ', no deadline (Remind me later always allowed)') + '.');
     }
     if (cfg.community) { // v0.49.0 Community & Culture card (COMMUNITY_ENABLED=on): settings in Azure SQL, Thirukkural from the internal library
       const db = ctx.data instanceof DbBackedDataSource ? ctx.data : null;

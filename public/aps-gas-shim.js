@@ -92,6 +92,10 @@
   window.apsWeeklyConfirm = {
     call: function (fn, args, onOk, onErr) { if (!/^weeklyConfirm[A-Za-z]+$/.test(String(fn))) { onErr(new Error('not allowed')); return; } if (!lastToken) { onErr(new Error('Please sign in first.')); return; } call(fn, [lastToken].concat(args || []), onOk, onErr, undefined, false); }
   };
+  /** v0.65.0 Contact & Emergency Information (public/aps-contact.js): only the contact* calls; the server uses the session e-mail, never one from the page. */
+  window.apsContact = {
+    call: function (fn, args, onOk, onErr) { if (!/^contact[A-Za-z]+$/.test(String(fn))) { onErr(new Error('not allowed')); return; } if (!lastToken) { onErr(new Error('Please sign in first.')); return; } call(fn, [lastToken].concat(args || []), onOk, onErr, undefined, false); }
+  };
   window.apsWorkspace = {
     call: function (fn, args, onOk, onErr) { if (!/^workspace[A-Za-z]+$/.test(String(fn))) { onErr(new Error('not allowed')); return; } if (!lastToken) { onErr(new Error('Please sign in first.')); return; } call(fn, [lastToken].concat(args || []), onOk, onErr, undefined, false); }
   };

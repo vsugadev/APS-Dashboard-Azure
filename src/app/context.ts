@@ -53,6 +53,8 @@ export interface AppContext {
   participation?: import('../participation/service').ParticipationService;
   /** v0.64.0 On-Call link (Temp Teacher → availability + Class Coverage Tracking) */
   onCall?: import('../participation/onCallLink').OnCallLink;
+  /** v0.65.0 Contact & Emergency Information */
+  contact?: import('../contact/service').ContactService;
   /** v0.46.0: Student Transcript (TRANSCRIPT_ENABLED=on) */
   transcript?: import('../api/endpoints/transcript').TranscriptService;
   community?: import('../api/endpoints/community').CommunityService; // v0.49.0 Community & Culture card
