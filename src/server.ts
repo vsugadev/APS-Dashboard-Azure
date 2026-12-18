@@ -21,6 +21,7 @@ import { registerAvailText } from './api/endpoints/availText';
 import { ParticipationService } from './participation/service';
 import { MssqlWaStore, MemoryWaStore } from './participation/store';
 import { planWithScope } from './participation/plan';
+import { OnCallLink } from './participation/onCallLink';
 import { gasRun } from './api/endpoints/classes';
 import { hmvpRows } from './auth/roles';
 import { G as GC } from './gas/classes.generated';
@@ -143,9 +144,9 @@ export function createContext(cfg: AppConfig): AppContext {
     : undefined;
   // v0.30.0: AZURE_CLASS_LIVE = on → Apps Script's answer; compare → also worked out on Azure and compared; native → Azure's own
   let ctxRef: AppContext | null = null;
-  const appsLive = cfg.dataMode !== 'fixture' && cfg.classLiveEnabled && bridgeUsable(cfg) ? new BridgeClassLive(cfg.appsScriptBridgeUrl, cfg.appsScriptBridgeSecret) : null;
-  const nativeLive = cfg.dataMode !== 'fixture' && (cfg.classLiveMode === 'compare' || cfg.classLiveMode === 'native') && cfg.serviceAccountJson
-    ? new NativeClassLive({ ctx: () => ctxRef as AppContext, tokens: serviceAccountTokenProvider(cfg) }) : null;
+  const appsLive = cfg.dataMode !== 'fixture' && cfg.classLiveEnabled && cfg.classLiveMode !== 'azure' && bridgeUsable(cfg) ? new BridgeClassLive(cfg.appsScriptBridgeUrl, cfg.appsScriptBridgeSecret) : null;
+  const nativeLive = cfg.dataMode !== 'fixture' && (cfg.classLiveMode === 'compare' || cfg.classLiveMode === 'native' || cfg.classLiveMode === 'azure') && cfg.serviceAccountJson
+    ? new NativeClassLive({ ctx: () => ctxRef as AppContext, tokens: serviceAccountTokenProvider(cfg), primaryOnly: cfg.classLiveMode === 'azure' }) : null;
   const classLive = appsLive || nativeLive ? new RoutedClassLive(cfg.classLiveMode, appsLive, nativeLive) : undefined;
   const feedback = data instanceof DbBackedDataSource ? new MssqlFeedbackStore(() => (data.storeRef() as unknown as MssqlSheetStore).connectPool()) : undefined;
   // v0.27.0 (Phase 5 step 2): tables owned by Azure SQL; every save mirrored to the Google Sheet through Apps Script (backup)
@@ -391,6 +392,7 @@ if (require.main === module) {
     primary(); setInterval(primary, 3_600_000).unref?.(); // v0.34.0: Apps Script's AZURE_PRIMARY for the readiness block
     if (ctx.classLive instanceof RoutedClassLive) { // v0.30.0
       const rl = ctx.classLive;
+      if (rl.mode === 'azure') console.log('[Live] live Google Meet class status: worked out on AZURE ONLY (Meet audit log + Meet REST, service account) — Apps Script is not asked; "Teacher joined" = the class\'s Primary Teacher only' + (rl.native ? '.' : ' — NOT POSSIBLE: GOOGLE_SERVICE_ACCOUNT_JSON is not set (cards use the schedule-based status).'));
       if (rl.mode === 'compare' || rl.mode === 'native') {
         console.log('[Live] live Google Meet class status: ' + (rl.mode === 'native' ? 'worked out on Azure (Meet audit log + Meet REST, service account); Apps Script\'s answer only while Azure\'s is not available'
           : 'Apps Script\'s answer is shown; Azure works it out too and compares (hourly "[Live] native vs Apps Script" line)') + (rl.native ? '.' : ' — NOT POSSIBLE: GOOGLE_SERVICE_ACCOUNT_JSON is not set.'));
@@ -451,6 +453,12 @@ if (require.main === module) {
       let running = false;
       const tick = () => { if (running) return; running = true; void p.tick().then((r) => { if (r.did.some((d) => /^(OPEN|FRIENDLY|FINAL|hm|admin|backfill)/.test(d))) p.log(r.weekId + ': ' + r.did.join(', ')); }, (e) => p.log('scheduled run failed: ' + String((e as Error).message).slice(0, 160))).finally(() => { running = false; }); };
       setTimeout(tick, 120_000).unref?.(); setInterval(tick, 5 * 60_000).unref?.();
+      if (cfg.onCallLink.enabled) { // v0.64.0 On-Call link: Temp Teacher → availability "On-Call Assigned" + Class Coverage Tracking for every Not Available class
+        const link = new OnCallLink(ctx, reg); ctx.onCall = link;
+        const run = () => { void link.run().then((r) => { if (r.failed) console.warn('[OnCall] ' + r.failed + ' change(s) not saved this run (tried again next run).'); }, (e) => console.warn('[OnCall] run failed: ' + String((e as Error).message).slice(0, 160))); };
+        setTimeout(run, 150_000).unref?.(); setInterval(run, cfg.onCallLink.minutes * 60_000).unref?.();
+        console.log('[OnCall] On-Call link on — every ' + cfg.onCallLink.minutes + ' min and after each Temp Teacher / availability save (Class Teacher Availability + Class Coverage Tracking).');
+      }
       console.log('[WeeklyConfirm] Weekly Availability on' + (db ? '' : ' (records in memory — no Azure SQL)') + ' — e-mails ' + (cfg.availability.reminders ? (p.d.mail ? 'ON (' + cfg.availability.open + ' / ' + cfg.availability.friendly + ' / ' + cfg.availability.final + ', deadline ' + cfg.availability.deadline + ' ET; skipped while Apps Script APS_AVAIL_REMINDER_ENABLED is true)' : 'off (AZURE_MAIL)') : 'off (APS_AVAILABILITY_REMINDER_ENABLED)') + '.');
     }
     if (cfg.community) { // v0.49.0 Community & Culture card (COMMUNITY_ENABLED=on): settings in Azure SQL, Thirukkural from the internal library

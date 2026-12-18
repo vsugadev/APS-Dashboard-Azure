@@ -113,6 +113,16 @@ The rules are the same as the Class Teacher Availability report and the r166 rem
 
 **Switch off:** `APS_AVAILABILITY_REMINDER_ENABLED=off` stops the e-mails only. `APS_AVAILABILITY_PARTICIPATION=off` removes the tab and the banner. The records stay.
 
+## On-Call link (v0.64.0) — Temp Teacher → availability + Class Coverage Tracking
+When an On-Call (temporary) teacher is assigned (Classes ▸ Temp Teacher, Scheduled / Active) and the dates cover this week's class date:
+- **Class Teacher Availability** becomes **Not Available → 🟣 On-Call Assigned** — except when the Primary Teacher answered **Available** (kept; an on-call teacher can be extra help).
+- **🧾 Class Coverage Tracking** records how EVERY Not Available class this week is handled: On-Call Assigned → **On-Call Teacher Assigned** ("Auto · On-call teacher {name} (APS…) assigned {dates} (Temp Teacher)"); Parent Teacher Arranged → **Parent Volunteer Assigned**; Sub-Teacher Arranged → **Substitute Assigned**; Need HM Support / no arrangement → **Pending Coverage**. A record written by a person is never changed; only "Auto · …" records follow the class (cleared when the teacher becomes Available).
+- **Cancelled / ended assignment:** only the link's own availability change is undone (back to the earlier answer); a change a person made afterwards is kept.
+- **Weekly Availability:** a covered class counts like approved leave (no reminders, not in the Text Follow-up list, not counted in participation).
+- **No new e-mail.** Temp Teacher already e-mails everyone; the "Not Available" VP/HM e-mail is not sent for these automatic saves.
+- **How:** every 5 min (`APS_ONCALL_LINK_MINUTES`) and 3 s after a Temp Teacher / availability save on Azure, through the existing `setTeacherAvailabilityStatus` / `saveClassCoverage` (same checks, audit, history) — as the person who made the assignment when Admin / HM / VP, otherwise as `APS_ONCALL_LINK_ACTOR` (an Admin; default the first `ADMIN_EMAILS`). Log lines `[OnCall] …`; the earlier answer is kept in `dbo.wa_event` (`ONCALL_AUTO` / `ONCALL_UNDO`). `APS_ONCALL_LINK=off` switches it off.
+- **Who sees it:** everyone already sees the "On-Call Teacher Assigned" note on the class card (students too); Admin / HM / VP see 🟣 On-Call Assigned and the coverage record (HM / VP their Nilai).
+
 ## Availability Text Follow-up (v0.63.0, Administration ▾)
 A tab for following up by text message, sent BY HAND through Google Voice. The Dashboard itself never sends a text; it keeps the list and the record.
 - **List:** teachers still Waiting for confirmation / Needs Follow-up this week (same rules as the banner), with the classes not yet answered.

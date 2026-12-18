@@ -51,6 +51,8 @@ export interface AppContext {
   workspace?: import('../api/endpoints/workspace').WorkspaceService;
   /** v0.59.0: Weekly Availability Participation & Confirmation (APS_AVAILABILITY_PARTICIPATION=on) */
   participation?: import('../participation/service').ParticipationService;
+  /** v0.64.0 On-Call link (Temp Teacher → availability + Class Coverage Tracking) */
+  onCall?: import('../participation/onCallLink').OnCallLink;
   /** v0.46.0: Student Transcript (TRANSCRIPT_ENABLED=on) */
   transcript?: import('../api/endpoints/transcript').TranscriptService;
   community?: import('../api/endpoints/community').CommunityService; // v0.49.0 Community & Culture card

@@ -63,7 +63,7 @@ export interface AppConfig {
   tablesCheckSeconds: number;          // TABLES_CHECK_SECONDS — how often the Sheet copies are compared with Azure SQL (default 120, 30–3600)
   classLiveEnabled: boolean;
   /** v0.30.0: AZURE_CLASS_LIVE = on (Apps Script's answer) | compare | native (worked out on Azure) | off */
-  classLiveMode: 'on' | 'compare' | 'native' | 'off';
+  classLiveMode: 'on' | 'compare' | 'native' | 'azure' | 'off'; // v0.64.0: azure = worked out on Azure only (Apps Script never asked)
   timedJobsOnAzure: string;           // AZURE_TIMED_JOBS — v0.23.0: fixed-time daily / weekly jobs on Azure's timetable (src/jobs/timed.ts)
   jobsOnAzure: string;                // AZURE_JOBS — v0.17.0: comma list of Apps Script job handlers run on Azure's timetable (src/jobs/scheduler.ts)          // AZURE_CLASS_LIVE (default on) — v0.17.0: live Google Meet class status from Apps Script // CHAT_OWNER — v0.16.0: 'azure' = Azure SQL OWNS the chat (dbo.chat_message); default apps-script   // SC_OWNER — v0.13.0 database stage 3: 'azure' = Azure SQL OWNS Special Classes (programs + audit); default apps-script
   dbSyncMinutes: number;
@@ -98,6 +98,8 @@ export interface AppConfig {
   availability: AvailabilityConfig;
   /** v0.63.0 Availability Text Follow-up (Administration ▾): APS_AVAILABILITY_TEXT (default on with participation), APS_AVAILABILITY_TEXT_URL (link in the message). */
   availabilityText: { enabled: boolean; url: string };
+  /** v0.64.0 On-Call link: APS_ONCALL_LINK (default on with Weekly Availability), APS_ONCALL_LINK_ACTOR (an Admin e-mail; default the first ADMIN_EMAILS), APS_ONCALL_LINK_MINUTES (default 5). */
+  onCallLink: { enabled: boolean; actor: string; minutes: number };
   transcript: boolean;                 // TRANSCRIPT_ENABLED=on — v0.46.0 Student Transcript tab (Azure only)
   langToggle: boolean;                 // LANG_TOGGLE=on — v0.57.0 Tamil / English switch, Stage 1 (public/aps-lang.js + public/i18n/ta.json); off = page unchanged
   transcriptLogoUrl: string;           // TRANSCRIPT_LOGO_URL — the logo on the transcript (https)
@@ -280,7 +282,7 @@ export function loadConfig(envIn: NodeJS.ProcessEnv = process.env): AppConfig {
     jobsOnAzure: String(env.AZURE_JOBS || '').trim(),
     timedJobsOnAzure: String(env.AZURE_TIMED_JOBS || '').trim(),
     classLiveEnabled: String(env.AZURE_CLASS_LIVE || 'on').trim().toLowerCase() !== 'off',
-    classLiveMode: (['compare', 'native', 'off'].indexOf(String(env.AZURE_CLASS_LIVE || 'on').trim().toLowerCase()) > -1 ? String(env.AZURE_CLASS_LIVE).trim().toLowerCase() : 'on') as 'on' | 'compare' | 'native' | 'off',
+    classLiveMode: (['compare', 'native', 'azure', 'off'].indexOf(String(env.AZURE_CLASS_LIVE || 'on').trim().toLowerCase()) > -1 ? String(env.AZURE_CLASS_LIVE).trim().toLowerCase() : 'on') as 'on' | 'compare' | 'native' | 'azure' | 'off',
     chatOwner: String(env.CHAT_OWNER || '').trim().toLowerCase() === 'azure' ? 'azure' : 'apps-script',
     scOwner: String(env.SC_OWNER || '').trim().toLowerCase() === 'azure' ? 'azure' : 'apps-script',
     nativeShadow: String(env.NATIVE_SHADOW || '').trim(),
@@ -301,6 +303,9 @@ export function loadConfig(envIn: NodeJS.ProcessEnv = process.env): AppConfig {
     smokeAccounts: String(env.SMOKE_TEST_ACCOUNTS || '').split(/[\s,;]+/).map((x) => x.trim().toLowerCase()).filter((x) => /^[^@\s]+@[^@\s]+$/.test(x)).slice(0, 12),
     onlineNow: /^(on|true|1|yes)$/i.test(String(env.ONLINE_NOW || '').trim()),
     availNaEmail: !/^(off|false|0|no)$/i.test(String(env.APS_AVAILABILITY_NA_EMAIL || '').trim()),
+    onCallLink: { enabled: !/^(off|false|0|no)$/i.test(String(env.APS_ONCALL_LINK || '').trim()),
+      actor: /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(String(env.APS_ONCALL_LINK_ACTOR || '').trim()) ? String(env.APS_ONCALL_LINK_ACTOR).trim().toLowerCase() : '',
+      minutes: Math.min(60, Math.max(2, Math.floor(Number(env.APS_ONCALL_LINK_MINUTES) || 5))) },
     availabilityText: { enabled: !/^(off|false|0|no)$/i.test(String(env.APS_AVAILABILITY_TEXT || '').trim()),
       url: /^https:\/\/[^\s"'<>]+$/.test(String(env.APS_AVAILABILITY_TEXT_URL || '').trim()) ? String(env.APS_AVAILABILITY_TEXT_URL).trim() : 'https://www.namaps.org/dashboard' },
     navV2: /^(on|true|1|yes)$/i.test(String(env.NAV_V2 || '').trim()),

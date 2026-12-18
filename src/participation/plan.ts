@@ -42,7 +42,8 @@ export function planWithScope(S: any, weekId: string, allCourses: any[]): WeekPl
     if (status !== 'pending') answered++;
     const parsed = S.examQpParseClassName_(c.name) || {};
     const date = S.apsClassDateInWeek_(weekId, parsed.dayOfWeek) || '';
-    const onLeave = !!date && (leave[email] || []).some((l) => l.start && l.start <= date && date <= (l.end || l.start));
+    // v0.64.0: a class covered by an On-Call teacher this week ("Not Available → On-Call Assigned") counts like approved leave
+    const onLeave = (!!date && (leave[email] || []).some((l) => l.start && l.start <= date && date <= (l.end || l.start))) || (status === 'not_available' && !!a && String(a.alternative || '') === 'on_call_assigned');
     const p = byEmail[email] || (byEmail[email] = { email, name: '', classes: [] });
     if (!p.name) { const n = String(t.name || '').trim(); p.name = n && norm(n) !== email ? n : (S.findDisplayName_(courses, email) || ''); if (!p.name || norm(p.name) === email) p.name = S.localPartOfEmail_(email); }
     p.classes.push({ id: String(c.id), name: String(c.name || ''), nilai: String(S.extractNilaiFromCourseName_(c.name) || ''), section: String(c.section || ''), date, status,

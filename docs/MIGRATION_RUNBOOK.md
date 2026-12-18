@@ -367,6 +367,12 @@ These steps happen only after §3–5:
 
 **v0.56.3 + Apps Script r165 (2026-12-11) — Kahoot progress for every role; Kahoot name APSID_<attempt no.>.** New read `getKahootProgress` (Azure answers it from the workbook copy): student own; Teacher own classes; HM/VP Access their classes; Admin / Super Admin / BOD every class. Kahoot name APS1132_1, _2 … (every Continue is a numbered attempt; stars still once per new day). **Deploy:** Apps Script (replace `Code.gs`, `Dashboard.html` → New version; AzureBridge.gs unchanged since r164), then push Azure (healthz 0.56.3). Nothing to set.
 
+**v0.64.0 (2026-12-18, Azure only) — On-Call link + live Meet status from Azure only.**
+- Temp Teacher assignment → availability "🟣 On-Call Assigned" (teacher's own Available kept) + Class Coverage Tracking for every Not Available class (On-Call / Parent Volunteer / Substitute / Pending Coverage); person's records never changed; undo on cancel; no new e-mail. Every 5 min + after each save.
+- `AZURE_CLASS_LIVE=azure` (new): live Google Meet status worked out on Azure only (Apps Script never asked); "Teacher joined" = the class's Primary Teacher only; Azure's run may take up to 40 steps (was 12 — the Fri/Sat "too many passes (12)" failures).
+- **Deploy:** push Azure (healthz 0.64.0). **Set:** `AZURE_CLASS_LIVE=azure` (needs `GOOGLE_SERVICE_ACCOUNT_JSON`, already set). Optional: `APS_ONCALL_LINK_ACTOR`, `APS_ONCALL_LINK_MINUTES`, `APS_ONCALL_LINK=off`.
+- **Check:** `[OnCall] NILAI … availability → On-Call Assigned (as …)` lines; Class Coverage Tracking this week shows statuses instead of "Not recorded"; during class time no "[Live] Azure could not work out" lines.
+
 **v0.63.1 (2026-12-18, Azure only) — header fix.**
 - The title card no longer squeezes the logo and title on 1600–1800 px screens; kural under the account buttons only when the title has room, else above the classes; title text wraps. Parity test made date-independent (it would have failed the 12/18 deploy).
 - **Deploy:** push Azure (healthz 0.63.1). Nothing to set.

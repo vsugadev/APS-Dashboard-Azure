@@ -21,6 +21,9 @@ import { ownedChatList, ownedChatPost } from '../../db/chatOwner';
 import { TABLES_NOT_READY } from '../../db/tablesOwner';
 import { runTableSave, TICKET_MAIL_OFF } from '../../db/tablesSave';
 import { notifyNotAvailable } from '../../mail/availNotify';
+import { SYSTEM_TOKENS } from '../../participation/onCallLink';
+/** v0.64.0: saves after which the On-Call link checks again (Temp Teacher assignment made / cancelled / removed; an availability answer). */
+export const ONCALL_TRIGGERS = ['createTempTeacherAssignment', 'cancelTempTeacherAssignment', 'removeTempTeacherNow', 'setTeacherAvailabilityStatus'];
 
 /** v0.27.0: an owned-table save that Azure cannot run itself is passed to Apps Script (Code.gs = the backup) — never a
  *  technical message for the person. Code.gs's own messages (validation, permissions) are shown unchanged. */
@@ -104,7 +107,12 @@ function registerThrough(reg: Registry, name: string, isWrite: boolean, fetchImp
   reg.register(name, async (ctx, args) => {
     const s = await requireSession(ctx, args[0]);
     // v0.61.0: after a SUCCESSFUL availability save, a "Not Available" class e-mails its VP / HM (never blocks or fails the save)
-    const saved = (v: unknown) => { if (name === 'setTeacherAvailabilityStatus') { if (ctx.participation) ctx.participation.forget(); void notifyNotAvailable(ctx, s, args.slice(1)); } return v; }; // v0.62.0: the banner shows the new answer at once
+    const system = SYSTEM_TOKENS.has(String(args[0])); // v0.64.0: the On-Call link's own saves (no "Not Available" e-mail, no re-check loop)
+    const saved = (v: unknown) => {
+      if (name === 'setTeacherAvailabilityStatus') { if (ctx.participation) ctx.participation.forget(); if (!system) void notifyNotAvailable(ctx, s, args.slice(1)); } // v0.62.0: the banner shows the new answer at once
+      if (!system && ctx.onCall && ONCALL_TRIGGERS.indexOf(name) > -1) ctx.onCall.soon(s.email); // v0.64.0: coverage follows at once
+      return v;
+    };
     // v0.41.0: attendance owned by Azure SQL — "Sync Attendance Now" runs the sync here (Admin / Super Admin, as Code.gs requires)
     if (name === 'forceSyncAttendanceNow' && ctx.attOwner && ctx.attOwner.ready()) {
       if (s.role !== 'admin' && s.role !== 'superadmin') throw new Error('Only Admin/Super Admin can run the attendance sync manually.');

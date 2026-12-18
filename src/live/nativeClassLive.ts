@@ -11,6 +11,7 @@
  *   on (default) — Apps Script's answer, as before;
  *   compare      — Apps Script's answer is shown; Azure works it out too and compares (hourly "[Live] native vs Apps Script");
  *   native       — Azure's own answer is shown; Apps Script's answer is used only while Azure's cannot be worked out;
+ *   azure        — v0.64.0: Azure's own answer only (Apps Script is never asked); "Teacher joined" = the class's PRIMARY TEACHER only;
  *   off          — schedule-based status only.
  *
  *  State Code.gs keeps in Apps Script's cache / Script Properties lives here in memory:
@@ -29,16 +30,18 @@ import type { ApiAnswer, ApiRequest } from '../gas/jobsRuntime';
 import { NeedData } from '../gas/runtime';
 import { CLASS_LIVE_TTL_MS, CLASS_LIVE_STALE_MAX_MS, CLASS_LIVE_WAIT_MS, type ClassLive, type ClassLiveEntry, type ClassLiveSource } from './classLive';
 
-export type ClassLiveMode = 'on' | 'compare' | 'native' | 'off';
+export type ClassLiveMode = 'on' | 'compare' | 'native' | 'azure' | 'off';
 export function parseClassLiveMode(raw: unknown): ClassLiveMode {
   const v = String(raw === undefined || raw === null ? 'on' : raw).trim().toLowerCase();
-  return v === 'off' ? 'off' : v === 'compare' ? 'compare' : v === 'native' ? 'native' : 'on';
+  return v === 'off' ? 'off' : v === 'compare' ? 'compare' : v === 'native' ? 'native' : v === 'azure' ? 'azure' : 'on';
 }
 
 type Marks = Record<string, string>;
 const DIRECTORY_KEEP_MS = 6 * 3600_000;
 
 export interface NativeLiveDeps {
+  /** v0.64.0: "Teacher joined" = the class's Primary Teacher only (other teachers / HM / VP on the class are not counted) */
+  primaryOnly?: boolean;
   ctx: () => AppContext;
   tokens: AccessTokenProvider;
   fetchApi?: (r: ApiRequest) => Promise<ApiAnswer>;
@@ -105,6 +108,7 @@ export class NativeClassLive implements ClassLiveSource {
     let marks: { started: Marks; ended: Marks } = { started: {}, ended: {} };
     const run = await runNativeBody('classLive', (S, rt) => {
       const courses = JSON.parse(JSON.stringify(S.readAllCoursesFromCache_() || []));
+      if (this.d.primaryOnly) primaryOnly(S, courses); // v0.64.0 (AZURE_CLASS_LIVE=azure): only the Primary Teacher counts as "teacher joined"
       const now = new rt.Date();
       this.putJoins(S, rt, courses, now);
       const snap = S.classMeetLiveSnapshot_(courses, now, false) || { at: 0, byCourse: {} };
@@ -126,7 +130,7 @@ export class NativeClassLive implements ClassLiveSource {
       marks = { started, ended };
       return { at: snap.at || 0, byCourse: out };
     }, { readSheets: (b, n) => ctx.data.readSheets(b, n), readValues: (b, r) => ctx.data.readValues(b, r), fetchApi: this.d.fetchApi || googleApiFetcher(this.d.tokens),
-      settings, live, bookIds, api, cache: this.cache, runAt: at, maxPasses: 12 });
+      settings, live, bookIds, api, cache: this.cache, runAt: at, maxPasses: 40 }); // v0.64.0: was 12 — busy Friday / Saturday evenings needed more ("too many passes (12)" in the 12/11–12/12 log)
     this.lastRun = { passes: run.passes, apiCalls: run.apiCalls, apiErrors: run.apiErrors, ms: run.ms };
     if (!run.ok) throw new Error(run.error || 'failed');
     for (const [k, a] of api) if (a.ok && /^https:\/\/admin\.googleapis\.com\/admin\/directory\//.test(k) && !this.directory.has(k)) this.directory.set(k, { a, at });
@@ -147,6 +151,18 @@ export class NativeClassLive implements ClassLiveSource {
       const rows = list.filter((x) => x.at >= occ.winStartMs && x.at <= occ.hardStopMs).map((x) => ({ e: x.e, r: S.classMeetRoleOf_(c, x.e), at: x.at, o: occ.startIso })).filter((x) => x.r);
       if (rows.length) cache.put(S.CLASS_MEET_JOIN_CACHE_PREFIX_ + id, JSON.stringify(rows), 21600);
     }
+  }
+}
+
+/** v0.64.0: each class keeps only its Primary Teacher (Code.gs primaryTeacherOf_: Course Description PRIMARY_TEACHER, else the first
+ *  eligible Classroom teacher) as "teacher" for the live Meet status. A class without one is left as it is (nothing is guessed). */
+export function primaryOnly(S: any, courses: any[]): void {
+  for (const c of courses) {
+    let p: any = null; try { p = S.primaryTeacherOf_(c); } catch (e) { if (e instanceof NeedData) throw e; p = null; }
+    const e = p && p.email ? S.normalizeEmail_(p.email) : '';
+    if (!e) continue;
+    const keep = (c.teachers || []).filter((t: any) => S.normalizeEmail_(t.email) === e);
+    c.teachers = keep.length ? keep : [{ email: p.email, name: p.name || '' }];
   }
 }
 
@@ -190,12 +206,14 @@ export class RoutedClassLive implements ClassLiveSource {
   constructor(public mode: ClassLiveMode, public apps: (ClassLiveSource & { error?: string }) | null, public native: NativeClassLive | null,
     private now: () => number = Date.now, private log: (m: string) => void = console.log) {}
   get error(): string {
+    if (this.mode === 'azure') return this.native ? this.native.error : 'not set up';
     if (this.mode === 'native') return this.native && this.native.error && !(this.apps && !this.apps.error) ? this.native.error : '';
     return (this.apps && this.apps.error) || '';
   }
   noteJoin(email: string, courseId: unknown): void { this.native?.noteJoin(email, courseId); }
 
   async peek(): Promise<ClassLive | null> {
+    if (this.mode === 'azure') return this.native ? this.native.peek() : null; // v0.64.0: Azure only
     if (this.mode === 'native' && this.native) {
       const mine = await this.native.peek();
       if (mine) return mine;
