@@ -46,6 +46,8 @@ export interface NativeLiveDeps {
   ctx: () => AppContext;
   tokens: AccessTokenProvider;
   fetchApi?: (r: ApiRequest) => Promise<ApiAnswer>;
+  /** v0.65.2: the same call made AS a given Workspace user (the class's teacher, who owns the class's Meet); default: service account */
+  fetchAs?: (r: ApiRequest, subject: string) => Promise<ApiAnswer>;
   now?: () => number;
   log?: (m: string) => void;
 }
@@ -61,7 +63,37 @@ export class NativeClassLive implements ClassLiveSource {
   private lastLog = 0;
   error = '';
   lastRun: Pick<NativeRun, 'passes' | 'apiCalls' | 'apiErrors' | 'ms'> | null = null;
+  /** v0.65.2 Meet owner: Meet code → the class's teachers (Primary Teacher first); conference → Meet code; Meet code → who could read it */
+  private meetTeachers = new Map<string, string[]>();
+  private confCode = new Map<string, string>();
+  private readAs = new Map<string, string>();
+  ownerReads = { tried: 0, ok: 0 };
   constructor(private d: NativeLiveDeps) {}
+
+  /** v0.65.2: Google refuses a class's Meet participant list (403) when the Meet belongs to the TEACHER's account (Classroom Meet links
+   *  are created by the teacher) — Apps Script can only show "Google Meet is running — Google does not show who is in this Meet".
+   *  Azure's service account may act as that teacher (domain-wide delegation, read-only Meet scope), so the refused read is asked
+   *  again as the class's Primary Teacher (then its other teachers, at most 3). Only Meet reads; nothing is changed. */
+  private meetFetcher(base: (r: ApiRequest) => Promise<ApiAnswer>): (r: ApiRequest) => Promise<ApiAnswer> {
+    const as = this.d.fetchAs || (this.d.fetchApi ? null : ((r: ApiRequest, subject: string) => googleApiFetcher((sc) => this.d.tokens(sc, subject))(r)));
+    return async (r) => {
+      const m = /^https:\/\/meet\.googleapis\.com\/v2\/(?:spaces\/([a-z]{3}-[a-z]{4}-[a-z]{3})|(conferenceRecords\/[^/?]+)\/participants)/i.exec(r.url);
+      if (!m || !as) return base(r);
+      const code = m[1] ? m[1].toLowerCase() : (this.confCode.get(m[2]) || '');
+      const note = (a: ApiAnswer) => { const c = m[1] && a.ok && a.body && (a.body as any).activeConference && (a.body as any).activeConference.conferenceRecord; if (c) { this.confCode.set(String(c), code); if (this.confCode.size > 2000) this.confCode.clear(); } return a; };
+      const known = code ? this.readAs.get(code) : '';
+      if (known) { const a = await as(r, known); if (a.ok) return note(a); }
+      const a = await base(r);
+      if (a.ok || !code || [401, 403, 404].indexOf(a.status) < 0) return note(a);
+      for (const t of (this.meetTeachers.get(code) || []).slice(0, 3)) {
+        if (t === known) continue;
+        this.ownerReads.tried++;
+        const b = await as(r, t);
+        if (b.ok) { this.ownerReads.ok++; this.readAs.set(code, t); return note(b); }
+      }
+      return a;
+    };
+  }
   private now(): number { return (this.d.now || Date.now)(); }
 
   /** A "Join to Google Meet" click on the Azure dashboard (email from the server session). Code.gs's rules decide at use. */
@@ -131,10 +163,21 @@ export class NativeClassLive implements ClassLiveSource {
     let marks: { started: Marks; ended: Marks } = { started: {}, ended: {} };
     const run = await runNativeBody('classLive', (S, rt) => {
       const courses = JSON.parse(JSON.stringify(S.readAllCoursesFromCache_() || []));
-      if (this.d.primaryOnly) primaryOnly(S, courses); // v0.64.0 (AZURE_CLASS_LIVE=azure): only the Primary Teacher counts as "teacher joined"
+      const teachersOf = new Map<string, string[]>(); // v0.65.2: Primary Teacher first, then the other Classroom teachers (Meet owner candidates)
+      for (const c of courses) {
+        let p: any = null; try { p = S.primaryTeacherOf_(c); } catch (e) { if (e instanceof NeedData) throw e; p = null; }
+        const list = [p && p.email].concat((c.teachers || []).map((t: any) => t && t.email)).map((e: unknown) => S.normalizeEmail_(e)).filter((e: string) => !!e);
+        teachersOf.set(String(c.id), list.filter((e: string, i: number) => list.indexOf(e) === i));
+      }
       const now = new rt.Date();
+      const temps = this.d.primaryOnly ? onCallTeachers(S, now) : new Map<string, { email: string; name: string }[]>();
+      if (this.d.primaryOnly) primaryOnly(S, courses, temps); // v0.64.0 (AZURE_CLASS_LIVE=azure): only the Primary Teacher (v0.65.2: + today's On-Call Teacher) counts as "teacher joined"
       this.putJoins(S, rt, courses, now);
       const snap = S.classMeetLiveSnapshot_(courses, now, false) || { at: 0, byCourse: {} };
+      for (const c of courses) { // classMeetLiveSnapshot_ filled in each class's Meet link (applyMeetLinks_)
+        const mc = String(c.meetLink || '').match(/^https:\/\/meet\.google\.com\/([a-z]{3}-[a-z]{4}-[a-z]{3})$/i);
+        if (mc && teachersOf.get(String(c.id))) this.meetTeachers.set(mc[1].toLowerCase(), teachersOf.get(String(c.id))!);
+      }
       const started: Marks = { ...appsStarted, ...this.started }, ended: Marks = { ...appsEnded, ...this.ended };
       const override = S.getClassStatusOverrideMap_() || {}, cache = rt.CacheService.getScriptCache(), out: Record<string, ClassLiveEntry> = {};
       for (const c of courses) {
@@ -145,14 +188,18 @@ export class NativeClassLive implements ClassLiveSource {
         let r: any = null;
         try { r = S.classMeetApplyLive_(c, schedule, now, snap, cache, started, ended); } catch (e) { if (e instanceof NeedData) throw e; r = null; } // as Code.gs: one class never stops the rest
         if (!r) continue;
-        const inMeet: { e: string; since: string }[] = [];
-        for (const p of ([] as any[]).concat(c.teachers || [], c.students || [])) if (p && p.inMeet) inMeet.push({ e: S.normalizeEmail_(p.email), since: String(p.meetSince || '') });
+        const inMeet: ClassLiveEntry['inMeet'] = [];
+        const tmp = temps.get(String(c.id)) || [];
+        for (const p of ([] as any[]).concat(c.teachers || [], c.students || [])) if (p && p.inMeet) {
+          const e = S.normalizeEmail_(p.email), t = tmp.filter((x) => x.email === e)[0];
+          inMeet.push(t ? { e, since: String(p.meetSince || ''), temp: t.name } : { e, since: String(p.meetSince || '') });
+        }
         out[String(c.id)] = { code: r.code, detail: r.detail, inMeet };
       }
       delete started.__changed; delete ended.__changed;
       marks = { started, ended };
       return { at: snap.at || 0, byCourse: out };
-    }, { readSheets: (b, n) => ctx.data.readSheets(b, n), readValues: (b, r) => ctx.data.readValues(b, r), fetchApi: this.d.fetchApi || googleApiFetcher(this.d.tokens),
+    }, { readSheets: (b, n) => ctx.data.readSheets(b, n), readValues: (b, r) => ctx.data.readValues(b, r), fetchApi: this.meetFetcher(this.d.fetchApi || googleApiFetcher(this.d.tokens)),
       settings, live, bookIds, api, cache: this.cache, runAt: at, maxPasses: 40 }); // v0.64.0: was 12 — busy Friday / Saturday evenings needed more ("too many passes (12)" in the 12/11–12/12 log)
     this.lastRun = { passes: run.passes, apiCalls: run.apiCalls, apiErrors: run.apiErrors, ms: run.ms };
     if (!run.ok) throw new Error((run.error || 'failed') + ' (' + run.passes + ' passes, ' + run.apiCalls + ' Google calls)');
@@ -175,7 +222,8 @@ export class NativeClassLive implements ClassLiveSource {
     this.diag = g;
     if (!g.classesInWindow || at - this.lastDiagLog < 600_000) return;
     this.lastDiagLog = at;
-    (this.d.log || console.log)(liveDiagLine(g, run));
+    (this.d.log || console.log)(liveDiagLine(g, run) + (this.ownerReads.tried ? ' Read as the class teacher (Meet owner): ' + this.ownerReads.ok + ' of ' + this.ownerReads.tried + ' refused reads.' : ''));
+    this.ownerReads = { tried: 0, ok: 0 };
   }
 
   /** Join clicks → Code.gs's cache entries (only the class's own teacher / students, only inside the class window). */
@@ -194,14 +242,31 @@ export class NativeClassLive implements ClassLiveSource {
 
 /** v0.64.0: each class keeps only its Primary Teacher (Code.gs primaryTeacherOf_: Course Description PRIMARY_TEACHER, else the first
  *  eligible Classroom teacher) as "teacher" for the live Meet status. A class without one is left as it is (nothing is guessed). */
-export function primaryOnly(S: any, courses: any[]): void {
+export function primaryOnly(S: any, courses: any[], temps: Map<string, { email: string; name: string }[]> = new Map()): void {
   for (const c of courses) {
     let p: any = null; try { p = S.primaryTeacherOf_(c); } catch (e) { if (e instanceof NeedData) throw e; p = null; }
     const e = p && p.email ? S.normalizeEmail_(p.email) : '';
-    if (!e) continue;
-    const keep = (c.teachers || []).filter((t: any) => S.normalizeEmail_(t.email) === e);
-    c.teachers = keep.length ? keep : [{ email: p.email, name: p.name || '' }];
+    const tmp = temps.get(String(c.id)) || []; // v0.65.2: this week's On-Call (Temp) Teacher counts as the class teacher too
+    if (!e && !tmp.length) continue;
+    const keep = e ? (c.teachers || []).filter((t: any) => S.normalizeEmail_(t.email) === e) : [];
+    const list = e ? (keep.length ? keep : [{ email: p.email, name: p.name || '' }]) : [];
+    for (const t of tmp) if (!list.some((x: any) => S.normalizeEmail_(x.email) === t.email)) list.push({ email: t.email, name: t.name });
+    c.teachers = list;
   }
+}
+
+/** v0.65.2: On-Call (Temp) Teachers working today (Temp Teacher sheet, Code.gs ttmRows_: SCHEDULED / ACTIVE, Start_Date ≤ today ≤ Removal_Date). */
+export function onCallTeachers(S: any, now: Date): Map<string, { email: string; name: string }[]> {
+  const out = new Map<string, { email: string; name: string }[]>();
+  let rows: any[] = []; try { rows = S.ttmRows_() || []; } catch (e) { if (e instanceof NeedData) throw e; rows = []; }
+  const today = S.ttmToday_(now);
+  for (const r of rows) {
+    if (['SCHEDULED', 'ACTIVE'].indexOf(String(r.Status)) < 0 || !(String(r.Start_Date) <= today && today <= String(r.Removal_Date))) continue;
+    const email = S.normalizeEmail_(r.Temp_Teacher_Email); if (!email) continue;
+    const id = String(r.Classroom_ID), list = out.get(id) || [];
+    list.push({ email, name: String(r.Temp_Teacher_Name || email.split('@')[0]) }); out.set(id, list);
+  }
+  return out;
 }
 
 /** One log line from Code.gs's Meet diagnostic (no e-mails, no tokens — Code.gs already strips "Bearer …"). */

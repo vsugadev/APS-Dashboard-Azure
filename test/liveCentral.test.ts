@@ -44,3 +44,40 @@ test('browser: identical reads shared, reads held while the tab is hidden, saves
   assert.match(js, /function isRead\(name\) \{ return \/\^get\[A-Z\]\/\.test/); assert.match(js, /visibilitychange/);
   assert.match(js, /if \(!isRead\(name\)\) \{ call\(name/);
 });
+
+test('v0.65.2 Meet owner: a refused participant list is read again AS the class Primary Teacher; remembered; other calls untouched', async () => {
+  const asked: string[] = [];
+  const n = new NativeClassLive({ ctx: () => ({}) as any, tokens: async () => 't',
+    fetchApi: async (r) => (/participants/.test(r.url) ? { ok: false, status: 403, body: { error: { message: 'denied' } }, error: 'HTTP 403' }
+      : { ok: true, status: 200, body: { activeConference: { conferenceRecord: 'conferenceRecords/cr1' } } }),
+    fetchAs: async (r, who) => { asked.push(who + ' ' + r.url.split('/v2/')[1].split('?')[0]); return who === 'keerthika_aps8053@aps.org' ? { ok: true, status: 200, body: { participants: [{ signedinUser: { user: 'users/1' } }] } } : { ok: false, status: 403, body: {}, error: 'HTTP 403' }; } });
+  (n as any).meetTeachers.set('frm-gjob-zrm', ['keerthika_aps8053@aps.org', 'hm@aps.org']);
+  const f = (n as any).meetFetcher(n['d'].fetchApi);
+  const sp = await f({ service: 'meet', url: 'https://meet.googleapis.com/v2/spaces/frm-gjob-zrm', scopes: [] });
+  assert.equal(sp.ok, true); assert.deepEqual(asked, [], 'a readable space is not asked again');
+  const p1 = await f({ service: 'meet', url: 'https://meet.googleapis.com/v2/conferenceRecords/cr1/participants?pageSize=100', scopes: [] });
+  assert.equal(p1.ok, true, 'read as the Primary Teacher'); assert.equal(asked.length, 1);
+  const p2 = await f({ service: 'meet', url: 'https://meet.googleapis.com/v2/conferenceRecords/cr1/participants?pageSize=100', scopes: [] });
+  assert.equal(p2.ok, true); assert.equal(asked.length, 2, 'next time straight as the teacher who could read it');
+  const other = await f({ service: 'meet', url: 'https://meet.googleapis.com/v2/conferenceRecords/zz9/participants', scopes: [] });
+  assert.equal(other.ok, false, 'unknown Meet: nobody else is tried'); assert.equal(asked.length, 2);
+});
+
+test('v0.65.2 On-Call Teacher: today\'s Temp Teacher counts as the class teacher in Meet, and shows on the card', async () => {
+  const { primaryOnly, onCallTeachers } = await import('../src/live/nativeClassLive');
+  const { applyClassLive } = await import('../src/live/classLive');
+  const S = { normalizeEmail_: (e: unknown) => String(e || '').trim().toLowerCase(), ttmToday_: () => '2026-12-19',
+    primaryTeacherOf_: (c: any) => c.teachers[0],
+    ttmRows_: () => [{ Status: 'ACTIVE', Classroom_ID: 'n7la', Start_Date: '2026-12-18', Removal_Date: '2026-12-23', Temp_Teacher_Email: 'VigneshPriyanka_aps8105@aps.org', Temp_Teacher_Name: 'VigneshPriyanka P R' },
+      { Status: 'ACTIVE', Classroom_ID: 'old', Start_Date: '2026-12-01', Removal_Date: '2026-12-05', Temp_Teacher_Email: 'x@aps.org', Temp_Teacher_Name: 'X' },
+      { Status: 'CANCELLED', Classroom_ID: 'n7la', Start_Date: '2026-12-18', Removal_Date: '2026-12-23', Temp_Teacher_Email: 'y@aps.org', Temp_Teacher_Name: 'Y' }] };
+  const temps = onCallTeachers(S, new Date());
+  assert.deepEqual([...temps.keys()], ['n7la'], 'only an open assignment covering today');
+  const courses = [{ id: 'n7la', teachers: [{ email: 'arun_aps865@aps.org' }, { email: 'vp_aps9006@aps.org' }] }];
+  primaryOnly(S, courses, temps);
+  assert.deepEqual(courses[0].teachers.map((t: any) => t.email.toLowerCase()), ['arun_aps865@aps.org', 'vigneshpriyanka_aps8105@aps.org'], 'Primary Teacher + On-Call Teacher; VP not counted');
+  const card: any = { id: 'n7la', teachers: [{ email: 'arun_aps865@aps.org' }], students: [{ email: 'harini_aps437@aps.org' }] };
+  applyClassLive({ at: 1, byCourse: { n7la: { code: 'started', detail: {}, inMeet: [{ e: 'vigneshpriyanka_aps8105@aps.org', since: 's', temp: 'VigneshPriyanka P R' }, { e: 'harini_aps437@aps.org', since: 's' }] } } }, card);
+  assert.equal(card.teachers.length, 2); assert.equal(card.teachers[1].inMeet, true); assert.match(card.teachers[1].name, /On-Call Teacher/);
+  assert.equal(card.students[0].inMeet, true);
+});

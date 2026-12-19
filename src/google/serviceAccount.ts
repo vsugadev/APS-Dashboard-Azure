@@ -24,7 +24,8 @@ export const GOOGLE_SCOPES = {
   sheets: 'https://www.googleapis.com/auth/spreadsheets',
 };
 
-export type AccessTokenProvider = (scopes: string[]) => Promise<string>;
+/** v0.65.2: `subject` = act as that Workspace user instead of GOOGLE_IMPERSONATE_USER (domain-wide delegation; read-only scopes only). */
+export type AccessTokenProvider = (scopes: string[], subject?: string) => Promise<string>;
 
 export function serviceAccountTokenProvider(cfg: AppConfig): AccessTokenProvider {
   if (!cfg.serviceAccountJson) {
@@ -36,11 +37,13 @@ export function serviceAccountTokenProvider(cfg: AppConfig): AccessTokenProvider
     return async () => { throw new Error('GOOGLE_NOT_CONFIGURED: the Google service account key is not valid.'); };
   }
   const clients = new Map<string, JWT>();
-  return async (scopes: string[]) => {
-    const k = scopes.slice().sort().join(' ');
+  return async (scopes: string[], subject?: string) => {
+    const who = String(subject || cfg.impersonateUser || '').trim().toLowerCase();
+    const k = scopes.slice().sort().join(' ') + '|' + who;
     let c = clients.get(k);
     if (!c) {
-      c = new JWT({ email: key.client_email, key: key.private_key, scopes, subject: cfg.impersonateUser });
+      if (clients.size > 400) clients.clear(); // one client per (scopes, user); teachers' Meet checks add a few hundred at most
+      c = new JWT({ email: key.client_email, key: key.private_key, scopes, subject: who || undefined });
       clients.set(k, c);
     }
     const { token } = await c.getAccessToken(); // cached and refreshed by the library

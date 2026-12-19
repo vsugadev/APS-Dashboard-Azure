@@ -112,7 +112,7 @@ test('v0.64.0 live Meet status: AZURE_CLASS_LIVE=azure = Azure only (Apps Script
   assert.deepEqual(cs[0].teachers.map((t: any) => t.email), ['p@x.org'], 'HM / VP / other teachers do not count as "teacher joined"');
   assert.equal(cs[1].teachers.length, 2, 'no Primary Teacher on record → left as it is');
   const src = readFileSync(join(__dirname, '..', '..', 'src', 'live', 'nativeClassLive.ts'), 'utf8');
-  assert.match(src, /maxPasses: 40/); assert.match(src, /if \(this\.d\.primaryOnly\) primaryOnly\(S, courses\)/);
+  assert.match(src, /maxPasses: 40/); assert.match(src, /if \(this\.d\.primaryOnly\) primaryOnly\(S, courses, temps\)/);
   const srv = readFileSync(join(__dirname, '..', '..', 'src', 'server.ts'), 'utf8');
   assert.match(srv, /cfg\.classLiveMode !== 'azure' && bridgeUsable\(cfg\) \? new BridgeClassLive/); assert.match(srv, /primaryOnly: cfg\.classLiveMode === 'azure'/);
 });

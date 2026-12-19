@@ -13,7 +13,7 @@
  */
 import { bridgeCall, type FetchLike } from './liveSource';
 
-export interface ClassLiveEntry { code: string; detail: Record<string, unknown>; inMeet: { e: string; since: string }[] }
+export interface ClassLiveEntry { code: string; detail: Record<string, unknown>; inMeet: { e: string; since: string; /** v0.65.2: On-Call (Temp) Teacher's name */ temp?: string }[] }
 export interface ClassLive { at: number; byCourse: Record<string, ClassLiveEntry> }
 export interface ClassLiveSource { peek(): Promise<ClassLive | null> }
 
@@ -76,6 +76,12 @@ export function applyClassLive(live: ClassLive, c: any): { code: string; detail:
   for (const p of ([] as any[]).concat(c.teachers || [], c.students || [])) {
     const e = String((p && p.email) || '').trim().toLowerCase();
     if (e && e in seen) { p.inMeet = true; p.online = true; p.meetSince = p.meetSince || seen[e] || ''; }
+  }
+  // v0.65.2: an On-Call (Temp) Teacher seen in this class's Meet counts as the teacher, even before Classroom lists them on the card
+  for (const p of x.inMeet) {
+    if (!p.temp || !c) continue;
+    const there = ([] as any[]).concat(c.teachers || []).some((t) => String((t && t.email) || '').trim().toLowerCase() === p.e);
+    if (!there) (c.teachers = c.teachers || []).push({ email: p.e, name: p.temp + ' (On-Call Teacher)', inMeet: true, online: true, meetSince: p.since, tempTeacher: true });
   }
   return { code: x.code, detail: JSON.parse(JSON.stringify(x.detail)) };
 }
