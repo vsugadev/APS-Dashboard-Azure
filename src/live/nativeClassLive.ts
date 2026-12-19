@@ -12,6 +12,7 @@
  *   compare      — Apps Script's answer is shown; Azure works it out too and compares (hourly "[Live] native vs Apps Script");
  *   native       — Azure's own answer is shown; Apps Script's answer is used only while Azure's cannot be worked out;
  *   azure        — v0.64.0: Azure's own answer only (Apps Script is never asked); "Teacher joined" = the class's PRIMARY TEACHER only;
+ *                  v0.65.1: one central check on a timer (45 s in class time, 5 min otherwise) — screens only read its answer;
  *   off          — schedule-based status only.
  *
  *  State Code.gs keeps in Apps Script's cache / Script Properties lives here in memory:
@@ -71,8 +72,30 @@ export class NativeClassLive implements ClassLiveSource {
     list.push({ e, at: t }); this.joins.set(id, list.slice(-300));
   }
 
+  /** v0.65.1 CENTRAL SCHEDULER: ONE Google Meet check for the whole server on a timer — every 45 s while a class is in its Meet
+   *  window, every 5 min otherwise. Screens (Classes cards, every browser's 45-second poll) only READ the latest answer, so many
+   *  people watching never cause extra or duplicate Google calls. One check at a time (refresh() is single-flight). */
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  scheduled = false;
+  start(busyMs = 45_000, idleMs = 300_000): void {
+    if (this.scheduled) return;
+    this.scheduled = true;
+    const tick = () => {
+      void this.refresh().finally(() => {
+        const busy = !!(this.diag && this.diag.classesInWindow > 0) || !!this.error;
+        this.timer = setTimeout(tick, busy ? busyMs : idleMs); (this.timer as any).unref?.();
+      });
+    };
+    this.timer = setTimeout(tick, 20_000); (this.timer as any).unref?.();
+  }
+  stop(): void { if (this.timer) clearTimeout(this.timer); this.timer = null; this.scheduled = false; }
+
   async peek(): Promise<ClassLive | null> {
     const t = this.now();
+    if (this.scheduled) { // the scheduler keeps it fresh; a screen asks only when nothing is there yet
+      if (!this.last) { const p = this.refresh(); await Promise.race([p, new Promise((r) => setTimeout(r, CLASS_LIVE_WAIT_MS))]); }
+      return this.last && this.now() - this.last.at < CLASS_LIVE_STALE_MAX_MS ? this.last : null;
+    }
     if (!(this.last && t - this.last.at < CLASS_LIVE_TTL_MS)) {
       const p = this.refresh();
       if (!this.last) await Promise.race([p, new Promise((r) => setTimeout(r, CLASS_LIVE_WAIT_MS))]);
@@ -132,12 +155,27 @@ export class NativeClassLive implements ClassLiveSource {
     }, { readSheets: (b, n) => ctx.data.readSheets(b, n), readValues: (b, r) => ctx.data.readValues(b, r), fetchApi: this.d.fetchApi || googleApiFetcher(this.d.tokens),
       settings, live, bookIds, api, cache: this.cache, runAt: at, maxPasses: 40 }); // v0.64.0: was 12 — busy Friday / Saturday evenings needed more ("too many passes (12)" in the 12/11–12/12 log)
     this.lastRun = { passes: run.passes, apiCalls: run.apiCalls, apiErrors: run.apiErrors, ms: run.ms };
-    if (!run.ok) throw new Error(run.error || 'failed');
+    if (!run.ok) throw new Error((run.error || 'failed') + ' (' + run.passes + ' passes, ' + run.apiCalls + ' Google calls)');
+    this.noteDiag(run, at);
     for (const [k, a] of api) if (a.ok && /^https:\/\/admin\.googleapis\.com\/admin\/directory\//.test(k) && !this.directory.has(k)) this.directory.set(k, { a, at });
     // Azure's own marks: only those for an occurrence Apps Script has not marked the same way (kept 2 days)
     this.started = ownMarks(marks.started, appsStarted, at); this.ended = ownMarks(marks.ended, appsEnded, at);
     const v = run.value as { at: number; byCourse: Record<string, ClassLiveEntry> };
     return { at, byCourse: v.byCourse };
+  }
+
+  /** v0.65.1: Code.gs's own Meet-check diagnostic (the same one Apps Script shows on GCM – Preview), written to the log at most
+   *  every 10 minutes while a class is in its Meet window — so "Teacher: not known" can be explained from the Azure log. */
+  diag: Record<string, any> | null = null;
+  private lastDiagLog = 0;
+  private noteDiag(run: NativeRun, at: number): void {
+    let g: any = null;
+    for (const v of Object.values(run.scriptWrites || {})) { if (!v) continue; try { const o = JSON.parse(v); if (o && typeof o === 'object' && 'classesInWindow' in o) g = o; } catch { /* not the diagnostic */ } }
+    if (!g) return;
+    this.diag = g;
+    if (!g.classesInWindow || at - this.lastDiagLog < 600_000) return;
+    this.lastDiagLog = at;
+    (this.d.log || console.log)(liveDiagLine(g, run));
   }
 
   /** Join clicks → Code.gs's cache entries (only the class's own teacher / students, only inside the class window). */
@@ -164,6 +202,17 @@ export function primaryOnly(S: any, courses: any[]): void {
     const keep = (c.teachers || []).filter((t: any) => S.normalizeEmail_(t.email) === e);
     c.teachers = keep.length ? keep : [{ email: p.email, name: p.name || '' }];
   }
+}
+
+/** One log line from Code.gs's Meet diagnostic (no e-mails, no tokens — Code.gs already strips "Bearer …"). */
+export function liveDiagLine(g: any, run?: Pick<NativeRun, 'passes' | 'apiCalls' | 'apiErrors' | 'ms'>): string {
+  const r = g.rest || {}, p = g.part || {}, cut = (x: unknown) => String(x || '').replace(/[\w.+-]+@[\w.-]+/g, '•@•').slice(0, 160);
+  return '[Live] Azure Meet check: ' + g.classesInWindow + ' class(es) in session · Meet readable ' + (r.ok || 0) + ' · refused ' + (r.noAccess || 0) +
+    (r.lastError ? ' (' + cut(r.lastError) + ')' : '') + ' · running ' + (r.live || 0) + ' · started, not re-checked ' + (r.settled || 0) +
+    ' · in-call lists ' + (p.calls || 0) + (p.failed ? ' (' + p.failed + ' not readable' + (p.lastError ? ': ' + cut(p.lastError) : '') + ')' : '') +
+    ' · people ' + (p.people || 0) + ' (by e-mail ' + (p.byEmail || 0) + ', by name ' + (p.byName || 0) + ', not matched ' + (p.notMatched || 0) + ')' +
+    ' · audit log ' + cut(g.audit || '—') + (g.error ? ' · error ' + cut(g.error) : '') +
+    (run ? ' · ' + run.passes + ' passes, ' + run.apiCalls + ' Google calls (' + run.apiErrors + ' failed), ' + Math.round(run.ms / 100) / 10 + ' s' : '') + '.';
 }
 
 function parseMarks(raw: unknown): Marks {

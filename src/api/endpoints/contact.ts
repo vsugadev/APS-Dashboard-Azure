@@ -1,6 +1,6 @@
 /**
  * v0.65.0 Contact & Emergency Information (Azure only; shim allow-list contact*). The e-mail is ALWAYS the signed-in session's —
- * nobody can read or change another person's profile. Students get only their family-contact status (Zoho), never values.
+ * nobody can read or change another person's profile. v0.65.1: teachers AND students are asked (students: their family's details).
  *   contactStatus(token)                       → card + gate (what is missing, may the person skip, family status for students)
  *   contactGet(token)                          → own profile (values) + countries / relationships / wording
  *   contactSave(token, section, data)          → phones | address | emergency | whatsapp (each section saved on its own)
@@ -8,7 +8,7 @@
  *   contactAddressSuggest(token, text, country, session) / contactAddressPick(token, placeId, session)   → Google suggestions (server key)
  *   contactAddressConfirm(token, address)      → the picked (or typed) address, confirmed by the person
  *   contactRemindLater(token)                  → "Remind me later" (limited; not after the deadline)
- *   contactProgress(token)                     → Admin / Super Admin / BOD every staff member, HM / VP their Nilai: Complete / Incomplete ONLY
+ *   contactProgress(token)                     → Admin / Super Admin / BOD every teacher and student, HM / VP their Nilai: Complete / Incomplete ONLY
  *   contactBypass(token, email)                → Admin / Super Admin: 7-day bypass for one person (audited)
  */
 import type { Registry } from '../registry';
@@ -57,7 +57,7 @@ export function registerContact(reg: Registry): void {
   reg.register('contactStatus', async (ctx, [token]) => {
     const c = ctx.contact; if (!c) return { enabled: false };
     const s = await requireSession(ctx, token), email = normalizeEmail(s.email);
-    if (isStudent(s)) return { enabled: true, kind: 'student', role: s.role, family: await c.family(email), progress: false };
+    const student = isStudent(s), family = student ? await c.family(email) : undefined; // v0.65.1: students fill in their own (family) contact form too
     const { p, row } = await c.load(email), missing = missingOf(p), cfg = c.d.cfg, now = c.now();
     const deadlinePassed = !!cfg.deadline && now >= Date.parse(cfg.deadline + 'T23:59:59-05:00');
     const bypass = !!p.bypassUntil && Date.parse(p.bypassUntil) > now;
@@ -66,7 +66,7 @@ export function registerContact(reg: Registry): void {
     // soft gate: "Remind me later" until the deadline (at most remindMax times); never blocking during the person's class time
     const canSkip = classNow || !cfg.deadline || (!deadlinePassed && p.remindCount < cfg.remindMax);
     return {
-      enabled: true, kind: 'staff', role: s.role, status: row ? row.status : 'NOT_STARTED', missing, summary: summary(p),
+      enabled: true, kind: 'staff', student, family, role: s.role, status: row ? row.status : 'NOT_STARTED', missing, summary: summary(p),
       gate: { show: missing.length > 0 && !bypass, canSkip, deadline: cfg.deadline, classNow, remindLeft: cfg.deadline ? Math.max(0, cfg.remindMax - p.remindCount) : null },
       progress: STAFF_VIEW.indexOf(s.role) > -1, texts: cfg.texts,
     };
@@ -74,7 +74,6 @@ export function registerContact(reg: Registry): void {
 
   reg.register('contactGet', async (ctx, [token]) => {
     const c = svc(ctx), s = await requireSession(ctx, token), email = normalizeEmail(s.email);
-    if (isStudent(s)) throw new Error('Your family\'s contact details are kept by APS with your parent. Please ask your parent to update them.');
     const { p } = await c.load(email), courses = await ctx.data.readCourses();
     let suggestMobile = '';
     if (!p.mobile) for (const co of courses as any[]) { // a teacher's own class section ("Teacher: Name📞[+1…]") — only a suggestion
@@ -89,7 +88,6 @@ export function registerContact(reg: Registry): void {
 
   reg.register('contactSave', async (ctx, [token, section, data]) => {
     const c = svc(ctx), s = await requireSession(ctx, token), email = normalizeEmail(s.email);
-    if (isStudent(s)) throw new Error('Students do not keep a contact profile here — your family\'s details are kept by APS with your parent.');
     const key = 'save|' + email; if (inFlight.has(key)) throw new Error('Already being saved — please wait a moment.'); inFlight.add(key);
     try {
       const { p } = await c.load(email), d = (data && typeof data === 'object' ? data : {}) as Record<string, any>;
@@ -128,7 +126,6 @@ export function registerContact(reg: Registry): void {
 
   reg.register('contactCodeSend', async (ctx, [token, target]) => {
     const c = svc(ctx), s = await requireSession(ctx, token), email = normalizeEmail(s.email);
-    if (isStudent(s)) throw new Error('Students do not keep a contact profile here.');
     if (!c.allow('code|' + email, 10)) throw new Error('Too many requests. Please try again in an hour.');
     const r = await c.sendCode(email, String(target || ''), nameOf(await ctx.data.readCourses() as any[], email));
     await c.audit(email, 'PERSONAL_EMAIL_OTP_SENT', 'email', 'to ' + r.sentTo, email, s.role);
@@ -138,7 +135,6 @@ export function registerContact(reg: Registry): void {
 
   reg.register('contactCodeVerify', async (ctx, [token, code]) => {
     const c = svc(ctx), s = await requireSession(ctx, token), email = normalizeEmail(s.email);
-    if (isStudent(s)) throw new Error('Students do not keep a contact profile here.');
     if (!c.allow('verify|' + email, 30)) throw new Error('Too many tries. Please try again in an hour.');
     const verified = await c.verifyCode(email, code);
     const { p } = await c.load(email);
@@ -150,21 +146,18 @@ export function registerContact(reg: Registry): void {
 
   reg.register('contactAddressSuggest', async (ctx, [token, text, country, session]) => {
     const c = svc(ctx), s = await requireSession(ctx, token), email = normalizeEmail(s.email);
-    if (isStudent(s)) throw new Error('Students do not keep a contact profile here.');
     if (!c.placesOn()) return { off: true, list: [] };
     if (!c.allow('places|' + email, 120)) throw new Error('Too many searches. Please type your address in the form below.');
     return { off: false, list: await c.suggest(text, country, session) };
   });
   reg.register('contactAddressPick', async (ctx, [token, placeId, session]) => {
     const c = svc(ctx), s = await requireSession(ctx, token), email = normalizeEmail(s.email);
-    if (isStudent(s)) throw new Error('Students do not keep a contact profile here.');
     if (!c.placesOn()) throw new Error('Address search is not switched on. Please use the form.');
     if (!c.allow('place|' + email, 40)) throw new Error('Too many searches. Please type your address in the form below.');
     return c.details(placeId, session); // shown to the person to CONFIRM — nothing saved yet
   });
   reg.register('contactAddressConfirm', async (ctx, [token, addr]) => {
     const c = svc(ctx), s = await requireSession(ctx, token), email = normalizeEmail(s.email);
-    if (isStudent(s)) throw new Error('Students do not keep a contact profile here.');
     const a = (addr && typeof addr === 'object' ? addr : {}) as Record<string, any>;
     let out: Address;
     if (a.placeId && c.placesOn()) { // a picked address is fetched again from Google (never trusted from the browser); only the unit is the person's
@@ -202,6 +195,7 @@ export function registerContact(reg: Registry): void {
       const n = String(G.extractNilaiFromCourseName_(co.name) || '');
       if (scope && n && scope.indexOf(n) < 0) continue;
       for (const t of co.teachers || []) add(t.email, String(t.name || ''), 'Teacher', n);
+      for (const t of co.students || []) add(t.email, String(t.name || ''), 'Student', n); // v0.65.1
     }
     if (!scope) { for (const a of hm) if (a.active) add(a.email, a.displayName, a.role === 'VP' ? 'Vice Principal' : 'Head Master', ''); for (const e of ctx.cfg.adminEmails) add(e, '', 'Admin', ''); }
     const st = new Map((await c.d.store.statuses()).map((x) => [x.email, x]));

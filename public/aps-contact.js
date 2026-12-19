@@ -65,18 +65,14 @@
   function card() {
     var old = document.getElementById('apsContactCard'); if (old) old.remove();
     var host = document.getElementById('classesView'); if (!host || !st) return;
-    if (st.kind === 'student') { if (st.family === 'unknown') return; }
-    else if (!(st.missing && st.missing.length) && currentRole() !== 'teacher') return;
+    if (!(st.missing && st.missing.length) && currentRole() !== 'teacher' && currentRole() !== 'student') return; // v0.65.1: teachers and students always see their card
     var done = st.kind === 'staff' && !st.missing.length;
     var c = el('section', 'background:#fff;border:1px solid ' + (done ? C.border : '#f0c36d') + ';border-left:5px solid ' + (done ? C.good : C.warn) + ';border-radius:10px;padding:10px 14px;margin:8px 0 10px;');
     c.id = 'apsContactCard'; c.setAttribute('aria-label', 'Contact and emergency information');
     var head = el('div', 'display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;');
-    head.appendChild(el('div', 'font-weight:700;font-size:15px;color:#5c0011;flex:1 1 220px;', (done || st.kind === 'student' ? '👤 ' : '⚠ ') + 'Contact & Emergency Information · எனது தொடர்பு மற்றும் அவசர தகவல்கள்'));
+    head.appendChild(el('div', 'font-weight:700;font-size:15px;color:#5c0011;flex:1 1 220px;', (done ? '👤 ' : '⚠ ') + 'Contact & Emergency Information · எனது தொடர்பு மற்றும் அவசர தகவல்கள்'));
     c.appendChild(head);
-    if (st.kind === 'student') {
-      c.appendChild(el('div', 'font-size:13px;margin-top:4px;', st.family === 'on_file' ? '✓ Family contact is on file with APS.' : '⚠ APS needs your family\'s up-to-date contact details — please ask your parent to update them with APS.'));
-      var a0 = document.getElementById('apsNavAside'); host.insertBefore(c, a0 && a0.parentNode === host ? a0.nextSibling : host.firstChild); return;
-    }
+    if (st.student) c.appendChild(el('div', 'font-size:13px;margin-top:4px;color:' + C.muted + ';', 'Students: please fill this in with your parent — your family\'s contact details for official APS communication.'));
     var grid = el('div', 'display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;margin:6px 0 4px;');
     var s = st.summary || {};
     [['email', s.email ? s.email.value + (s.email.verified ? ' · ✓ Verified' : ' · not verified') : ''], ['mobile', s.mobile], ['whatsapp', s.whatsapp], ['address', s.address ? '✓ Confirmed' : ''],

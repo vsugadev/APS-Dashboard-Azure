@@ -1,6 +1,6 @@
 /** v0.65.0 — Contact & Emergency Information: own profile only (session e-mail), e-mail code (hash only, expiry, tries, cooldown, daily cap),
  *  phones (country code, international format), Google address suggestions through the server, structured form, emergency contacts,
- *  WhatsApp consent log, soft gate, students = family status only, progress view (status only, HM their Nilai), bypass (Admin, audited). */
+ *  WhatsApp consent log, soft gate, students asked too (v0.65.1), progress view (status only, HM their Nilai), bypass (Admin, audited). */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -125,21 +125,22 @@ test('soft gate: Remind me later until the deadline (3 times); after it no skipp
   assert.equal(inClassNow(testCourses() as any, e, new Date('2027-01-09T23:45:00Z')), false);
 });
 
-test('students: family status only (never values); no profile saves; progress view: status only, HM / VP their Nilai, teachers / students refused', async () => {
+test('v0.65.1 students: asked like teachers (own form + gate), family status kept; progress view lists teachers and students, status only, HM / VP their Nilai', async () => {
   const x = setup(); const s = await x.as('meena_aps5555' + D, 'student');
   let st = (ok({ ok: await x.reg.call(x.ctx, 'contactStatus', [s]) }) as any).ok;
-  assert.equal(st.kind, 'student'); assert.equal(st.family, 'unknown', 'first call starts the Zoho read');
+  assert.equal(st.kind, 'staff'); assert.equal(st.student, true); assert.equal(st.gate.show, true, 'students get the prompt too'); assert.equal(st.family, 'unknown', 'first call starts the Zoho read');
   await new Promise((r) => setImmediate(r));
   st = (ok({ ok: await x.reg.call(x.ctx, 'contactStatus', [s]) }) as any).ok; assert.equal(st.family, 'on_file'); assert.ok(!JSON.stringify(st).includes('mom@'), 'no parent e-mail shown');
   const a = await x.as('arun_aps5556' + D, 'student'); assert.equal((ok({ ok: await x.reg.call(x.ctx, 'contactStatus', [a]) }) as any).ok.family, 'needs_update');
-  assert.match(err(await x.reg.call(x.ctx, 'contactGet', [s])), /ask your parent/);
-  assert.match(err(await x.reg.call(x.ctx, 'contactSave', [s, 'phones', {}])), /Students do not keep/);
+  const g = (ok({ ok: await x.reg.call(x.ctx, 'contactGet', [s]) }) as any).ok; assert.equal(g.apsEmail, 'meena_aps5555' + D);
+  ok({ ok: await x.reg.call(x.ctx, 'contactSave', [s, 'phones', { mobileCountry: 'US', mobile: '(415) 555-2671', whatsappSameAsMobile: true }]) });
+  st = (ok({ ok: await x.reg.call(x.ctx, 'contactStatus', [s]) }) as any).ok; assert.ok(st.missing.indexOf('mobile') < 0, 'student saved own mobile');
   assert.match(err(await x.reg.call(x.ctx, 'contactProgress', [await x.as('priya_aps8001' + D, 'teacher')])), /for Admins/);
   const adm = (ok({ ok: await x.reg.call(x.ctx, 'contactProgress', [await x.as('admin' + D, 'admin')]) }) as any).ok;
-  assert.ok(adm.rows.some((r: any) => r.email === 'priya_aps8001' + D && r.status === 'NOT_STARTED')); assert.equal(adm.canBypass, true);
+  assert.ok(adm.rows.some((r: any) => r.email === 'priya_aps8001' + D && r.status === 'NOT_STARTED')); assert.ok(adm.rows.some((r: any) => r.role === 'Student'), 'students listed'); assert.equal(adm.canBypass, true);
   assert.ok(!JSON.stringify(adm).match(/\+1\d{10}|gmail/), 'status only, no contact values');
   const vp = (ok({ ok: await x.reg.call(x.ctx, 'contactProgress', [await x.as('vp_aps7001' + D, 'headmaster')]) }) as any).ok;
-  assert.ok(vp.rows.every((r: any) => r.nilai.indexOf('NILAI 3') > -1), 'VP: NILAI 3 teachers only'); assert.equal(vp.canBypass, false);
+  assert.ok(vp.rows.every((r: any) => r.nilai.indexOf('NILAI 3') > -1), 'VP: NILAI 3 only'); assert.equal(vp.canBypass, false);
 });
 
 test('the page: script only with CONTACT_PROFILE; shim allows only contact* calls; no innerHTML / browser storage; menu item; switch off', async () => {

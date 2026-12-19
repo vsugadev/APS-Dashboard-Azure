@@ -142,7 +142,10 @@ export function makeJobsRuntime(d: JobsRuntimeDeps): Record<string, unknown> {
     const scopes = service === 'meet' ? [SCOPE.meet] : service === 'reports' ? [SCOPE.reports] : service === 'directory' ? [SCOPE.directory] : [SCOPE.courses];
     const a = d.api.get(u);
     if (!a) { d.needApi({ service: service as ApiRequest['service'], url: u, scopes }); throw new NeedData({ kind: 'book', book: ('api:' + u) as never }); }
-    const r = response(a.status, JSON.stringify(a.body === undefined ? {} : a.body));
+    // v0.65.1: a call that never reached Google (e.g. the service account may not use this scope) keeps its reason, so Code.gs's
+    // Meet diagnostic says WHY ("HTTP 0 …: unauthorized_client …") instead of an empty body
+    const body = a.body === undefined || a.body === null || a.body === '' ? (a.ok ? {} : { error: { message: String(a.error || 'no answer') } }) : a.body;
+    const r = response(a.status, JSON.stringify(body));
     if (!a.ok && !(opt && opt.muteHttpExceptions)) throw new Error('Request failed for ' + u.split('?')[0] + ' returned code ' + a.status);
     return r;
   };
@@ -154,7 +157,16 @@ export function makeJobsRuntime(d: JobsRuntimeDeps): Record<string, unknown> {
     Classroom: classroomNode([]),
     AdminReports: { Activities: { list: (userKey: string, app: string, o: unknown) => get({ service: 'reports', url: 'https://admin.googleapis.com/admin/reports/v1/activity/users/' + seg(userKey) + '/applications/' + seg(app) + queryString(o), scopes: [SCOPE.reports] }, 'reports.activities.list') } },
     AdminDirectory: { Users: { get: (userKey: string, o: unknown) => get({ service: 'directory', url: 'https://admin.googleapis.com/admin/directory/v1/users/' + seg(userKey) + queryString(o), scopes: [SCOPE.directory] }, 'directory.users.get') } },
-    UrlFetchApp: { fetch: fetchGet, fetchAll: (reqs: any[]) => (reqs || []).map((q) => fetchGet(typeof q === 'string' ? q : q.url, q)) },
+    // v0.65.1: fetchAll asks for EVERY missing URL of the batch, then stops the pass once — before, each missing URL cost a whole
+    // pass (30 classes' Meet spaces = 30 passes), so on a busy Friday / Saturday the live Meet check ran out of passes
+    // ("too many passes") and every Classes card showed "Teacher: not known · Students: not known".
+    UrlFetchApp: { fetch: fetchGet, fetchAll: (reqs: any[]) => {
+      const list = (reqs || []).map((q) => ({ u: typeof q === 'string' ? q : q.url, q }));
+      let missing: NeedData | null = null;
+      for (const x of list) { try { fetchGet(x.u, x.q); } catch (e) { if (e instanceof NeedData) missing = missing || e; } }
+      if (missing) throw missing;
+      return list.map((x) => fetchGet(x.u, x.q));
+    } },
     ScriptApp: { getOAuthToken: () => 'azure-service-account', getProjectTriggers: () => [], deleteTrigger: () => record('ScriptApp.deleteTrigger', ''), newTrigger: () => triggerBuilder,
       getService: () => ({ getUrl: () => '' }), AuthMode: {}, WeekDay: {} },
     MailApp: { sendEmail: (...a: any[]) => { record('Mail', String((a[0] && a[0].to) || a[0] || '') + ' — ' + String((a[0] && a[0].subject) || a[1] || '')); }, getRemainingDailyQuota: () => 1000 },

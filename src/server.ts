@@ -210,7 +210,7 @@ export function createApp(ctx: AppContext, page: DashboardPage | null, reg: Regi
   });
 
   // v0.17.1: the running version, so a wrong deployment is seen at once (https://<app>/healthz)
-  app.get('/healthz', (_req, res) => { res.setHeader('Cache-Control', 'no-store'); res.json({ ok: true, phase: 1, version: APP_VERSION }); });
+  app.get('/healthz', (_req, res) => { res.setHeader('Cache-Control', 'no-store'); res.json({ ok: true, phase: 1, version: APP_VERSION, contact: !!ctx.contact }); }); // v0.65.1: contact = Contact & Emergency Information is on (no values)
   // v0.49.1: Community & Culture pictures served from the code (src/community/art.ts) — before the static folder, so an old
   // public/community/*.svg copy is never used. Fixed names only; plain SVG; the browser may keep them a day.
   const avvaiyarJpeg = Buffer.from(AVVAIYAR_PORTRAIT_JPEG, 'base64'); // v0.51.1: the APS-supplied Avvaiyar portrait
@@ -396,6 +396,7 @@ if (require.main === module) {
     primary(); setInterval(primary, 3_600_000).unref?.(); // v0.34.0: Apps Script's AZURE_PRIMARY for the readiness block
     if (ctx.classLive instanceof RoutedClassLive) { // v0.30.0
       const rl = ctx.classLive;
+      if (rl.native && (rl.mode === 'azure' || rl.mode === 'native')) { rl.native.start(); console.log('[Live] one central Google Meet check for the whole server (every 45 s while a class is in its Meet window, every 5 min otherwise); screens only read its answer.'); } // v0.65.1
       if (rl.mode === 'azure') console.log('[Live] live Google Meet class status: worked out on AZURE ONLY (Meet audit log + Meet REST, service account) — Apps Script is not asked; "Teacher joined" = the class\'s Primary Teacher only' + (rl.native ? '.' : ' — NOT POSSIBLE: GOOGLE_SERVICE_ACCOUNT_JSON is not set (cards use the schedule-based status).'));
       if (rl.mode === 'compare' || rl.mode === 'native') {
         console.log('[Live] live Google Meet class status: ' + (rl.mode === 'native' ? 'worked out on Azure (Meet audit log + Meet REST, service account); Apps Script\'s answer only while Azure\'s is not available'
@@ -471,6 +472,7 @@ if (require.main === module) {
         mail: createMailSender(cfg, 'Avvaiyar Padasalai'), fetch: (u, i) => fetch(u, i as RequestInit) as unknown as Promise<{ status: number; json(): Promise<any> }>, familyIndex: zohoStudentIndex(cfg) });
       console.log('[Contact] Contact & Emergency Information on' + (db ? '' : ' (records in memory — no Azure SQL)') + ' — e-mail code ' + (ctx.contact.d.mail ? 'on' : 'OFF (AZURE_MAIL)') + ', address suggestions ' + (cfg.contactProfile.placesKey ? 'on (Google Places)' : 'off (no GOOGLE_PLACES_API_KEY — structured form)') + (cfg.contactProfile.deadline ? ', deadline ' + cfg.contactProfile.deadline : ', no deadline (Remind me later always allowed)') + '.');
     }
+    else { const raw = String(process.env.CONTACT_PROFILE === undefined ? '' : process.env.CONTACT_PROFILE).trim(); console.log('[Contact] Contact & Emergency Information off — CONTACT_PROFILE ' + (raw ? 'is set but not "on" (' + raw.length + ' characters)' : 'is not set on this app') + '.'); } // v0.65.1: shows why it is off
     if (cfg.community) { // v0.49.0 Community & Culture card (COMMUNITY_ENABLED=on): settings in Azure SQL, Thirukkural from the internal library
       const db = ctx.data instanceof DbBackedDataSource ? ctx.data : null;
       ctx.community = { store: db ? new MssqlCommunityStore(() => (db.storeRef() as unknown as MssqlSheetStore).connectPool()) : new MemoryCommunityStore() };

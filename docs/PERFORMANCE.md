@@ -69,3 +69,8 @@ larger there. Read the `[Perf]` lines.
 - B1 → B2 (+$12/month) at go-live, if CPU stays above about 70% at class start
 - Redis only with 2+ instances
 - no bigger database (CPU is at 4%)
+
+## v0.65.1 — central polling
+- One central Google Meet check per server (45 s in class time, 5 min otherwise); screens only read it — no duplicate checks however many people watch.
+- A batch of Meet calls is fetched in one pass (was one pass per call — the cause of "too many passes" on busy evenings).
+- Browser: identical reads already on their way are shared; reads wait while the tab is hidden.

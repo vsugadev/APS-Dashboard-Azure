@@ -40,6 +40,32 @@
       if (typeof onOk === 'function') onOk(r ? r.ok : null, hasUser ? userObject : undefined);
     }).catch(function () { if (!done) httpStatus = 0; fail('Network error — please check your connection and try again.'); });
   }
+  // v0.65.1 central polling (browser side): READ calls (get…) are
+  //  - shared: the same read (same name + same arguments) already on its way is not sent again — every caller gets that one answer;
+  //  - held while this tab is hidden (another tab / minimized window): sent once when the tab is shown again, so a tab nobody looks
+  //    at adds no load. Changes (saves) are never held or shared. The server answers live Google Meet status from ONE central check.
+  var readsInFlight = {}, heldReads = [];
+  function isRead(name) { return /^get[A-Z]/.test(String(name)); }
+  function callShared(name, args, onOk, onErr, userObject, hasUser) {
+    if (!isRead(name)) { call(name, args, onOk, onErr, userObject, hasUser); return; }
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') { heldReads.push([name, args, onOk, onErr, userObject, hasUser]); return; }
+    var key; try { key = name + '|' + JSON.stringify(args); } catch (e) { call(name, args, onOk, onErr, userObject, hasUser); return; }
+    var waiting = readsInFlight[key];
+    if (waiting) { waiting.push([onOk, onErr, userObject, hasUser]); return; }
+    waiting = readsInFlight[key] = [[onOk, onErr, userObject, hasUser]];
+    call(name, args, function (v) {
+      delete readsInFlight[key];
+      waiting.forEach(function (w) { if (typeof w[0] === 'function') { try { w[0](v, w[3] ? w[2] : undefined); } catch (e) { setTimeout(function () { throw e; }); } } });
+    }, function (err) {
+      delete readsInFlight[key];
+      waiting.forEach(function (w) { if (typeof w[1] === 'function') { try { w[1](err, w[3] ? w[2] : undefined); } catch (e) { setTimeout(function () { throw e; }); } } });
+    }, undefined, false);
+  }
+  if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'hidden' || !heldReads.length) return;
+    var list = heldReads; heldReads = [];
+    list.forEach(function (x) { callShared(x[0], x[1], x[2], x[3], x[4], x[5]); });
+  });
   function runner(onOk, onErr, userObject, hasUser) {
     return new Proxy({}, {
       get: function (_t, prop) {
@@ -47,7 +73,7 @@
         if (prop === 'withFailureHandler') return function (h) { return runner(onOk, h, userObject, hasUser); };
         if (prop === 'withUserObject') return function (u) { return runner(onOk, onErr, u, true); };
         if (typeof prop !== 'string' || prop === 'then') return undefined;
-        return function () { call(prop, Array.prototype.slice.call(arguments), onOk, onErr, userObject, hasUser); };
+        return function () { callShared(prop, Array.prototype.slice.call(arguments), onOk, onErr, userObject, hasUser); };
       }
     });
   }

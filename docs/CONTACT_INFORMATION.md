@@ -1,4 +1,4 @@
-# Contact & Emergency Information (v0.65.0, Azure only)
+# Contact & Emergency Information (v0.65.0, v0.65.1, Azure only)
 
 Feature name: **Contact & Emergency Information** · short label **My Contact Information** · Tamil **எனது தொடர்பு மற்றும் அவசர தகவல்கள்**.
 Code.gs and the Apps Script dashboard are unchanged. Everything is checked on the server; the e-mail is always the signed-in session's.
@@ -7,8 +7,8 @@ Code.gs and the Apps Script dashboard are unchanged. Everything is checked on th
 | Person | What they see / keep |
 |---|---|
 | Teacher, HM, VP, Admin, Super Admin, BOD, other APS users | Their OWN profile: personal e-mail (verified with a code), mobile + WhatsApp (country code, international format), mailing address (Google suggestion or structured form, then **Confirm**), emergency contact 1 (contact 2 optional; e-mail optional), WhatsApp Opt In / Opt Out |
-| Student | **Family contact status only** ("on file with APS" / "please ask your parent to update it"), from Zoho Student Contacts — never the values; no profile |
-| Admin / Super Admin / BOD; HM / VP (their Nilai) | Administration ▾ **Contact Information Status**: Complete / Incomplete only (never values). Admin / Super Admin: 7-day bypass for one person (audited) |
+| Student (v0.65.1) | **Asked like teachers**: the same prompt, card, header button and five-step form, filled in with their parent (the family's details). Their own profile only |
+| Admin / Super Admin / BOD; HM / VP (their Nilai) | Administration ▾ **Contact Information Status** (teachers AND students from v0.65.1): Complete / Incomplete only (never values). Admin / Super Admin: 7-day bypass for one person (audited) |
 
 Card: top of Classes ▸ Google Classroom (teachers always; other staff while incomplete; students their family status). Header button **👤 My Contact Information** for every staff member.
 
@@ -50,3 +50,9 @@ Endpoints `contact*` (shim allow-list `window.apsContact`); script public/aps-co
 
 ## Known limits
 Phones are "provided", not verified (no SMS code). Apps Script dashboard is not gated. Students' family status needs Zoho (otherwise nothing is shown).
+
+## v0.65.1 (2026-12-18)
+- Students are asked and shown their card like teachers (was: family status only). The card says "please fill this in with your parent".
+- Contact Information Status lists students (role Student) as well as teachers, HM / VP, Admins.
+- `/healthz` now shows `"contact": true|false` (no values). At start-up, when it is off, the log says why:
+  `[Contact] Contact & Emergency Information off — CONTACT_PROFILE is not set on this app.` or `… is set but not "on" (N characters).`
