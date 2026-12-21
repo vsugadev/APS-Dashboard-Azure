@@ -153,3 +153,24 @@ When a class is marked **Not Available to Take Classes** (class card → 📅 Cl
 | **Setting** | `APS_AVAILABILITY_NA_EMAIL`: on by default, `off` stops it. Needs `AZURE_MAIL=on`. |
 
 The e-mail goes only from saves made on the Azure dashboard. A save made on the Apps Script dashboard sends nothing (Apps Script is unchanged).
+
+## v0.66.0 — 💬 WhatsApp reminder (Azure only)
+Administration ▾ 📱 Availability Text Follow-up ▸ **💬 WhatsApp**. The SERVER sends an approved Meta WhatsApp template from the school's
+WhatsApp Business number to the WhatsApp number each teacher gave in 👤 My Contact Information — **only teachers who chose WhatsApp Opt In**.
+Numbers are shown masked (+1 ••• 1234). Admin / Super Admin / HM / VP (their Nilai) can send; BOD views. One reminder per teacher per 20 hours.
+Every send / failure is in the Audit log (WHATSAPP_SENT / WHATSAPP_FAILED, masked number, template, Meta message id).
+
+Azure app settings:
+| Setting | Value |
+|---|---|
+| `APS_WHATSAPP_ACCESS_TOKEN` (also read as `aps_whatsapp_access_token`) | Meta permanent (System User) token — Key Vault reference recommended. Kept in server memory only; never sent to a browser or logged |
+| `APS_WHATSAPP_PHONE_NUMBER_ID` | WhatsApp Manager → Phone numbers → **Phone number ID** (not the business / app id) |
+| `APS_WHATSAPP_TEMPLATE` | approved template name, e.g. `aps_weekly_availability` |
+| `APS_WHATSAPP_TEMPLATE_LANG` | optional, default `en_US` |
+| `APS_WHATSAPP_TEST_TO` | optional: `+1…` — EVERY message goes only to this number (test first, then remove) |
+
+Template to submit in WhatsApp Manager (category **Utility**, language English (US)), body with 3 variables:
+```
+Vanakkam {{1}}! Please confirm your class availability for this week ({{2}}) for {{3}}. Login to APS Dashboard https://www.namaps.org/dashboard. Thank you for all you do for our students!
+```
+{{1}} teacher name · {{2}} week (Dec 17–19) · {{3}} classes not yet answered (NILAI 3 - CC (Fri 7:30 PM ET)).

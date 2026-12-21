@@ -2,7 +2,8 @@
  * Availability Text Follow-up for the APS Dashboard on Azure (v0.63.0; Administration ▾). Added by the Azure page only (render.ts, with
  * Weekly Availability on); the Apps Script dashboard is unchanged. Lists the teachers who have not answered this week's
  * 📅 Class Teacher Availability, split into USA / Canada and Rest of world, with the mobile number from the class section, a ready
- * personal message, copy buttons, and an audit record of each text sent BY HAND through Google Voice. Azure sends nothing.
+ * personal message, copy buttons, and an audit record of each text sent BY HAND through Google Voice. v0.66.0: 💬 WhatsApp sub-tab —
+ * the SERVER sends the approved WhatsApp template to the number in My Contact Information (Opt In only).
  * The server (weeklyConfirmText*) checks the role and Nilai scope on EVERY call — hiding a button here is only for convenience.
  * Values are shown as text only.
  */
@@ -91,16 +92,18 @@
     var re = btn('↻ Refresh'); re.onclick = function () { load(); }; head.appendChild(re);
     v.appendChild(head);
     v.appendChild(el('div', 'font-size:13px;color:' + C.muted + ';line-height:1.5;margin:0 0 8px;',
-      'Teachers who have not answered 📅 Class Teacher Availability for one or more classes this week. Open Google Voice (voice.google.com → Messages), copy the number and the message into it and send — then press Mark as sent here. The Dashboard sends nothing itself; it keeps the record. Numbers come from each class section in Google Classroom.' +
+      'Teachers who have not answered 📅 Class Teacher Availability for one or more classes this week. Open Google Voice (voice.google.com → Messages), copy the number and the message into it and send — then press Mark as sent here. For Google Voice the Dashboard only keeps the record; the 💬 WhatsApp tab sends the WhatsApp reminder from APS itself. Numbers come from each class section in Google Classroom.' +
       (data.record ? '' : ' You can view and copy; recording is for Admin, Head Masters and Vice Principals.')));
     var tabs = el('div', 'display:flex;gap:6px;margin:6px 0 8px;flex-wrap:wrap;'); tabs.setAttribute('role', 'tablist');
-    [['us', '🇺🇸🇨🇦 USA / Canada (' + data.usCa.length + ')'], ['world', '🌍 Rest of world (' + data.world.length + ')'], ['audit', '📜 Audit log (' + data.audit.length + ')']].forEach(function (t) {
+    var waReady = data.usCa.concat(data.world).filter(function (t) { return t.wa && t.wa.state === 'ready'; }).length;
+    [['us', '🇺🇸🇨🇦 USA / Canada (' + data.usCa.length + ')'], ['world', '🌍 Rest of world (' + data.world.length + ')'], ['wa', '💬 WhatsApp (' + waReady + ' opted in)'], ['audit', '📜 Audit log (' + data.audit.length + ')']].forEach(function (t) {
       var b = btn(t[1], sub === t[0] ? 'primary' : ''); b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', sub === t[0] ? 'true' : 'false');
       b.onclick = function () { sub = t[0]; frame(); }; tabs.appendChild(b);
     });
     v.appendChild(tabs);
     els.msg = el('div', 'font-size:13px;min-height:18px;margin:2px 0 6px;'); els.msg.setAttribute('role', 'status'); v.appendChild(els.msg);
     if (sub === 'audit') { auditView(v); return; }
+    if (sub === 'wa') { waView(v); return; }
     var bar = el('div', 'display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 10px;');
     var s = el('input', 'flex:1 1 240px;font-size:16px;padding:8px 12px;border:1px solid #c4c9d2;border-radius:8px;min-height:40px;');
     s.type = 'search'; s.placeholder = 'Search name, APSID, class or number'; s.setAttribute('aria-label', 'Search teachers'); s.value = q;
@@ -182,13 +185,64 @@
       });
     });
   }
+  /* ───────── v0.66.0 WhatsApp: the SERVER sends an approved Meta template to the WhatsApp number in 👤 My Contact Information (Opt In only) ───────── */
+  var WA_STATE = { ready: '🟢 Opted In', not_opted_in: 'Not opted in', no_number: 'No WhatsApp number', no_profile: 'Contact information not filled in' };
+  function waView(v) {
+    var w = data.whatsapp || {}, all = data.usCa.concat(data.world);
+    var info = el('div', 'background:#f6f1f2;border:1px solid ' + C.border + ';border-radius:8px;padding:8px 12px;font-size:13px;line-height:1.5;margin:0 0 10px;');
+    info.textContent = 'APS sends the approved WhatsApp reminder from the school\u2019s WhatsApp number to the number each teacher gave in 👤 My Contact Information — only teachers who chose WhatsApp Opt In. Numbers are shown masked. One reminder per teacher in 20 hours.';
+    v.appendChild(info);
+    if (!w.contact) v.appendChild(el('div', 'background:#fff8e1;border:1px solid #f0c36d;border-radius:8px;padding:8px 12px;font-size:13px;margin:0 0 10px;', 'My Contact Information is switched off (CONTACT_PROFILE) — no WhatsApp numbers yet.'));
+    if (!w.ready) v.appendChild(el('div', 'background:#fff8e1;border:1px solid #f0c36d;border-radius:8px;padding:8px 12px;font-size:13px;margin:0 0 10px;', 'WhatsApp sending is not set up yet — Azure setting(s) missing: ' + (w.missing || []).join(', ') + '.'));
+    if (w.test) v.appendChild(el('div', 'background:#e3f2fd;border:1px solid #90caf9;border-radius:8px;padding:8px 12px;font-size:13px;margin:0 0 10px;', 'TEST MODE — every message goes only to ' + w.test + ' (APS_WHATSAPP_TEST_TO). Remove that setting to send to the teachers.'));
+    var ready = all.filter(function (t) { return t.wa && t.wa.state === 'ready' && !(t.wa.last && t.wa.last.ok && Date.now() - new Date(t.wa.last.at).getTime() < 20 * 3600000); });
+    var bar = el('div', 'display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 10px;');
+    if (data.record && w.ready && ready.length) {
+      var allB = btn('Send WhatsApp to all opted-in (' + ready.length + ')', 'go');
+      var conf = el('div', 'display:none;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px;');
+      conf.appendChild(el('span', 'font-weight:600;', 'Send the reminder to ' + ready.length + ' teacher' + (ready.length === 1 ? '' : 's') + (w.test ? ' (test number only)' : '') + '?'));
+      var yes = btn('Yes, send', 'primary'), no = btn('Cancel');
+      allB.onclick = function () { conf.style.display = 'flex'; allB.style.display = 'none'; };
+      no.onclick = function () { conf.style.display = 'none'; allB.style.display = ''; };
+      yes.onclick = function () { waSend(ready.map(function (t) { return t.email; }), yes); };
+      conf.appendChild(yes); conf.appendChild(no);
+      bar.appendChild(allB); bar.appendChild(conf);
+    }
+    v.appendChild(bar);
+    var wrap = el('div', 'overflow-x:auto;background:#fff;border:1px solid ' + C.border + ';border-radius:10px;');
+    var t = el('table', 'width:100%;border-collapse:collapse;font-size:13px;'), hr = el('tr', 'background:' + C.soft + ';text-align:left;');
+    ['Teacher', 'Classes not answered', 'WhatsApp', 'Last reminder', ''].forEach(function (h) { hr.appendChild(el('th', 'padding:7px;border-bottom:1px solid ' + C.border + ';white-space:nowrap;', h)); });
+    t.appendChild(hr);
+    if (!all.length) { var tr0 = el('tr'), td0 = el('td', 'padding:14px;color:' + C.muted + ';', 'Every teacher has answered this week. 🙏'); td0.colSpan = 5; tr0.appendChild(td0); t.appendChild(tr0); }
+    all.slice().sort(function (a, b) { return (a.wa.state === 'ready' ? 0 : 1) - (b.wa.state === 'ready' ? 0 : 1) || a.name.localeCompare(b.name); }).forEach(function (x) {
+      var tr = el('tr', 'border-bottom:1px solid #f0f0f0;vertical-align:top;');
+      tr.appendChild(el('td', 'padding:6px 7px;', x.name + ' (APS' + x.apsId + ')'));
+      tr.appendChild(el('td', 'padding:6px 7px;', x.classes.join(', ')));
+      tr.appendChild(el('td', 'padding:6px 7px;white-space:nowrap;color:' + (x.wa.state === 'ready' ? C.good : C.muted) + ';', WA_STATE[x.wa.state] + (x.wa.masked ? ' · ' + x.wa.masked : '')));
+      tr.appendChild(el('td', 'padding:6px 7px;color:' + (x.wa.last && !x.wa.last.ok ? C.bad : C.muted) + ';', x.wa.last ? (x.wa.last.ok ? '✓ Sent ' : '✕ Failed ') + when(x.wa.last.at) + (x.wa.last.ok ? '' : ' — ' + x.wa.last.note) : '—'));
+      var td = el('td', 'padding:6px 7px;white-space:nowrap;');
+      if (data.record && w.ready && x.wa.state === 'ready') { var b = btn('Send WhatsApp'); b.onclick = function () { waSend([x.email], b); }; td.appendChild(b); }
+      tr.appendChild(td); t.appendChild(tr);
+    });
+    wrap.appendChild(t); v.appendChild(wrap);
+  }
+  function waSend(emails, b) {
+    msg('');
+    once('wa|' + emails.join(','), b, function () {
+      return call('weeklyConfirmWhatsAppSend', [emails]).then(function (r) {
+        var bad = r.results.filter(function (x) { return x.result !== 'sent'; });
+        if (r.sent) success('WhatsApp reminder sent to ' + r.sent + ' teacher' + (r.sent === 1 ? '' : 's') + (r.test ? ' (test number)' : ''), r.sent + ' ஆசிரியர்களுக்கு WhatsApp நினைவூட்டல் அனுப்பப்பட்டது');
+        return load().then(function () { if (bad.length) msg(bad.map(function (x) { return x.name + ': ' + x.detail; }).join(' · '), true); });
+      });
+    });
+  }
   function auditView(v) {
     var wrap = el('div', 'overflow-x:auto;background:#fff;border:1px solid ' + C.border + ';border-radius:10px;');
     var t = el('table', 'width:100%;border-collapse:collapse;font-size:13px;'), hr = el('tr', 'background:' + C.soft + ';text-align:left;');
     ['When', 'Teacher', 'Action', 'By', 'Number · message / note'].forEach(function (h) { hr.appendChild(el('th', 'padding:7px;border-bottom:1px solid ' + C.border + ';white-space:nowrap;', h)); });
     t.appendChild(hr);
     if (!data.audit.length) { var tr0 = el('tr'), td0 = el('td', 'padding:14px;color:' + C.muted + ';', 'Nothing recorded yet this week.'); td0.colSpan = 5; tr0.appendChild(td0); t.appendChild(tr0); }
-    var label = { TEXT_SENT: 'Marked sent (Google Voice)', TEXT_SKIPPED: 'Skipped', TEXT_UNDONE: 'Undone' };
+    var label = { TEXT_SENT: 'Marked sent (Google Voice)', TEXT_SKIPPED: 'Skipped', TEXT_UNDONE: 'Undone', WHATSAPP_SENT: 'WhatsApp sent (by APS)', WHATSAPP_FAILED: 'WhatsApp failed' };
     data.audit.forEach(function (a) {
       var tr = el('tr', 'border-bottom:1px solid #f0f0f0;vertical-align:top;');
       tr.appendChild(el('td', 'padding:6px 7px;white-space:nowrap;', when(a.at)));

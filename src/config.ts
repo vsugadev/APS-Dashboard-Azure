@@ -98,6 +98,9 @@ export interface AppConfig {
   availability: AvailabilityConfig;
   /** v0.63.0 Availability Text Follow-up (Administration ▾): APS_AVAILABILITY_TEXT (default on with participation), APS_AVAILABILITY_TEXT_URL (link in the message). */
   availabilityText: { enabled: boolean; url: string };
+  /** v0.66.0 WhatsApp reminder (Availability Text Follow-up ▸ WhatsApp): Meta WhatsApp Cloud API, sent by the SERVER only. The token is
+   *  read from the app setting and kept in memory — never sent to a browser, never logged. */
+  whatsapp: { token: string; phoneId: string; template: string; lang: string; testTo: string; apiVersion: string };
   /** v0.64.0 On-Call link: APS_ONCALL_LINK (default on with Weekly Availability), APS_ONCALL_LINK_ACTOR (an Admin e-mail; default the first ADMIN_EMAILS), APS_ONCALL_LINK_MINUTES (default 5). */
   onCallLink: { enabled: boolean; actor: string; minutes: number };
   /** v0.65.0 Contact & Emergency Information (CONTACT_PROFILE=on). */
@@ -169,6 +172,20 @@ export function contactConfigFrom(env: NodeJS.ProcessEnv): import('./contact/ser
     otpDailyMax: intIn(env.OTP_DAILY_MAX, 5, 1, 20), placesKey: String(env.GOOGLE_PLACES_API_KEY || '').trim(), consentVersion: txt(env.CONTACT_CONSENT_VERSION, 'v1-2026-12').slice(0, 40),
     texts: { notice: txt(env.CONTACT_NOTICE_TEXT, DEFAULT_TEXTS.notice), address: txt(env.CONTACT_ADDRESS_TEXT, DEFAULT_TEXTS.address), emergency: txt(env.CONTACT_EMERGENCY_TEXT, DEFAULT_TEXTS.emergency),
       whatsappIn: txt(env.WHATSAPP_CONSENT_TEXT, DEFAULT_TEXTS.whatsappIn), whatsappOut: txt(env.WHATSAPP_OPT_OUT_TEXT, DEFAULT_TEXTS.whatsappOut) } };
+}
+/** v0.66.0: APS_WHATSAPP_ACCESS_TOKEN (also read as aps_whatsapp_access_token), APS_WHATSAPP_PHONE_NUMBER_ID, APS_WHATSAPP_TEMPLATE,
+ *  APS_WHATSAPP_TEMPLATE_LANG (en_US), APS_WHATSAPP_TEST_TO (+1…: every message goes ONLY to this number), APS_WHATSAPP_API_VERSION (v21.0). */
+export function whatsappConfigFrom(env: NodeJS.ProcessEnv) {
+  const t = (v: unknown) => String(v === undefined || v === null ? '' : v).trim();
+  const test = t(env.APS_WHATSAPP_TEST_TO).replace(/[^\d+]/g, '');
+  return {
+    token: t(env.APS_WHATSAPP_ACCESS_TOKEN || env.aps_whatsapp_access_token),
+    phoneId: /^\d{5,30}$/.test(t(env.APS_WHATSAPP_PHONE_NUMBER_ID)) ? t(env.APS_WHATSAPP_PHONE_NUMBER_ID) : '',
+    template: /^[a-z0-9_]{1,512}$/.test(t(env.APS_WHATSAPP_TEMPLATE)) ? t(env.APS_WHATSAPP_TEMPLATE) : '',
+    lang: /^[a-z]{2,3}(_[A-Z]{2})?$/.test(t(env.APS_WHATSAPP_TEMPLATE_LANG)) ? t(env.APS_WHATSAPP_TEMPLATE_LANG) : 'en_US',
+    testTo: /^\+\d{8,15}$/.test(test) ? test : '',
+    apiVersion: /^v\d{1,3}\.\d$/.test(t(env.APS_WHATSAPP_API_VERSION)) ? t(env.APS_WHATSAPP_API_VERSION) : 'v21.0',
+  };
 }
 const onOff = (v: unknown, dflt: boolean) => { const t = String(v === undefined ? '' : v).trim(); return t === '' ? dflt : /^(on|true|1|yes)$/i.test(t); };
 const intIn = (v: unknown, dflt: number, lo: number, hi: number) => { const t = String(v === undefined ? '' : v).trim(); const n = Math.floor(Number(t)); return t === '' || !isFinite(n) ? dflt : Math.min(hi, Math.max(lo, n)); };
@@ -323,6 +340,7 @@ export function loadConfig(envIn: NodeJS.ProcessEnv = process.env): AppConfig {
     onCallLink: { enabled: !/^(off|false|0|no)$/i.test(String(env.APS_ONCALL_LINK || '').trim()),
       actor: /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(String(env.APS_ONCALL_LINK_ACTOR || '').trim()) ? String(env.APS_ONCALL_LINK_ACTOR).trim().toLowerCase() : '',
       minutes: Math.min(60, Math.max(2, Math.floor(Number(env.APS_ONCALL_LINK_MINUTES) || 5))) },
+    whatsapp: whatsappConfigFrom(env),
     availabilityText: { enabled: !/^(off|false|0|no)$/i.test(String(env.APS_AVAILABILITY_TEXT || '').trim()),
       url: /^https:\/\/[^\s"'<>]+$/.test(String(env.APS_AVAILABILITY_TEXT_URL || '').trim()) ? String(env.APS_AVAILABILITY_TEXT_URL).trim() : 'https://www.namaps.org/dashboard' },
     navV2: /^(on|true|1|yes)$/i.test(String(env.NAV_V2 || '').trim()),
