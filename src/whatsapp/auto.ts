@@ -1,7 +1,7 @@
 /**
  * v0.67.0 SCHEDULED WhatsApp reminders (APS_WHATSAPP_AUTO, e.g. "THU 11:00" Eastern Time). At each slot the server sends the
  * Weekly Availability reminder to every teacher who has not answered and chose WhatsApp Opt In — the same rules as the Admin's
- * button (once per 20 h, test mode). Each slot runs once per week: the run is claimed in the audit (WHATSAPP_AUTO_RUN) first.
+ * button (once per 12 h, test mode). Each slot runs once per week: the run is claimed in the audit (WHATSAPP_AUTO_RUN) first.
  */
 import type { AppContext } from '../app/context';
 import { sendReminders, waOf } from '../api/endpoints/availText';

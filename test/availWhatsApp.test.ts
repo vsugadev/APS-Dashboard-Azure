@@ -1,5 +1,5 @@
 /** v0.66.0 — WhatsApp reminder (Availability Text Follow-up ▸ WhatsApp): the SERVER sends the approved template to the WhatsApp number
- *  in My Contact Information, Opt In only, in the person's scope, once per 20 h, test mode, the token never leaves the server. Data is fake. */
+ *  in My Contact Information, Opt In only, in the person's scope, once per 12 h, test mode, the token never leaves the server. Data is fake. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -56,7 +56,7 @@ test('settings: token read from either name, never a Code.gs setting; missing se
   assert.match(err(await x.reg.call(x.ctx, 'weeklyConfirmWhatsAppSend', [admin, ['priya_aps8001' + D]])), /not set up yet/);
 });
 
-test('send: Opt In only, masked numbers, template + parameters, audit, once per 20 h, BOD refused, test mode', async () => {
+test('send: Opt In only, masked numbers, template + parameters, audit, once per 12 h, BOD refused, test mode', async () => {
   const sent: any[] = []; const keep = waPost;
   setWaPost(async (url, init) => { sent.push({ url, init }); return { status: 200, json: async () => ({ messages: [{ id: 'wamid.ABC123' }] }) }; });
   try {
@@ -77,7 +77,7 @@ test('send: Opt In only, masked numbers, template + parameters, audit, once per 
     r = ok(await x.reg.call(x.ctx, 'weeklyConfirmTextList', [admin]));
     assert.equal(r.audit[0].action, 'WHATSAPP_SENT'); assert.match(r.audit[0].text, /to \+1 ••• 1234 · template aps_weekly_availability/); assert.ok(!JSON.stringify(r.audit).includes(TOKEN));
     const again = ok(await x.reg.call(x.ctx, 'weeklyConfirmWhatsAppSend', [admin, ['priya_aps8001' + D]]));
-    assert.equal(again.sent, 0); assert.match(again.results[0].detail, /last 20 hours/); assert.equal(sent.length, 1);
+    assert.equal(again.sent, 0); assert.match(again.results[0].detail, /last 12 hours/); assert.equal(sent.length, 1);
     assert.match(err(await x.reg.call(x.ctx, 'weeklyConfirmWhatsAppSend', [await x.as('bod@amchats.org', 'vcfo_amchsts_bod'), ['priya_aps8001' + D]])), /only Admin/);
     assert.match(err(await x.reg.call(x.ctx, 'weeklyConfirmWhatsAppSend', [await x.as('priya_aps8001' + D, 'teacher'), ['priya_aps8001' + D]])), /for Admins/);
     // test mode: only the test number gets it

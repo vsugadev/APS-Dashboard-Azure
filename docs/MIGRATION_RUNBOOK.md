@@ -367,6 +367,8 @@ These steps happen only after §3–5:
 
 **v0.56.3 + Apps Script r165 (2026-12-11) — Kahoot progress for every role; Kahoot name APSID_<attempt no.>.** New read `getKahootProgress` (Azure answers it from the workbook copy): student own; Teacher own classes; HM/VP Access their classes; Admin / Super Admin / BOD every class. Kahoot name APS1132_1, _2 … (every Continue is a numbered attempt; stars still once per new day). **Deploy:** Apps Script (replace `Code.gs`, `Dashboard.html` → New version; AzureBridge.gs unchanged since r164), then push Azure (healthz 0.56.3). Nothing to set.
 
+**v0.67.1 (2026-12-22, Azure only) — WhatsApp reminder repeat rule 12 h (was 20 h)**, so the APS schedule `APS_WHATSAPP_AUTO=TUE 18:00, WED 18:00, THU 11:00` sends all three (Wed 6 PM → Thu 11 AM is 17 h).
+
 **v0.67.0 (2026-12-22, Azure only) — scheduled WhatsApp reminders, ✅/❌ WhatsApp answers, Live Class Board.** (docs/WEEKLY_AVAILABILITY.md, docs/LIVE_CLASS_BOARD.md)
 - **Deploy:** push Azure (healthz 0.67.0). **Set (optional, each independent):** `APS_WHATSAPP_AUTO=THU 11:00`; for reply buttons: new Utility template with 2 Quick reply buttons, `APS_WHATSAPP_TEMPLATE` (new name), `APS_WHATSAPP_TEMPLATE_BUTTONS=on`, `APS_WHATSAPP_VERIFY_TOKEN`, `APS_WHATSAPP_APP_SECRET`, Meta webhook → `/webhooks/whatsapp` (field: messages). Live Class Board: nothing to set (e-mail needs `AZURE_MAIL`).
 

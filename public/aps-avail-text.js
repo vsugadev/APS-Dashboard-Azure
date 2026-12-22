@@ -190,7 +190,7 @@
   function waView(v) {
     var w = data.whatsapp || {}, all = data.usCa.concat(data.world);
     var info = el('div', 'background:#f6f1f2;border:1px solid ' + C.border + ';border-radius:8px;padding:8px 12px;font-size:13px;line-height:1.5;margin:0 0 10px;');
-    info.textContent = 'APS sends the approved WhatsApp reminder from the school\u2019s WhatsApp number to the number each teacher gave in 👤 My Contact Information — only teachers who chose WhatsApp Opt In. Numbers are shown masked. One reminder per teacher in 20 hours.';
+    info.textContent = 'APS sends the approved WhatsApp reminder from the school\u2019s WhatsApp number to the number each teacher gave in 👤 My Contact Information — only teachers who chose WhatsApp Opt In. Numbers are shown masked. One reminder per teacher in 12 hours.';
     v.appendChild(info);
     if (!w.contact) v.appendChild(el('div', 'background:#fff8e1;border:1px solid #f0c36d;border-radius:8px;padding:8px 12px;font-size:13px;margin:0 0 10px;', 'My Contact Information is switched off (CONTACT_PROFILE) — no WhatsApp numbers yet.'));
     if (!w.ready) v.appendChild(el('div', 'background:#fff8e1;border:1px solid #f0c36d;border-radius:8px;padding:8px 12px;font-size:13px;margin:0 0 10px;', 'WhatsApp sending is not set up yet — Azure setting(s) missing: ' + (w.missing || []).join(', ') + '.'));
@@ -198,7 +198,7 @@
       '⏰ Scheduled: ' + (w.auto && w.auto.length ? w.auto.join(', ') + ' ET (automatic, opted-in teachers who have not answered)' : 'off (APS_WHATSAPP_AUTO)') +
       ' · ✅/❌ reply buttons: ' + (w.buttons ? (w.webhook ? 'on — a teacher\u2019s tap is recorded on the Dashboard' : 'on, but the webhook is not set up (APS_WHATSAPP_VERIFY_TOKEN / APS_WHATSAPP_APP_SECRET)') : 'off (APS_WHATSAPP_TEMPLATE_BUTTONS)')));
     if (w.test) v.appendChild(el('div', 'background:#e3f2fd;border:1px solid #90caf9;border-radius:8px;padding:8px 12px;font-size:13px;margin:0 0 10px;', 'TEST MODE — every message goes only to ' + w.test + ' (APS_WHATSAPP_TEST_TO). Remove that setting to send to the teachers.'));
-    var ready = all.filter(function (t) { return t.wa && t.wa.state === 'ready' && !(t.wa.last && t.wa.last.ok && Date.now() - new Date(t.wa.last.at).getTime() < 20 * 3600000); });
+    var ready = all.filter(function (t) { return t.wa && t.wa.state === 'ready' && !(t.wa.last && t.wa.last.ok && Date.now() - new Date(t.wa.last.at).getTime() < 12 * 3600000); });
     var bar = el('div', 'display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 10px;');
     if (data.record && w.ready && ready.length) {
       var allB = btn('Send WhatsApp to all opted-in (' + ready.length + ')', 'go');

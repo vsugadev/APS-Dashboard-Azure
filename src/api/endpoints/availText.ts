@@ -21,7 +21,7 @@ type Who = { email: string; role: string };
 const VIEW = ['admin', 'superadmin', 'headmaster', BOD_ROLE], RECORD = ['admin', 'superadmin', 'headmaster'];
 const WAITING = ['PENDING', 'NEEDS_FOLLOW_UP'];
 export const TEXT_EVENTS: Record<string, string> = { sent: 'TEXT_SENT', skip: 'TEXT_SKIPPED', undo: 'TEXT_UNDONE' };
-const WA_SENT = 'WHATSAPP_SENT', WA_FAILED = 'WHATSAPP_FAILED', WA_AGAIN_MS = 20 * 3600_000;
+const WA_SENT = 'WHATSAPP_SENT', WA_FAILED = 'WHATSAPP_FAILED', WA_AGAIN_MS = 12 * 3600_000; // v0.67.1: 12 h (was 20) — Wed 6 PM → Thu 11 AM is 17 h
 const SKIP_REASONS = ['Already confirmed on the Dashboard', 'Contacted another way (call / message / e-mail)', 'Wrong or missing number', 'On leave / not teaching this week', 'Other'];
 const inFlight = new Set<string>();
 
@@ -165,7 +165,7 @@ export function registerAvailText(reg: Registry): void {
 }
 
 /** v0.66.0 / v0.67.0: the WhatsApp reminder to these teachers (Admin's button, or the schedule). Opt In only, waiting teachers only,
- *  once per 20 h; with APS_WHATSAPP_TEMPLATE_BUTTONS=on each message carries signed ✅ / ❌ answers (src/whatsapp/webhook.ts). */
+ *  once per 12 h; with APS_WHATSAPP_TEMPLATE_BUTTONS=on each message carries signed ✅ / ❌ answers (src/whatsapp/webhook.ts). */
 export async function sendReminders(ctx: AppContext, emails: string[], actor: { email: string; role: string }, nilai: string[] | null, source: string) {
   const p = svc(ctx), w = ctx.cfg.whatsapp, weekId = p.currentWeek();
   const { plan, rows } = await p.sync(weekId), week = weekShort(plan.label), plans = new Map(plan.teachers.map((t) => [t.email, t]));
@@ -176,7 +176,7 @@ export async function sendReminders(ctx: AppContext, emails: string[], actor: { 
     const r = rows.find((x) => x.email === email);
     if (!r || !inScope(nilai, r)) { out.push({ email, name: email, result: 'skipped', detail: 'Not one of your teachers this week.' }); continue; }
     if (WAITING.indexOf(r.status) < 0) { out.push({ email, name: r.name, result: 'skipped', detail: 'Already answered (' + r.label + ').' }); continue; }
-    if (p.now() - (recent.get(email) || 0) < WA_AGAIN_MS) { out.push({ email, name: r.name, result: 'skipped', detail: 'Already sent a WhatsApp reminder in the last 20 hours.' }); continue; }
+    if (p.now() - (recent.get(email) || 0) < WA_AGAIN_MS) { out.push({ email, name: r.name, result: 'skipped', detail: 'Already sent a WhatsApp reminder in the last 12 hours.' }); continue; }
     const wa = await waOf(ctx, email);
     if (wa.state !== 'ready') { out.push({ email, name: r.name, result: 'skipped', detail: wa.state === 'not_opted_in' ? 'Has not chosen WhatsApp Opt In.' : 'No WhatsApp number in My Contact Information.' }); continue; }
     const t = plans.get(email), classes = (t ? t.classes : []).filter((c) => !c.onLeave && c.status === 'pending').map((c) => shortClass(c.name));

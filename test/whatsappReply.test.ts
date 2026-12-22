@@ -85,6 +85,7 @@ test('reminder carries ✅ / ❌ buttons; a tap from the teacher\'s own number r
 });
 
 test('schedule: "THU 11:00" runs once per week at the slot (ET), opted-in waiting teachers only', async () => {
+  assert.deepEqual(waSlots('TUE 18:00, WED 6:00 PM, THU 11:00').map((x) => x.key), ['TUE 18:00', 'WED 18:00', 'THU 11:00'], 'the APS schedule');
   assert.deepEqual(waSlots('THU 11:00, fri 3:30 PM, bad'), [{ dow: 4, h: 11, m: 0, key: 'THU 11:00' }, { dow: 5, h: 15, m: 30, key: 'FRI 15:30' }]);
   const sent: any[] = [], keep = waPost;
   setWaPost(async (_u, init) => { sent.push(JSON.parse(init.body)); return { status: 200, json: async () => ({ messages: [{ id: 'wamid.S' + sent.length }] }) }; });

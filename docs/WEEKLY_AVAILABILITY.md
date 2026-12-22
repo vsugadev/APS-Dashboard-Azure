@@ -157,7 +157,7 @@ The e-mail goes only from saves made on the Azure dashboard. A save made on the 
 ## v0.66.0 — 💬 WhatsApp reminder (Azure only)
 Administration ▾ 📱 Availability Text Follow-up ▸ **💬 WhatsApp**. The SERVER sends an approved Meta WhatsApp template from the school's
 WhatsApp Business number to the WhatsApp number each teacher gave in 👤 My Contact Information — **only teachers who chose WhatsApp Opt In**.
-Numbers are shown masked (+1 ••• 1234). Admin / Super Admin / HM / VP (their Nilai) can send; BOD views. One reminder per teacher per 20 hours.
+Numbers are shown masked (+1 ••• 1234). Admin / Super Admin / HM / VP (their Nilai) can send; BOD views. One reminder per teacher per 12 hours.
 Every send / failure is in the Audit log (WHATSAPP_SENT / WHATSAPP_FAILED, masked number, template, Meta message id).
 
 Azure app settings:
@@ -177,7 +177,7 @@ Vanakkam {{1}}! Please confirm your class availability for this week ({{2}}) for
 
 ## v0.67.0 — scheduled reminders and ✅ / ❌ answers on WhatsApp (Azure only)
 **Scheduled reminders** — `APS_WHATSAPP_AUTO` = `THU 11:00` (Eastern Time; several: `THU 11:00, FRI 15:00`). At each slot the server sends the
-reminder to every teacher who has not answered and chose WhatsApp Opt In (same rules: once per 20 h, test mode). Each slot runs once a week
+reminder to every teacher who has not answered and chose WhatsApp Opt In (same rules: once per 12 h, test mode). Each slot runs once a week
 (claimed in the audit as WHATSAPP_AUTO_RUN; up to an hour late after a restart). Log: `[WhatsApp] scheduled reminder WK-… THU 11:00: N sent …`.
 
 **Reply buttons** — the template gets two Quick reply buttons; the teacher's tap is saved like their own click on the Dashboard
@@ -201,3 +201,5 @@ Azure settings:
 Meta app → WhatsApp → Configuration → **Webhook**: Callback URL `https://aps-dashboard-ap.azurewebsites.net/webhooks/whatsapp`, Verify token =
 `APS_WHATSAPP_VERIFY_TOKEN` → Verify and save → Webhook fields → **messages** → Subscribe. Every call is checked with the app secret
 (X-Hub-Signature-256); an unsigned call gets 401.
+
+**APS schedule (v0.67.1):** `APS_WHATSAPP_AUTO` = `TUE 18:00, WED 18:00, THU 11:00` — teachers whose availability is still Not Set (and chose WhatsApp Opt In); a teacher gets at most one reminder in 12 hours.
