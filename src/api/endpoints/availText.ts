@@ -15,6 +15,7 @@ import { requireSession, type AppContext } from '../../app/context';
 import { hmvpRows, hmvpScope, BOD_ROLE } from '../../auth/roles';
 import { normalizeEmail } from '../../lib/email';
 import { apsIdOf, type ParticipationService, type TeacherWeek } from '../../participation/service';
+import { whatsappMissing, maskNo, sendWhatsAppTemplate, signPayload } from '../../whatsapp/core';
 
 type Who = { email: string; role: string };
 const VIEW = ['admin', 'superadmin', 'headmaster', BOD_ROLE], RECORD = ['admin', 'superadmin', 'headmaster'];
@@ -65,39 +66,16 @@ export function textMessage(name: string, classes: string[], week: string, url: 
     'Login to APS Dashboard ' + url + '.\nThank you for all you do for our students!';
 }
 
-/* ───────── v0.66.0 WhatsApp (Meta WhatsApp Cloud API; server only) ───────── */
-type WaCfg = AppContext['cfg']['whatsapp'];
-export function whatsappMissing(w: WaCfg): string[] {
-  const m: string[] = [];
-  if (!w.token) m.push('APS_WHATSAPP_ACCESS_TOKEN'); if (!w.phoneId) m.push('APS_WHATSAPP_PHONE_NUMBER_ID'); if (!w.template) m.push('APS_WHATSAPP_TEMPLATE');
-  return m;
-}
-const maskNo = (e164: string) => { const d = String(e164 || '').replace(/\D/g, ''); return d.length > 4 ? '+' + d.slice(0, d.length > 11 ? d.length - 10 : 1) + ' ••• ' + d.slice(-4) : ''; };
-/** Template parameters may not hold new lines, tabs or more than 4 spaces in a row (Meta rule). */
-const waParam = (x: string) => String(x || '').replace(/[\r\n\t]+/g, ' ').replace(/ {2,}/g, ' ').trim().slice(0, 900) || '-';
+/* ───────── v0.66.0 WhatsApp (Meta WhatsApp Cloud API; server only — src/whatsapp/core.ts) ───────── */
+export { setWaPost, waPost, sendWhatsAppTemplate, whatsappMissing } from '../../whatsapp/core';
 /** Who can be reached on WhatsApp: the number and Opt In from the teacher's own Contact & Emergency Information. */
-async function waOf(ctx: AppContext, email: string): Promise<{ state: 'ready' | 'not_opted_in' | 'no_number' | 'no_profile'; to: string }> {
+export async function waOf(ctx: AppContext, email: string): Promise<{ state: 'ready' | 'not_opted_in' | 'no_number' | 'no_profile'; to: string }> {
   if (!ctx.contact) return { state: 'no_profile', to: '' };
   const row = await ctx.contact.d.store.get(email); if (!row) return { state: 'no_profile', to: '' };
   const { p } = await ctx.contact.load(email), to = p.whatsapp && p.whatsapp.number ? String(p.whatsapp.number) : '';
   if (!to) return { state: 'no_number', to: '' };
   return { state: p.whatsappOptIn === 'OPTED_IN' ? 'ready' : 'not_opted_in', to };
 }
-export let waPost: (url: string, init: { method: string; headers: Record<string, string>; body: string }) => Promise<{ status: number; json(): Promise<any> }> =
-  (u, i) => fetch(u, i) as unknown as Promise<{ status: number; json(): Promise<any> }>;
-export function setWaPost(f: typeof waPost): void { waPost = f; }
-/** One template message. Returns Meta's message id, or throws with Meta's reason (never the token). */
-export async function sendWhatsAppTemplate(w: WaCfg, to: string, params: string[]): Promise<string> {
-  const body = { messaging_product: 'whatsapp', to: to.replace(/\D/g, ''), type: 'template',
-    template: { name: w.template, language: { code: w.lang }, components: [{ type: 'body', parameters: params.map((t) => ({ type: 'text', text: waParam(t) })) }] } };
-  const r = await waPost('https://graph.facebook.com/' + w.apiVersion + '/' + w.phoneId + '/messages',
-    { method: 'POST', headers: { Authorization: 'Bearer ' + w.token, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  let j: any = {}; try { j = await r.json(); } catch { j = {}; }
-  if (r.status >= 200 && r.status < 300 && j && j.messages && j.messages[0] && j.messages[0].id) return String(j.messages[0].id);
-  const e = (j && j.error) || {};
-  throw new Error(('WhatsApp refused (' + r.status + (e.code ? ', code ' + e.code : '') + '): ' + String(e.message || e.error_user_msg || 'no reason given')).replace(/Bearer\s+\S+/g, 'Bearer •••').slice(0, 240));
-}
-
 export function registerAvailText(reg: Registry): void {
   reg.register('weeklyConfirmTextAccess', async (ctx, [token]) => {
     if (!ctx.participation || !ctx.cfg.availabilityText.enabled) return { view: false, record: false };
@@ -134,7 +112,8 @@ export function registerAvailText(reg: Registry): void {
     });
     return {
       weekId, weekLabel: plan.label, week, deadline: p.schedule(weekId).deadline.toISOString(), scopeLabel: a.label, record: a.record,
-      whatsapp: { ready: !whatsappMissing(ctx.cfg.whatsapp).length, missing: whatsappMissing(ctx.cfg.whatsapp), test: ctx.cfg.whatsapp.testTo ? maskNo(ctx.cfg.whatsapp.testTo) : '', contact: !!ctx.contact, template: ctx.cfg.whatsapp.template },
+      whatsapp: { ready: !whatsappMissing(ctx.cfg.whatsapp).length, missing: whatsappMissing(ctx.cfg.whatsapp), test: ctx.cfg.whatsapp.testTo ? maskNo(ctx.cfg.whatsapp.testTo) : '', contact: !!ctx.contact, template: ctx.cfg.whatsapp.template,
+        auto: ctx.cfg.whatsapp.auto.map((x) => x.key), buttons: ctx.cfg.whatsapp.buttons, webhook: !!(ctx.cfg.whatsapp.verifyToken && ctx.cfg.whatsapp.appSecret) },
       usCa: list.filter((x) => isUsCa(x.phone)), world: list.filter((x) => !isUsCa(x.phone)),
       audit: events.filter((e) => emails.has(e.teacher)).slice(0, 300).map((e) => ({ at: e.at, teacher: e.teacher, apsId: apsIdOf(e.teacher), action: e.event, by: e.actor, role: e.actorRole, text: e.reason })),
     };
@@ -181,35 +160,41 @@ export function registerAvailText(reg: Registry): void {
     const emails = Array.from(new Set((Array.isArray(emailsIn) ? emailsIn : [emailsIn]).map(normalizeEmail).filter(Boolean))).slice(0, 60);
     if (!emails.length) throw new Error('Choose at least one teacher.');
     const key = 'wa|' + normalizeEmail(s.email); if (inFlight.has(key)) throw new Error('Already sending — please wait.'); inFlight.add(key);
-    try {
-      const { plan, rows } = await p.sync(weekId), week = weekShort(plan.label), plans = new Map(plan.teachers.map((t) => [t.email, t]));
-      const recent = new Map<string, number>();
-      for (const e of await p.d.store.events({ weekId, limit: 1000 })) if (e.event === WA_SENT) recent.set(e.teacher, Math.max(recent.get(e.teacher) || 0, Date.parse(e.at)));
-      const out: { email: string; name: string; result: string; detail: string }[] = [];
-      for (const email of emails) {
-        const r = rows.find((x) => x.email === email);
-        if (!r || !inScope(a.nilai, r)) { out.push({ email, name: email, result: 'skipped', detail: 'Not one of your teachers this week.' }); continue; }
-        if (WAITING.indexOf(r.status) < 0) { out.push({ email, name: r.name, result: 'skipped', detail: 'Already answered (' + r.label + ').' }); continue; }
-        if (p.now() - (recent.get(email) || 0) < WA_AGAIN_MS) { out.push({ email, name: r.name, result: 'skipped', detail: 'Already sent a WhatsApp reminder in the last 20 hours.' }); continue; }
-        const wa = await waOf(ctx, email);
-        if (wa.state !== 'ready') { out.push({ email, name: r.name, result: 'skipped', detail: wa.state === 'not_opted_in' ? 'Has not chosen WhatsApp Opt In.' : 'No WhatsApp number in My Contact Information.' }); continue; }
-        const t = plans.get(email), classes = (t ? t.classes : []).filter((c) => !c.onLeave && c.status === 'pending').map((c) => shortClass(c.name));
-        const to = w.testTo || wa.to;
-        try {
-          const id = await sendWhatsAppTemplate(w, to, [r.name, week, join(classes) || 'your classes']);
-          await p.d.store.addEvent(p.event({ teacher: email, weekId, event: WA_SENT, prevStatus: r.status, newStatus: r.status, actor: normalizeEmail(s.email), actorRole: s.role,
-            source: 'WhatsApp follow-up', reminderType: 'WHATSAPP', reason: (w.testTo ? 'TEST to ' + maskNo(to) + ' (for ' + maskNo(wa.to) + ')' : 'to ' + maskNo(to)) + ' · template ' + w.template + ' · ' + id.slice(-12) }));
-          recent.set(email, p.now());
-          out.push({ email, name: r.name, result: 'sent', detail: w.testTo ? 'Test mode — sent to ' + maskNo(to) : 'Sent to ' + maskNo(to) });
-        } catch (e) {
-          const why = String((e as Error).message || e).slice(0, 240);
-          await p.d.store.addEvent(p.event({ teacher: email, weekId, event: WA_FAILED, prevStatus: r.status, newStatus: r.status, actor: normalizeEmail(s.email), actorRole: s.role,
-            source: 'WhatsApp follow-up', reminderType: 'WHATSAPP', reason: 'to ' + maskNo(to) + ' · ' + why }));
-          out.push({ email, name: r.name, result: 'failed', detail: why });
-        }
-        await new Promise((res) => setTimeout(res, 150)); // gentle on Meta's rate limits
-      }
-      return { results: out, sent: out.filter((x) => x.result === 'sent').length, failed: out.filter((x) => x.result === 'failed').length, test: !!w.testTo };
-    } finally { inFlight.delete(key); }
+    try { return await sendReminders(ctx, emails, { email: normalizeEmail(s.email), role: s.role }, a.nilai, 'WhatsApp follow-up'); } finally { inFlight.delete(key); }
   });
+}
+
+/** v0.66.0 / v0.67.0: the WhatsApp reminder to these teachers (Admin's button, or the schedule). Opt In only, waiting teachers only,
+ *  once per 20 h; with APS_WHATSAPP_TEMPLATE_BUTTONS=on each message carries signed ✅ / ❌ answers (src/whatsapp/webhook.ts). */
+export async function sendReminders(ctx: AppContext, emails: string[], actor: { email: string; role: string }, nilai: string[] | null, source: string) {
+  const p = svc(ctx), w = ctx.cfg.whatsapp, weekId = p.currentWeek();
+  const { plan, rows } = await p.sync(weekId), week = weekShort(plan.label), plans = new Map(plan.teachers.map((t) => [t.email, t]));
+  const recent = new Map<string, number>();
+  for (const e of await p.d.store.events({ weekId, limit: 1000 })) if (e.event === WA_SENT) recent.set(e.teacher, Math.max(recent.get(e.teacher) || 0, Date.parse(e.at)));
+  const out: { email: string; name: string; result: string; detail: string }[] = [];
+  for (const email of emails) {
+    const r = rows.find((x) => x.email === email);
+    if (!r || !inScope(nilai, r)) { out.push({ email, name: email, result: 'skipped', detail: 'Not one of your teachers this week.' }); continue; }
+    if (WAITING.indexOf(r.status) < 0) { out.push({ email, name: r.name, result: 'skipped', detail: 'Already answered (' + r.label + ').' }); continue; }
+    if (p.now() - (recent.get(email) || 0) < WA_AGAIN_MS) { out.push({ email, name: r.name, result: 'skipped', detail: 'Already sent a WhatsApp reminder in the last 20 hours.' }); continue; }
+    const wa = await waOf(ctx, email);
+    if (wa.state !== 'ready') { out.push({ email, name: r.name, result: 'skipped', detail: wa.state === 'not_opted_in' ? 'Has not chosen WhatsApp Opt In.' : 'No WhatsApp number in My Contact Information.' }); continue; }
+    const t = plans.get(email), classes = (t ? t.classes : []).filter((c) => !c.onLeave && c.status === 'pending').map((c) => shortClass(c.name));
+    const to = w.testTo || wa.to;
+    const buttons = w.buttons ? [signPayload(w, 'A', weekId, email), signPayload(w, 'N', weekId, email)] : [];
+    try {
+      const id = await sendWhatsAppTemplate(w, to, [r.name, week, join(classes) || 'your classes'], buttons);
+      await p.d.store.addEvent(p.event({ teacher: email, weekId, event: WA_SENT, prevStatus: r.status, newStatus: r.status, actor: actor.email, actorRole: actor.role,
+        source, reminderType: 'WHATSAPP', reason: (w.testTo ? 'TEST to ' + maskNo(to) + ' (for ' + maskNo(wa.to) + ')' : 'to ' + maskNo(to)) + ' · template ' + w.template + ' · ' + id.slice(-12) }));
+      recent.set(email, p.now());
+      out.push({ email, name: r.name, result: 'sent', detail: w.testTo ? 'Test mode — sent to ' + maskNo(to) : 'Sent to ' + maskNo(to) });
+    } catch (e) {
+      const why = String((e as Error).message || e).slice(0, 240);
+      await p.d.store.addEvent(p.event({ teacher: email, weekId, event: WA_FAILED, prevStatus: r.status, newStatus: r.status, actor: actor.email, actorRole: actor.role,
+        source, reminderType: 'WHATSAPP', reason: 'to ' + maskNo(to) + ' · ' + why }));
+      out.push({ email, name: r.name, result: 'failed', detail: why });
+    }
+    await new Promise((res) => setTimeout(res, 150)); // gentle on Meta's rate limits
+  }
+  return { results: out, sent: out.filter((x) => x.result === 'sent').length, failed: out.filter((x) => x.result === 'failed').length, test: !!w.testTo };
 }

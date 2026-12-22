@@ -18,7 +18,11 @@ import { googleDirectory } from './workspace/google';
 import { zohoStudentIndex } from './workspace/zoho';
 import { registerWeeklyConfirm } from './api/endpoints/weeklyConfirm';
 import { registerAvailText } from './api/endpoints/availText';
+import { registerLiveBoard } from './api/endpoints/liveBoard';
 import { registerContact } from './api/endpoints/contact';
+import { webhookSignatureOk } from './whatsapp/core';
+import { whatsappWebhook } from './whatsapp/webhook';
+import { WhatsAppAuto } from './whatsapp/auto';
 import { ContactService } from './contact/service';
 import { MemoryContactStore, MssqlContactStore } from './contact/store';
 import { ParticipationService } from './participation/service';
@@ -115,6 +119,7 @@ export function buildRegistry(fetchImpl?: FetchLike): Registry {
   registerWeeklyConfirm(reg); // v0.59.0: Weekly Availability Participation & Confirmation
   registerAvailText(reg); // v0.63.0: Availability Text Follow-up (Administration ▾)
   registerContact(reg); // v0.65.0: Contact & Emergency Information
+  registerLiveBoard(reg); // v0.67.0: Live Class Board (Classes & Teaching ▾)
   registerSmoke(reg); // v0.47.0: go-live smoke test (Admin)
   registerCommunity(reg); // v0.49.0: Community & Culture card
   registerStudentSummary(reg); // v0.52.0: one student's grades + attendance for Ask Suga (staff)
@@ -209,6 +214,21 @@ export function createApp(ctx: AppContext, page: DashboardPage | null, reg: Regi
     next();
   });
 
+  // v0.67.0 WhatsApp webhook (Meta → Azure): GET = Meta's one-time check (APS_WHATSAPP_VERIFY_TOKEN); POST = signed events
+  // (X-Hub-Signature-256 with APS_WHATSAPP_APP_SECRET, checked on the raw body before anything is read). Teachers' ✅ / ❌ answers.
+  app.get('/webhooks/whatsapp', (req: Request, res: Response) => {
+    const w = ctx.cfg.whatsapp, q = req.query as Record<string, unknown>;
+    if (w.verifyToken && q['hub.mode'] === 'subscribe' && String(q['hub.verify_token'] || '') === w.verifyToken) { res.type('text/plain').send(String(q['hub.challenge'] || '').slice(0, 200)); return; }
+    res.sendStatus(403);
+  });
+  app.post('/webhooks/whatsapp', express.raw({ type: '*/*', limit: '1mb' }), (req: Request, res: Response) => {
+    const w = ctx.cfg.whatsapp;
+    if (!webhookSignatureOk(w.appSecret, req.body as Buffer, req.get('x-hub-signature-256'))) { res.sendStatus(401); return; }
+    res.sendStatus(200); // Meta wants a quick answer; the work happens after
+    let body: unknown = null; try { body = JSON.parse((req.body as Buffer).toString('utf8')); } catch { return; }
+    void whatsappWebhook(ctx, reg, body).catch((e) => console.warn('[WhatsApp] webhook failed: ' + String((e as Error).message || e).slice(0, 160)));
+  });
+
   // v0.17.1: the running version, so a wrong deployment is seen at once (https://<app>/healthz)
   app.get('/healthz', (_req, res) => { res.setHeader('Cache-Control', 'no-store'); res.json({ ok: true, phase: 1, version: APP_VERSION, contact: !!ctx.contact }); }); // v0.65.1: contact = Contact & Emergency Information is on (no values)
   // v0.49.1: Community & Culture pictures served from the code (src/community/art.ts) — before the static folder, so an old
@@ -260,7 +280,7 @@ export function createApp(ctx: AppContext, page: DashboardPage | null, reg: Regi
     res.setHeader('Cache-Control', 'no-store');
     const parallel = ctx.cfg.parallelRunOn ? { officialUrl: ctx.cfg.parallelRunOfficialUrl || ctx.cfg.appsScriptBridgeUrl }
       : ctx.cfg.reportProblems ? { officialUrl: '', mode: 'live' as const } : null; // v0.25.2: live "Report a problem"
-    res.type('html').send(page.render({ authUrl, ...boot, ticket, parallel, suga: sugaReady(ctx), attSql: !!ctx.attSql, transcript: !!ctx.transcript, workspace: !!ctx.workspace, weeklyConfirm: !!ctx.participation, availText: !!ctx.participation && ctx.cfg.availabilityText.enabled, contact: !!ctx.contact, nav: ctx.cfg.navV2, assetTag: APP_VERSION, lang: !!ctx.cfg.langToggle, community: !!ctx.community, processing: ctx.cfg.globalProcessing ? { portrait: ctx.cfg.processingPortraitUrl } : null, errors: ctx.cfg.errorNotices, header: (ctx.cfg.headerV2 || ctx.cfg.onlineNow) ? { hero: ctx.cfg.headerV2, online: ctx.cfg.onlineNow } : null, smoke: ctx.cfg.smokeAccounts.length > 0 })); // v0.38.0: chat panel script; v0.40.0: attendance SQL panel
+    res.type('html').send(page.render({ authUrl, ...boot, ticket, parallel, suga: sugaReady(ctx), attSql: !!ctx.attSql, transcript: !!ctx.transcript, workspace: !!ctx.workspace, weeklyConfirm: !!ctx.participation, availText: !!ctx.participation && ctx.cfg.availabilityText.enabled, contact: !!ctx.contact, liveBoard: true, nav: ctx.cfg.navV2, assetTag: APP_VERSION, lang: !!ctx.cfg.langToggle, community: !!ctx.community, processing: ctx.cfg.globalProcessing ? { portrait: ctx.cfg.processingPortraitUrl } : null, errors: ctx.cfg.errorNotices, header: (ctx.cfg.headerV2 || ctx.cfg.onlineNow) ? { hero: ctx.cfg.headerV2, online: ctx.cfg.onlineNow } : null, smoke: ctx.cfg.smokeAccounts.length > 0 })); // v0.38.0: chat panel script; v0.40.0: attendance SQL panel
   };
 
   app.get('/', async (req, res) => {
@@ -466,6 +486,7 @@ if (require.main === module) {
       }
       console.log('[WeeklyConfirm] Weekly Availability on' + (db ? '' : ' (records in memory — no Azure SQL)') + ' — e-mails ' + (cfg.availability.reminders ? (p.d.mail ? 'ON (' + cfg.availability.open + ' / ' + cfg.availability.friendly + ' / ' + cfg.availability.final + ', deadline ' + cfg.availability.deadline + ' ET; skipped while Apps Script APS_AVAIL_REMINDER_ENABLED is true)' : 'off (AZURE_MAIL)') : 'off (APS_AVAILABILITY_REMINDER_ENABLED)') + '.');
     }
+    if (ctx.participation && cfg.whatsapp.auto.length) new WhatsAppAuto(ctx).start(); // v0.67.0 scheduled WhatsApp reminders (APS_WHATSAPP_AUTO)
     if (cfg.contactProfile.enabled) { // v0.65.0 Contact & Emergency Information (CONTACT_PROFILE=on): own profile, e-mail code, Google address suggestions, soft gate
       const db = ctx.data instanceof DbBackedDataSource ? ctx.data : null;
       ctx.contact = new ContactService({ cfg: cfg.contactProfile, store: db ? new MssqlContactStore(() => (db.storeRef() as unknown as MssqlSheetStore).connectPool()) : new MemoryContactStore(),

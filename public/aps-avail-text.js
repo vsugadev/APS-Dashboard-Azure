@@ -194,6 +194,9 @@
     v.appendChild(info);
     if (!w.contact) v.appendChild(el('div', 'background:#fff8e1;border:1px solid #f0c36d;border-radius:8px;padding:8px 12px;font-size:13px;margin:0 0 10px;', 'My Contact Information is switched off (CONTACT_PROFILE) — no WhatsApp numbers yet.'));
     if (!w.ready) v.appendChild(el('div', 'background:#fff8e1;border:1px solid #f0c36d;border-radius:8px;padding:8px 12px;font-size:13px;margin:0 0 10px;', 'WhatsApp sending is not set up yet — Azure setting(s) missing: ' + (w.missing || []).join(', ') + '.'));
+    v.appendChild(el('div', 'font-size:13px;color:' + C.muted + ';margin:0 0 10px;line-height:1.5;',
+      '⏰ Scheduled: ' + (w.auto && w.auto.length ? w.auto.join(', ') + ' ET (automatic, opted-in teachers who have not answered)' : 'off (APS_WHATSAPP_AUTO)') +
+      ' · ✅/❌ reply buttons: ' + (w.buttons ? (w.webhook ? 'on — a teacher\u2019s tap is recorded on the Dashboard' : 'on, but the webhook is not set up (APS_WHATSAPP_VERIFY_TOKEN / APS_WHATSAPP_APP_SECRET)') : 'off (APS_WHATSAPP_TEMPLATE_BUTTONS)')));
     if (w.test) v.appendChild(el('div', 'background:#e3f2fd;border:1px solid #90caf9;border-radius:8px;padding:8px 12px;font-size:13px;margin:0 0 10px;', 'TEST MODE — every message goes only to ' + w.test + ' (APS_WHATSAPP_TEST_TO). Remove that setting to send to the teachers.'));
     var ready = all.filter(function (t) { return t.wa && t.wa.state === 'ready' && !(t.wa.last && t.wa.last.ok && Date.now() - new Date(t.wa.last.at).getTime() < 20 * 3600000); });
     var bar = el('div', 'display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 10px;');
@@ -242,7 +245,7 @@
     ['When', 'Teacher', 'Action', 'By', 'Number · message / note'].forEach(function (h) { hr.appendChild(el('th', 'padding:7px;border-bottom:1px solid ' + C.border + ';white-space:nowrap;', h)); });
     t.appendChild(hr);
     if (!data.audit.length) { var tr0 = el('tr'), td0 = el('td', 'padding:14px;color:' + C.muted + ';', 'Nothing recorded yet this week.'); td0.colSpan = 5; tr0.appendChild(td0); t.appendChild(tr0); }
-    var label = { TEXT_SENT: 'Marked sent (Google Voice)', TEXT_SKIPPED: 'Skipped', TEXT_UNDONE: 'Undone', WHATSAPP_SENT: 'WhatsApp sent (by APS)', WHATSAPP_FAILED: 'WhatsApp failed' };
+    var label = { TEXT_SENT: 'Marked sent (Google Voice)', TEXT_SKIPPED: 'Skipped', TEXT_UNDONE: 'Undone', WHATSAPP_SENT: 'WhatsApp sent (by APS)', WHATSAPP_FAILED: 'WhatsApp failed', WHATSAPP_NOT_AVAILABLE: '❌ Not available (WhatsApp reply)' };
     data.audit.forEach(function (a) {
       var tr = el('tr', 'border-bottom:1px solid #f0f0f0;vertical-align:top;');
       tr.appendChild(el('td', 'padding:6px 7px;white-space:nowrap;', when(a.at)));

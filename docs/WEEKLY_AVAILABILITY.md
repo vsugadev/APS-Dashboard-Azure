@@ -174,3 +174,30 @@ Template to submit in WhatsApp Manager (category **Utility**, language English (
 Vanakkam {{1}}! Please confirm your class availability for this week ({{2}}) for {{3}}. Login to APS Dashboard https://www.namaps.org/dashboard. Thank you for all you do for our students!
 ```
 {{1}} teacher name · {{2}} week (Dec 17–19) · {{3}} classes not yet answered (NILAI 3 - CC (Fri 7:30 PM ET)).
+
+## v0.67.0 — scheduled reminders and ✅ / ❌ answers on WhatsApp (Azure only)
+**Scheduled reminders** — `APS_WHATSAPP_AUTO` = `THU 11:00` (Eastern Time; several: `THU 11:00, FRI 15:00`). At each slot the server sends the
+reminder to every teacher who has not answered and chose WhatsApp Opt In (same rules: once per 20 h, test mode). Each slot runs once a week
+(claimed in the audit as WHATSAPP_AUTO_RUN; up to an hour late after a restart). Log: `[WhatsApp] scheduled reminder WK-… THU 11:00: N sent …`.
+
+**Reply buttons** — the template gets two Quick reply buttons; the teacher's tap is saved like their own click on the Dashboard
+(Available → confirmed; Not available → Need HM Support, so the HM / VP e-mail and the On-Call link run as usual), and WhatsApp replies
+"Recorded …" (free — inside the 24 h after the teacher's tap). Each button carries a signed code for that teacher and week; the tap must come
+from the teacher's own WhatsApp number (My Contact Information) or the test number.
+
+Template (category **Utility**, English), body as before, plus **Buttons → Quick reply**, in this order:
+1. `✅ Available`
+2. `❌ Not available`
+
+Azure settings:
+| Setting | Value |
+|---|---|
+| `APS_WHATSAPP_TEMPLATE` | the new template name (e.g. `aps_weekly_availability_v4`) |
+| `APS_WHATSAPP_TEMPLATE_BUTTONS` | `on` — only when the template HAS the two buttons |
+| `APS_WHATSAPP_VERIFY_TOKEN` | any long random text you choose (typed again in Meta) |
+| `APS_WHATSAPP_APP_SECRET` | Meta app → App settings → Basic → **App secret** (Key Vault recommended) |
+| `APS_WHATSAPP_AUTO` | `THU 11:00` (empty = no schedule) |
+
+Meta app → WhatsApp → Configuration → **Webhook**: Callback URL `https://aps-dashboard-ap.azurewebsites.net/webhooks/whatsapp`, Verify token =
+`APS_WHATSAPP_VERIFY_TOKEN` → Verify and save → Webhook fields → **messages** → Subscribe. Every call is checked with the app secret
+(X-Hub-Signature-256); an unsigned call gets 401.

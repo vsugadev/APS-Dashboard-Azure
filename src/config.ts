@@ -100,7 +100,8 @@ export interface AppConfig {
   availabilityText: { enabled: boolean; url: string };
   /** v0.66.0 WhatsApp reminder (Availability Text Follow-up ▸ WhatsApp): Meta WhatsApp Cloud API, sent by the SERVER only. The token is
    *  read from the app setting and kept in memory — never sent to a browser, never logged. */
-  whatsapp: { token: string; phoneId: string; template: string; lang: string; testTo: string; apiVersion: string };
+  whatsapp: { token: string; phoneId: string; template: string; lang: string; testTo: string; apiVersion: string;
+    /** v0.67.0 */ buttons: boolean; auto: { dow: number; h: number; m: number; key: string }[]; verifyToken: string; appSecret: string };
   /** v0.64.0 On-Call link: APS_ONCALL_LINK (default on with Weekly Availability), APS_ONCALL_LINK_ACTOR (an Admin e-mail; default the first ADMIN_EMAILS), APS_ONCALL_LINK_MINUTES (default 5). */
   onCallLink: { enabled: boolean; actor: string; minutes: number };
   /** v0.65.0 Contact & Emergency Information (CONTACT_PROFILE=on). */
@@ -175,6 +176,20 @@ export function contactConfigFrom(env: NodeJS.ProcessEnv): import('./contact/ser
 }
 /** v0.66.0: APS_WHATSAPP_ACCESS_TOKEN (also read as aps_whatsapp_access_token), APS_WHATSAPP_PHONE_NUMBER_ID, APS_WHATSAPP_TEMPLATE,
  *  APS_WHATSAPP_TEMPLATE_LANG (en_US), APS_WHATSAPP_TEST_TO (+1…: every message goes ONLY to this number), APS_WHATSAPP_API_VERSION (v21.0). */
+const DOWS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+/** "THU 11:00, FRI 3:00 PM" → slots (Eastern Time). Bad parts are left out. */
+export function waSlots(raw: string): { dow: number; h: number; m: number; key: string }[] {
+  const out: { dow: number; h: number; m: number; key: string }[] = [];
+  for (const part of String(raw || '').split(/[,;]+/)) {
+    const x = /^\s*(SUN|MON|TUE|WED|THU|FRI|SAT)[A-Z]*\s+(\d{1,2})(?::(\d{2}))?\s*(AM|PM)?\s*$/i.exec(part); if (!x) continue;
+    let h = Number(x[2]); const m = Number(x[3] || 0), ap = (x[4] || '').toUpperCase();
+    if (ap === 'PM' && h < 12) h += 12; if (ap === 'AM' && h === 12) h = 0;
+    if (h > 23 || m > 59) continue;
+    const dow = DOWS.indexOf(x[1].slice(0, 3).toUpperCase());
+    out.push({ dow, h, m, key: DOWS[dow] + ' ' + String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') });
+  }
+  return out.slice(0, 6);
+}
 export function whatsappConfigFrom(env: NodeJS.ProcessEnv) {
   const t = (v: unknown) => String(v === undefined || v === null ? '' : v).trim();
   const test = t(env.APS_WHATSAPP_TEST_TO).replace(/[^\d+]/g, '');
@@ -185,6 +200,13 @@ export function whatsappConfigFrom(env: NodeJS.ProcessEnv) {
     lang: /^[a-z]{2,3}(_[A-Z]{2})?$/.test(t(env.APS_WHATSAPP_TEMPLATE_LANG)) ? t(env.APS_WHATSAPP_TEMPLATE_LANG) : 'en_US',
     testTo: /^\+\d{8,15}$/.test(test) ? test : '',
     apiVersion: /^v\d{1,3}\.\d$/.test(t(env.APS_WHATSAPP_API_VERSION)) ? t(env.APS_WHATSAPP_API_VERSION) : 'v21.0',
+    // v0.67.0: the template has two quick-reply buttons (✅ Available / ❌ Not available) — the answer comes back through the webhook
+    buttons: /^(on|true|1|yes)$/i.test(t(env.APS_WHATSAPP_TEMPLATE_BUTTONS)),
+    // v0.67.0: scheduled reminders, e.g. "THU 11:00" or "THU 11:00, FRI 15:00" (Eastern Time); empty = off
+    auto: waSlots(t(env.APS_WHATSAPP_AUTO)),
+    // v0.67.0 webhook (Meta → Azure): the verify token you type in Meta, and the Meta app secret that signs every call
+    verifyToken: t(env.APS_WHATSAPP_VERIFY_TOKEN || env.aps_whatsapp_verify_token),
+    appSecret: t(env.APS_WHATSAPP_APP_SECRET || env.aps_whatsapp_app_secret),
   };
 }
 const onOff = (v: unknown, dflt: boolean) => { const t = String(v === undefined ? '' : v).trim(); return t === '' ? dflt : /^(on|true|1|yes)$/i.test(t); };

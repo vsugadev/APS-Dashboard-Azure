@@ -21,7 +21,7 @@
   var CLASSES_SUBS = [['subTabClasses', 'Google Classroom'], ['tabTeacherAvail', 'Teacher Availability Report'], ['subTabCoverage', 'Temporary Class Coverage'],
     ['subTabCoverageTracking', 'Class Coverage Tracking'], ['subTabTempTeacher', 'Temp Teacher']];
   var GROUPS = [
-    { key: 'classes', label: 'Classes & Teaching', items: [['tabClasses', 'Classes', CLASSES_SUBS], ['tabAssignClassroom', 'Assign Classroom'], ['tabSpecialClasses', 'Special Classes']] },
+    { key: 'classes', label: 'Classes & Teaching', items: [['tabClasses', 'Classes', CLASSES_SUBS], ['tabLiveBoard', 'Live Class Board'], ['tabAssignClassroom', 'Assign Classroom'], ['tabSpecialClasses', 'Special Classes']] },
     { key: 'students', label: 'Students', items: [['tabAttendance', 'Attendance'], ['tabTranscript', 'Student Transcript'], ['rl-tab', 'Letters'], ['tabExamination', 'Examination'], ['tabTamilThadam', 'Tamil Thadam']] },
     { key: 'teachers', label: 'Teachers & Volunteers', items: [['tabTeacherMgmt', 'Volunteer/Teacher Management'], ['tabWeeklyConfirm', 'Weekly Availability'], ['tabApplyLeave', 'Apply Leave']] },
     { key: 'learning', label: 'Learning', items: [['tabAssignMon', 'Assignment Monitoring'], ['tabKahoot', 'Kahoot Games'], ['tabKb', 'Knowledge Base – Videos']] },
