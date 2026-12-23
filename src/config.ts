@@ -101,7 +101,7 @@ export interface AppConfig {
   /** v0.66.0 WhatsApp reminder (Availability Text Follow-up ▸ WhatsApp): Meta WhatsApp Cloud API, sent by the SERVER only. The token is
    *  read from the app setting and kept in memory — never sent to a browser, never logged. */
   whatsapp: { token: string; phoneId: string; template: string; lang: string; testTo: string; apiVersion: string;
-    /** v0.67.0 */ buttons: boolean; auto: { dow: number; h: number; m: number; key: string }[]; verifyToken: string; appSecret: string };
+    /** v0.67.0 */ buttons: boolean; /** v0.67.2 Authentication template for WhatsApp number codes */ otpTemplate: string; auto: { dow: number; h: number; m: number; key: string }[]; verifyToken: string; appSecret: string };
   /** v0.64.0 On-Call link: APS_ONCALL_LINK (default on with Weekly Availability), APS_ONCALL_LINK_ACTOR (an Admin e-mail; default the first ADMIN_EMAILS), APS_ONCALL_LINK_MINUTES (default 5). */
   onCallLink: { enabled: boolean; actor: string; minutes: number };
   /** v0.65.0 Contact & Emergency Information (CONTACT_PROFILE=on). */
@@ -202,6 +202,8 @@ export function whatsappConfigFrom(env: NodeJS.ProcessEnv) {
     apiVersion: /^v\d{1,3}\.\d$/.test(t(env.APS_WHATSAPP_API_VERSION)) ? t(env.APS_WHATSAPP_API_VERSION) : 'v21.0',
     // v0.67.0: the template has two quick-reply buttons (✅ Available / ❌ Not available) — the answer comes back through the webhook
     buttons: /^(on|true|1|yes)$/i.test(t(env.APS_WHATSAPP_TEMPLATE_BUTTONS)),
+    // v0.67.2: approved AUTHENTICATION template (Meta's one-time-password type, with a Copy code button) for verifying WhatsApp numbers
+    otpTemplate: /^[a-z0-9_]{1,512}$/.test(t(env.APS_WHATSAPP_OTP_TEMPLATE)) ? t(env.APS_WHATSAPP_OTP_TEMPLATE) : '',
     // v0.67.0: scheduled reminders, e.g. "THU 11:00" or "THU 11:00, FRI 15:00" (Eastern Time); empty = off
     auto: waSlots(t(env.APS_WHATSAPP_AUTO)),
     // v0.67.0 webhook (Meta → Azure): the verify token you type in Meta, and the Meta app secret that signs every call

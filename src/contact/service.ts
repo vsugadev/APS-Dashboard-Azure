@@ -18,6 +18,8 @@ export interface ContactProfile {
   whatsappOptIn: 'NOT_SET' | 'OPTED_IN' | 'OPTED_OUT'; whatsappOptInAt: string; whatsappOptOutAt: string; whatsappConsentVersion: string;
   address: Address | null; addressConfirmedAt: string;
   emergency: Emergency[];
+  /** v0.67.2: staff (teacher / HM / VP / admin …) must Opt In and verify their WhatsApp number; students need not */
+  staff?: boolean; whatsappVerifiedAt?: string; whatsappVerifiedNumber?: string;
   remindCount: number; firstPromptAt: string; bypassUntil: string; bypassBy: string;
 }
 export const SECTIONS = ['email', 'phones', 'address', 'emergency', 'whatsapp'] as const;
@@ -61,25 +63,29 @@ export function prettyPhone(p: Phone | null): string { if (!p) return ''; const 
 export function maskPhone(p: Phone | null): string { if (!p) return ''; const x = parsePhoneNumberFromString(p.number), d = p.number.replace(/\D/g, ''); return '+' + (x ? x.countryCallingCode : '') + ' ••• ' + d.slice(-4); }
 export function maskEmail(e: string): string { const [u, d] = String(e || '').split('@'); return u && d ? u.slice(0, 1) + '•••@' + d : ''; }
 
-/** What is still missing (server-side; the only definition of "complete"). */
-export function missingOf(p: ContactProfile): string[] {
+/** What is still missing (server-side; the only definition of "complete").
+ *  v0.67.2: emergency contact is optional; staff must choose WhatsApp Opt In and (when WhatsApp codes are set up) verify the number. */
+export function missingOf(p: ContactProfile, waVerifyOn = false): string[] {
   const m: string[] = [];
   if (!p.personalEmail || !p.personalEmailVerifiedAt) m.push('email');
   if (!p.mobile) m.push('mobile');
   if (!p.whatsapp) m.push('whatsapp');
   if (!p.address || !p.addressConfirmedAt) m.push('address');
-  if (!p.emergency.length || !p.emergency[0].name || !p.emergency[0].relationship || !p.emergency[0].phone) m.push('emergency');
-  if (p.whatsappOptIn === 'NOT_SET') m.push('whatsappChoice');
+  if (p.whatsappOptIn === 'NOT_SET' || (p.staff && p.whatsappOptIn !== 'OPTED_IN')) m.push('whatsappChoice');
+  if (p.staff && waVerifyOn && p.whatsapp && !waVerified(p)) m.push('whatsappVerify');
   return m;
 }
-export function statusOf(p: ContactProfile, started: boolean, pendingOtp: boolean): string {
-  const m = missingOf(p);
+export const waVerified = (p: ContactProfile) => !!(p.whatsapp && p.whatsappVerifiedAt && p.whatsappVerifiedNumber === p.whatsapp.number);
+export function statusOf(p: ContactProfile, started: boolean, pendingOtp: boolean, waVerifyOn = false): string {
+  const m = missingOf(p, waVerifyOn);
   if (!m.length) return 'COMPLETE';
   if (pendingOtp) return 'PENDING_VERIFICATION';
   return started ? 'IN_PROGRESS' : 'NOT_STARTED';
 }
 
 export interface ContactDeps {
+  /** v0.67.2: sends a 6-digit code to a WhatsApp number (approved Authentication template); null = WhatsApp codes not set up */
+  sendWaCode?: ((toE164: string, code: string) => Promise<void>) | null;
   cfg: ContactConfig; store: ContactStore;
   mail: { send(m: MailMessage): Promise<SendResult> } | null;
   fetch?: (url: string, init: { method: string; headers: Record<string, string>; body?: string }) => Promise<{ status: number; json(): Promise<any> }>;
@@ -115,7 +121,7 @@ export class ContactService {
   }
   async put(email: string, p: ContactProfile, by: string): Promise<string> {
     const otp = await this.d.store.getOtp(email);
-    const status = statusOf(p, true, !!(otp && otp.expiresAt > this.now()) && !p.personalEmailVerifiedAt);
+    const status = statusOf(p, true, !!(otp && otp.expiresAt > this.now()) && !p.personalEmailVerifiedAt, this.waVerifyOn());
     await this.d.store.save({ email, status, data: JSON.stringify(p), updatedAt: this.iso(), updatedBy: by });
     return status;
   }
@@ -145,6 +151,24 @@ export class ContactService {
     if (!r.ok) { const back = await this.d.store.getOtp(email); if (back) { back.hash = ''; back.salt = ''; back.expiresAt = 0; back.lastSentAt = cur ? cur.lastSentAt : 0; await this.d.store.saveOtp(back); } throw new Error('The code could not be e-mailed right now. Please try again in a minute.'); }
     return { sentTo: maskEmail(to), expiresMinutes: c.otpMinutes, cooldownSeconds: c.otpCooldownSeconds };
   }
+  waVerifyOn(): boolean { return !!this.d.sendWaCode; }
+  /** v0.67.2: a 6-digit code to the person's WhatsApp number (stored like the e-mail code, under "wa|" + e-mail). */
+  async sendWhatsAppCode(email: string, number: string): Promise<{ sentTo: string; expiresMinutes: number; cooldownSeconds: number }> {
+    if (!this.d.sendWaCode) throw new Error('WhatsApp codes are not set up on the APS Dashboard yet.');
+    const key = 'wa|' + email, c = this.d.cfg, t = this.now(), day = new Date(t).toISOString().slice(0, 10), cur = await this.d.store.getOtp(key);
+    if (cur && t - cur.lastSentAt < c.otpCooldownSeconds * 1000) throw new Error('A code was sent a moment ago. Please wait ' + Math.ceil((c.otpCooldownSeconds * 1000 - (t - cur.lastSentAt)) / 1000) + ' seconds before asking for another.');
+    const sends = cur && cur.day === day ? cur.sendsToday : 0;
+    if (sends >= c.otpDailyMax) throw new Error('Too many codes today. Please try again tomorrow.');
+    const code = String(randomInt(0, 1_000_000)).padStart(6, '0'), salt = randomBytes(16).toString('hex');
+    await this.d.store.saveOtp({ email: key, target: number, salt, hash: hashCode(salt, code), expiresAt: t + c.otpMinutes * 60_000, tries: 0, lastSentAt: t, day, sendsToday: sends + 1 });
+    try { await this.d.sendWaCode(number, code); } catch (e) {
+      const back = await this.d.store.getOtp(key); if (back) { back.hash = ''; back.salt = ''; back.expiresAt = 0; back.lastSentAt = cur ? cur.lastSentAt : 0; await this.d.store.saveOtp(back); }
+      this.log('WhatsApp code not sent: ' + String((e as Error).message || e).slice(0, 160));
+      throw new Error('The code could not be sent to WhatsApp. Check the number (Mobile & WhatsApp) and try again.');
+    }
+    return { sentTo: maskPhone({ country: '', number }), expiresMinutes: c.otpMinutes, cooldownSeconds: c.otpCooldownSeconds };
+  }
+  async verifyWhatsAppCode(email: string, code: unknown): Promise<string> { return this.verifyCode('wa|' + email, code); }
   /** Checks the code; on success the personal e-mail becomes the verified one. */
   async verifyCode(email: string, code: unknown): Promise<string> {
     const cur = await this.d.store.getOtp(email), c = this.d.cfg, t = this.now();
@@ -205,10 +229,15 @@ export function addressFromForm(x: any): Address {
   if (!/^[A-Z]{2}$/.test(a.country) || getCountries().indexOf(a.country as CountryCode) < 0) throw new Error('Choose your country.');
   if (a.line1.length < 3) throw new Error('Enter your street address.');
   if (a.city.length < 2) throw new Error('Enter your city.');
+  if (a.country === 'US' && /^\d{9}$/.test(a.postalCode)) a.postalCode = a.postalCode.slice(0, 5) + '-' + a.postalCode.slice(5); // v0.67.2: ZIP+4 typed without the dash
   const POST: Record<string, RegExp> = { US: /^\d{5}(-\d{4})?$/, CA: /^[A-Z]\d[A-Z] ?\d[A-Z]\d$/, IN: /^\d{6}$/, GB: /^[A-Z]{1,2}\d[A-Z\d]? ?\d[A-Z]{2}$/, AU: /^\d{4}$/ };
   if (POST[a.country] && !POST[a.country].test(a.postalCode)) throw new Error('The postal code does not look right for ' + a.country + '.');
   if (!POST[a.country] && a.postalCode.length < 2) throw new Error('Enter your postal code.');
   if (['US', 'CA', 'IN', 'AU'].indexOf(a.country) > -1 && a.state.length < 2) throw new Error('Enter your state / province.');
+  // v0.67.2: tidy for mailing labels — "va" → "VA", "henrico" / "HENRICO" → "Henrico"
+  if (a.state.length <= 3) a.state = a.state.toUpperCase();
+  const tidy = (x: string) => (x === x.toLowerCase() || x === x.toUpperCase()) ? x.toLowerCase().replace(/(^|[\s\-'.])([a-z])/g, (_m, b, ch) => b + ch.toUpperCase()) : x;
+  a.city = tidy(a.city); a.line1 = tidy(a.line1); a.line2 = a.line2 ? tidy(a.line2) : '';
   a.formatted = [a.line1, a.line2, a.city, [a.state, a.postalCode].filter(Boolean).join(' '), a.country].filter(Boolean).join(', ');
   return a;
 }

@@ -20,7 +20,7 @@ import { registerWeeklyConfirm } from './api/endpoints/weeklyConfirm';
 import { registerAvailText } from './api/endpoints/availText';
 import { registerLiveBoard } from './api/endpoints/liveBoard';
 import { registerContact } from './api/endpoints/contact';
-import { webhookSignatureOk } from './whatsapp/core';
+import { webhookSignatureOk, whatsappMissing, sendWhatsAppAuthCode } from './whatsapp/core';
 import { whatsappWebhook } from './whatsapp/webhook';
 import { WhatsAppAuto } from './whatsapp/auto';
 import { ContactService } from './contact/service';
@@ -490,8 +490,9 @@ if (require.main === module) {
     if (cfg.contactProfile.enabled) { // v0.65.0 Contact & Emergency Information (CONTACT_PROFILE=on): own profile, e-mail code, Google address suggestions, soft gate
       const db = ctx.data instanceof DbBackedDataSource ? ctx.data : null;
       ctx.contact = new ContactService({ cfg: cfg.contactProfile, store: db ? new MssqlContactStore(() => (db.storeRef() as unknown as MssqlSheetStore).connectPool()) : new MemoryContactStore(),
-        mail: createMailSender(cfg, 'Avvaiyar Padasalai'), fetch: (u, i) => fetch(u, i as RequestInit) as unknown as Promise<{ status: number; json(): Promise<any> }>, familyIndex: zohoStudentIndex(cfg) });
-      console.log('[Contact] Contact & Emergency Information on' + (db ? '' : ' (records in memory — no Azure SQL)') + ' — e-mail code ' + (ctx.contact.d.mail ? 'on' : 'OFF (AZURE_MAIL)') + ', address suggestions ' + (cfg.contactProfile.placesKey ? 'on (Google Places)' : 'off (no GOOGLE_PLACES_API_KEY — structured form)') + (cfg.contactProfile.deadline ? ', deadline ' + cfg.contactProfile.deadline : ', no deadline (Remind me later always allowed)') + '.');
+        mail: createMailSender(cfg, 'Avvaiyar Padasalai'), fetch: (u, i) => fetch(u, i as RequestInit) as unknown as Promise<{ status: number; json(): Promise<any> }>, familyIndex: zohoStudentIndex(cfg),
+        sendWaCode: !whatsappMissing(cfg.whatsapp).filter((m) => m !== 'APS_WHATSAPP_TEMPLATE').length && cfg.whatsapp.otpTemplate ? async (to, code) => { await sendWhatsAppAuthCode(cfg.whatsapp, to, code); } : null }); // v0.67.2 WhatsApp number codes
+      console.log('[Contact] Contact & Emergency Information on' + (db ? '' : ' (records in memory — no Azure SQL)') + ' — e-mail code ' + (ctx.contact.d.mail ? 'on' : 'OFF (AZURE_MAIL)') + ', WhatsApp number codes ' + (ctx.contact.waVerifyOn() ? 'on' : 'off (APS_WHATSAPP_OTP_TEMPLATE)') + ', address suggestions ' + (cfg.contactProfile.placesKey ? 'on (Google Places)' : 'off (no GOOGLE_PLACES_API_KEY — structured form)') + (cfg.contactProfile.deadline ? ', deadline ' + cfg.contactProfile.deadline : ', no deadline (Remind me later always allowed)') + '.');
     }
     else { const raw = String(process.env.CONTACT_PROFILE === undefined ? '' : process.env.CONTACT_PROFILE).trim(); console.log('[Contact] Contact & Emergency Information off — CONTACT_PROFILE ' + (raw ? 'is set but not "on" (' + raw.length + ' characters)' : 'is not set on this app') + '.'); } // v0.65.1: shows why it is off
     if (cfg.community) { // v0.49.0 Community & Culture card (COMMUNITY_ENABLED=on): settings in Azure SQL, Thirukkural from the internal library

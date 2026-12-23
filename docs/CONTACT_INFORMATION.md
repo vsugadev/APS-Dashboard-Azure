@@ -56,3 +56,12 @@ Phones are "provided", not verified (no SMS code). Apps Script dashboard is not 
 - Contact Information Status lists students (role Student) as well as teachers, HM / VP, Admins.
 - `/healthz` now shows `"contact": true|false` (no values). At start-up, when it is off, the log says why:
   `[Contact] Contact & Emergency Information off — CONTACT_PROFILE is not set on this app.` or `… is set but not "on" (N characters).`
+
+## v0.67.2 — simpler, and WhatsApp checked for staff
+- Required: personal e-mail (code), mobile, WhatsApp number, mailing address, WhatsApp preference. **Emergency contact is no longer asked** (old answers stay stored).
+- Teachers, HM / VP, Admin (everyone but students) must choose **WhatsApp Opt In** — Opt Out is refused on the server — because important notifications go on WhatsApp. Students may still Opt Out.
+- Teachers / staff **verify the WhatsApp number** with a 6-digit code sent ON WhatsApp (hashed, 10 min, 5 tries, cooldown, daily cap — like the e-mail code). A changed number needs a new code. Needs a Meta **Authentication** template and `APS_WHATSAPP_OTP_TEMPLATE` (name); until it is set, the check is not required.
+- Four steps (E-mail, Mobile & WhatsApp, Mailing address, WhatsApp); the form closes by itself when everything is done.
+- Address: checked before the confirm step (e.g. a 6-digit US ZIP is refused at once), typed values kept after "Change Address", tidied for labels ("henrico, va" → "Henrico, VA"; 232331234 → 23233-1234).
+
+Authentication template (WhatsApp Manager → Create template → **Authentication** → One-time password → **Copy code**; name e.g. `aps_verify_code`, English). Meta writes the text itself ("{{1}} is your verification code."). Then `APS_WHATSAPP_OTP_TEMPLATE=aps_verify_code`.

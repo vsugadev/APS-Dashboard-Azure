@@ -18,7 +18,7 @@ import { hmvpRows, hmvpScope, BOD_ROLE } from '../../auth/roles';
 import { G } from '../../gas/classes.generated';
 import { phoneFromSection } from './availText';
 import { apsIdOf } from '../../participation/service';
-import { ContactService, missingOf, normalizePhone, addressFromForm, emergencyFrom, countryList, RELATIONSHIPS, prettyPhone, maskPhone, isEmail, type ContactProfile, type Address } from '../../contact/service';
+import { ContactService, missingOf, waVerified, normalizePhone, addressFromForm, emergencyFrom, countryList, RELATIONSHIPS, prettyPhone, maskPhone, isEmail, type ContactProfile, type Address } from '../../contact/service';
 
 type Who = { email: string; role: string };
 const STAFF_VIEW = ['admin', 'superadmin', 'headmaster', BOD_ROLE];
@@ -48,7 +48,7 @@ function summary(p: ContactProfile) {
   return {
     email: p.personalEmail ? { value: p.personalEmail, verified: !!p.personalEmailVerifiedAt } : null,
     mobile: p.mobile ? prettyPhone(p.mobile) : '', whatsapp: p.whatsapp ? prettyPhone(p.whatsapp) : '', whatsappSameAsMobile: p.whatsappSameAsMobile,
-    whatsappOptIn: p.whatsappOptIn, address: p.address && p.addressConfirmedAt ? p.address.formatted : '', addressSource: p.address ? p.address.source : '',
+    whatsappOptIn: p.whatsappOptIn, whatsappVerified: waVerified(p), address: p.address && p.addressConfirmedAt ? p.address.formatted : '', addressSource: p.address ? p.address.source : '',
     emergency: p.emergency.map((e) => ({ name: e.name, relationship: e.relationship, phone: prettyPhone(e.phone), email: e.email })),
   };
 }
@@ -58,7 +58,9 @@ export function registerContact(reg: Registry): void {
     const c = ctx.contact; if (!c) return { enabled: false };
     const s = await requireSession(ctx, token), email = normalizeEmail(s.email);
     const student = isStudent(s), family = student ? await c.family(email) : undefined; // v0.65.1: students fill in their own (family) contact form too
-    const { p, row } = await c.load(email), missing = missingOf(p), cfg = c.d.cfg, now = c.now();
+    const { p, row } = await c.load(email); p.staff = !student;
+    const missing = missingOf(p, c.waVerifyOn()), cfg = c.d.cfg, now = c.now();
+    if (row && (missing.length === 0) !== (row.status === 'COMPLETE')) await c.put(email, p, email); // v0.67.2: rules changed → refresh the stored status
     const deadlinePassed = !!cfg.deadline && now >= Date.parse(cfg.deadline + 'T23:59:59-05:00');
     const bypass = !!p.bypassUntil && Date.parse(p.bypassUntil) > now;
     const courses = missing.length ? await ctx.data.readCourses() : [];
@@ -68,13 +70,13 @@ export function registerContact(reg: Registry): void {
     return {
       enabled: true, kind: 'staff', student, family, role: s.role, status: row ? row.status : 'NOT_STARTED', missing, summary: summary(p),
       gate: { show: missing.length > 0 && !bypass, canSkip, deadline: cfg.deadline, classNow, remindLeft: cfg.deadline ? Math.max(0, cfg.remindMax - p.remindCount) : null },
-      progress: STAFF_VIEW.indexOf(s.role) > -1, texts: cfg.texts,
+      progress: STAFF_VIEW.indexOf(s.role) > -1, texts: cfg.texts, staff: !student, waVerifyOn: c.waVerifyOn(),
     };
   });
 
   reg.register('contactGet', async (ctx, [token]) => {
     const c = svc(ctx), s = await requireSession(ctx, token), email = normalizeEmail(s.email);
-    const { p } = await c.load(email), courses = await ctx.data.readCourses();
+    const { p } = await c.load(email), courses = await ctx.data.readCourses(); p.staff = !isStudent(s);
     let suggestMobile = '';
     if (!p.mobile) for (const co of courses as any[]) { // a teacher's own class section ("Teacher: Name📞[+1…]") — only a suggestion
       const only = (co.teachers || []).length === 1 && normalizeEmail((co.teachers || [])[0].email) === email;
@@ -83,19 +85,20 @@ export function registerContact(reg: Registry): void {
     }
     return { profile: { personalEmail: p.personalEmail, personalEmailVerified: !!p.personalEmailVerifiedAt, mobile: p.mobile, whatsapp: p.whatsapp, whatsappSameAsMobile: p.whatsappSameAsMobile,
       whatsappOptIn: p.whatsappOptIn, address: p.address, addressConfirmed: !!p.addressConfirmedAt, emergency: p.emergency }, missing: missingOf(p),
-      name: nameOf(courses as any[], email), apsEmail: email, suggestMobile, countries: countryList(), relationships: RELATIONSHIPS, texts: c.d.cfg.texts, places: c.placesOn() };
+      name: nameOf(courses as any[], email), apsEmail: email, suggestMobile, countries: countryList(), relationships: RELATIONSHIPS, texts: c.d.cfg.texts, places: c.placesOn(), staff: !isStudent(s), waVerifyOn: c.waVerifyOn(), whatsappVerified: waVerified(p) };
   });
 
   reg.register('contactSave', async (ctx, [token, section, data]) => {
     const c = svc(ctx), s = await requireSession(ctx, token), email = normalizeEmail(s.email);
     const key = 'save|' + email; if (inFlight.has(key)) throw new Error('Already being saved — please wait a moment.'); inFlight.add(key);
     try {
-      const { p } = await c.load(email), d = (data && typeof data === 'object' ? data : {}) as Record<string, any>;
+      const { p } = await c.load(email), d = (data && typeof data === 'object' ? data : {}) as Record<string, any>; p.staff = !isStudent(s);
       let detail = '';
       if (section === 'phones') {
         p.mobile = normalizePhone(d.mobileCountry, d.mobile, 'mobile number');
         p.whatsappSameAsMobile = !!d.whatsappSameAsMobile;
         p.whatsapp = p.whatsappSameAsMobile ? { ...p.mobile } : normalizePhone(d.whatsappCountry, d.whatsapp, 'WhatsApp number');
+        if (!p.whatsapp || p.whatsappVerifiedNumber !== p.whatsapp.number) { p.whatsappVerifiedAt = ''; p.whatsappVerifiedNumber = ''; } // a new number needs a new code
         detail = 'mobile ' + maskPhone(p.mobile) + ', WhatsApp ' + maskPhone(p.whatsapp);
       } else if (section === 'emergency') {
         const list = (Array.isArray(d.contacts) ? d.contacts : []).slice(0, 2);
@@ -108,6 +111,7 @@ export function registerContact(reg: Registry): void {
         const choice = String(d.choice || '');
         if (choice !== 'OPTED_IN' && choice !== 'OPTED_OUT') throw new Error('Choose Opt In or Opt Out for WhatsApp.');
         if (!p.whatsapp) throw new Error('Add your WhatsApp number first (Mobile & WhatsApp).');
+        if (choice === 'OPTED_OUT' && !isStudent(s)) throw new Error('Teachers and APS staff need WhatsApp Opt In — important APS notifications (class changes, availability, coverage) are sent on WhatsApp.');
         if (p.whatsappOptIn !== choice) {
           const at = c.iso();
           p.whatsappOptIn = choice; p.whatsappConsentVersion = c.d.cfg.consentVersion;
@@ -129,7 +133,7 @@ export function registerContact(reg: Registry): void {
     if (!c.allow('code|' + email, 10)) throw new Error('Too many requests. Please try again in an hour.');
     const r = await c.sendCode(email, String(target || ''), nameOf(await ctx.data.readCourses() as any[], email));
     await c.audit(email, 'PERSONAL_EMAIL_OTP_SENT', 'email', 'to ' + r.sentTo, email, s.role);
-    const { p } = await c.load(email); await c.put(email, p, email); // status → Pending Verification
+    const { p } = await c.load(email); p.staff = !isStudent(s); await c.put(email, p, email); // status → Pending Verification
     return r;
   });
 
@@ -137,11 +141,34 @@ export function registerContact(reg: Registry): void {
     const c = svc(ctx), s = await requireSession(ctx, token), email = normalizeEmail(s.email);
     if (!c.allow('verify|' + email, 30)) throw new Error('Too many tries. Please try again in an hour.');
     const verified = await c.verifyCode(email, code);
-    const { p } = await c.load(email);
+    const { p } = await c.load(email); p.staff = !isStudent(s);
     p.personalEmail = verified; p.personalEmailVerifiedAt = c.iso();
     const status = await c.put(email, p, email);
     await c.audit(email, 'PERSONAL_EMAIL_VERIFIED', 'email', verified.slice(0, 1) + '•••@' + verified.split('@')[1], email, s.role);
     return { ok: true, status, missing: missingOf(p), summary: summary(p), name: nameOf(await ctx.data.readCourses() as any[], email) };
+  });
+
+  // v0.67.2: verify the WhatsApp number with a 6-digit code sent ON WhatsApp (required for teachers / staff when set up)
+  reg.register('contactWaCodeSend', async (ctx, [token]) => {
+    const c = svc(ctx), s = await requireSession(ctx, token), email = normalizeEmail(s.email);
+    if (!c.allow('wacode|' + email, 10)) throw new Error('Too many codes. Please try again in an hour.');
+    const { p } = await c.load(email);
+    if (!p.whatsapp) throw new Error('Save your WhatsApp number first (Mobile & WhatsApp).');
+    if (waVerified(p)) return { ok: true, already: true };
+    const r = await c.sendWhatsAppCode(email, p.whatsapp.number);
+    await c.audit(email, 'WHATSAPP_OTP_SENT', 'whatsapp', 'to ' + maskPhone(p.whatsapp), email, s.role);
+    return { ok: true, ...r };
+  });
+  reg.register('contactWaCodeVerify', async (ctx, [token, code]) => {
+    const c = svc(ctx), s = await requireSession(ctx, token), email = normalizeEmail(s.email);
+    if (!c.allow('waverify|' + email, 30)) throw new Error('Too many tries. Please try again in an hour.');
+    const number = await c.verifyWhatsAppCode(email, code);
+    const { p } = await c.load(email); p.staff = !isStudent(s);
+    if (!p.whatsapp || p.whatsapp.number !== number) throw new Error('Your WhatsApp number changed — please ask for a new code.');
+    p.whatsappVerifiedAt = c.iso(); p.whatsappVerifiedNumber = number;
+    const status = await c.put(email, p, email);
+    await c.audit(email, 'WHATSAPP_VERIFIED', 'whatsapp', maskPhone(p.whatsapp), email, s.role);
+    return { ok: true, status, missing: missingOf(p, c.waVerifyOn()), summary: summary(p), name: nameOf(await ctx.data.readCourses() as any[], email) };
   });
 
   reg.register('contactAddressSuggest', async (ctx, [token, text, country, session]) => {
@@ -166,7 +193,7 @@ export function registerContact(reg: Registry): void {
       if (unit) { out.line2 = unit; out.formatted = out.formatted.replace(/^([^,]+)/, '$1, ' + unit); }
       if (!out.line1 || !out.city || !out.country) throw new Error('That suggestion is not a full street address. Please pick your exact address.');
     } else out = addressFromForm(a);
-    const { p } = await c.load(email);
+    const { p } = await c.load(email); p.staff = !isStudent(s);
     p.address = out; p.addressConfirmedAt = c.iso();
     const status = await c.put(email, p, email);
     await c.audit(email, 'ADDRESS_CONFIRMED', 'address', (out.source === 'google' ? 'picked from Google suggestions' : 'typed in the form') + ' · ' + out.city.slice(0, 1) + '••• ' + out.country, email, s.role);
@@ -175,7 +202,7 @@ export function registerContact(reg: Registry): void {
 
   reg.register('contactRemindLater', async (ctx, [token]) => {
     const c = svc(ctx), s = await requireSession(ctx, token), email = normalizeEmail(s.email);
-    const { p } = await c.load(email), cfg = c.d.cfg, now = c.now();
+    const { p } = await c.load(email), cfg = c.d.cfg, now = c.now(); p.staff = !isStudent(s);
     const deadlinePassed = !!cfg.deadline && now >= Date.parse(cfg.deadline + 'T23:59:59-05:00');
     const classNow = inClassNow(await ctx.data.readCourses() as any[], email, new Date(now));
     if (!classNow && deadlinePassed) throw new Error('The date to complete your contact information has passed — please complete it now.');

@@ -34,6 +34,11 @@ export async function sendWhatsAppTemplate(w: WaCfg, to: string, params: string[
   buttons.forEach((p, i) => components.push({ type: 'button', sub_type: 'quick_reply', index: String(i), parameters: [{ type: 'payload', payload: p }] }));
   return post(w, { messaging_product: 'whatsapp', to: digitsOf(to), type: 'template', template: { name: template, language: { code: w.lang }, components } });
 }
+/** v0.67.2: a one-time code with an approved AUTHENTICATION template (body {{1}} = code; Copy code button carries the code too). */
+export async function sendWhatsAppAuthCode(w: WaCfg, to: string, code: string): Promise<string> {
+  return post(w, { messaging_product: 'whatsapp', to: digitsOf(to), type: 'template', template: { name: w.otpTemplate, language: { code: w.lang },
+    components: [{ type: 'body', parameters: [{ type: 'text', text: code }] }, { type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: code }] }] } });
+}
 /** A plain reply — allowed (and free) only inside the 24 hours after the person wrote to the school's number. */
 export async function sendWhatsAppText(w: WaCfg, to: string, text: string): Promise<string> {
   return post(w, { messaging_product: 'whatsapp', to: digitsOf(to), type: 'text', text: { preview_url: false, body: String(text).slice(0, 1000) } });
