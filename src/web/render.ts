@@ -13,7 +13,7 @@ import * as fs from 'fs';
 import * as nodePath from 'path';
 import { createHash } from 'crypto';
 
-export interface BootValues { authUrl: string; token: string | null; user: unknown; error: unknown; ticket?: string | null; parallel?: { officialUrl: string; mode?: 'test' | 'live' } | null; suga?: boolean; attSql?: boolean; transcript?: boolean; /** v0.58.0 */ workspace?: boolean; /** v0.59.0 */ weeklyConfirm?: boolean; /** v0.63.0 */ availText?: boolean; /** v0.65.0 */ contact?: boolean; /** v0.67.0 */ liveBoard?: boolean; /** v0.60.0 */ nav?: boolean; /** v0.61.2: release tag added to every /aps-*.js link (static files are cached for 1 h) */ assetTag?: string; lang?: boolean; community?: boolean; smoke?: boolean; processing?: { portrait: string } | null; errors?: boolean; header?: { hero: boolean; online: boolean } | null }
+export interface BootValues { authUrl: string; token: string | null; user: unknown; error: unknown; ticket?: string | null; parallel?: { officialUrl: string; mode?: 'test' | 'live' } | null; suga?: boolean; attSql?: boolean; transcript?: boolean; /** v0.58.0 */ workspace?: boolean; /** v0.59.0 */ weeklyConfirm?: boolean; /** v0.63.0 */ availText?: boolean; /** v0.65.0 */ contact?: boolean; /** v0.67.0 */ liveBoard?: boolean; /** v0.67.3 */ attExport?: boolean; /** v0.60.0 */ nav?: boolean; /** v0.61.2: release tag added to every /aps-*.js link (static files are cached for 1 h) */ assetTag?: string; lang?: boolean; community?: boolean; smoke?: boolean; processing?: { portrait: string } | null; errors?: boolean; header?: { hero: boolean; online: boolean } | null }
 const KNOWN = new Set([
   '<?= APS_OAUTH_AUTH_URL ?>',
   '<?!= JSON.stringify(APS_BOOT_SESSION_TOKEN) ?>',
@@ -104,7 +104,8 @@ export class DashboardPage {
     const wc = (v.weeklyConfirm ? '<script src="/aps-weekly-confirm.js" defer></script>' : '') // v0.59.0: Weekly Availability banner + tab (weeklyConfirmStatus decides)
       + (v.weeklyConfirm && v.availText ? '<script src="/aps-avail-text.js" defer></script>' : '')
       + (v.contact ? '<script src="/aps-contact.js" defer></script>' : '')
-      + (v.liveBoard ? '<script src="/aps-live-board.js" defer></script>' : ''); // v0.65.0: Contact & Emergency Information (contactStatus decides) // v0.63.0: Availability Text Follow-up (weeklyConfirmTextAccess decides)
+      + (v.liveBoard ? '<script src="/aps-live-board.js" defer></script>' : '')
+      + (v.attExport ? '<script src="/aps-att-export.js" defer></script>' : ''); // v0.65.0: Contact & Emergency Information (contactStatus decides) // v0.63.0: Availability Text Follow-up (weeklyConfirmTextAccess decides)
     const lg = v.lang ? '<script src="/aps-lang.js" defer></script>' : ''; // v0.57.0: Tamil / English switch (LANG_TOGGLE=on; display only)
     const sm = v.smoke ? '<script src="/aps-smoke.js" defer></script>' : ''; // v0.47.0: go-live smoke test button (Admin / Super Admin — smokeTestStatus decides)
     const cm = v.community ? '<script src="/aps-community.js" defer></script>' : ''; // v0.49.0: Community & Culture card (communityCard decides)

@@ -119,6 +119,9 @@
     call: function (fn, args, onOk, onErr) { if (!/^weeklyConfirm[A-Za-z]+$/.test(String(fn))) { onErr(new Error('not allowed')); return; } if (!lastToken) { onErr(new Error('Please sign in first.')); return; } call(fn, [lastToken].concat(args || []), onOk, onErr, undefined, false); }
   };
   /** v0.65.0 Contact & Emergency Information (public/aps-contact.js): only the contact* calls; the server uses the session e-mail, never one from the page. */
+  window.apsAttExport = { // v0.67.3 Weekly Attendance export: only attExport* calls
+    call: function (fn, args, onOk, onErr) { if (!/^attExport[A-Za-z]+$/.test(String(fn))) { onErr(new Error('not allowed')); return; } if (!lastToken) { onErr(new Error('Please sign in first.')); return; } call(fn, [lastToken].concat(args || []), onOk, onErr, undefined, false); }
+  };
   window.apsLiveBoard = { // v0.67.0 Live Class Board: only liveBoard* calls (the server checks role and Nilai on every call)
     call: function (fn, args, onOk, onErr) { if (!/^liveBoard[A-Za-z]+$/.test(String(fn))) { onErr(new Error('not allowed')); return; } if (!lastToken) { onErr(new Error('Please sign in first.')); return; } call(fn, [lastToken].concat(args || []), onOk, onErr, undefined, false); }
   };

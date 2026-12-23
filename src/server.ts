@@ -19,6 +19,7 @@ import { zohoStudentIndex } from './workspace/zoho';
 import { registerWeeklyConfirm } from './api/endpoints/weeklyConfirm';
 import { registerAvailText } from './api/endpoints/availText';
 import { registerLiveBoard } from './api/endpoints/liveBoard';
+import { registerAttExport } from './api/endpoints/attExport';
 import { registerContact } from './api/endpoints/contact';
 import { webhookSignatureOk, whatsappMissing, sendWhatsAppAuthCode } from './whatsapp/core';
 import { whatsappWebhook } from './whatsapp/webhook';
@@ -120,6 +121,7 @@ export function buildRegistry(fetchImpl?: FetchLike): Registry {
   registerAvailText(reg); // v0.63.0: Availability Text Follow-up (Administration ▾)
   registerContact(reg); // v0.65.0: Contact & Emergency Information
   registerLiveBoard(reg); // v0.67.0: Live Class Board (Classes & Teaching ▾)
+  registerAttExport(reg); // v0.67.3: Weekly Attendance export (PDF laid out on the server)
   registerSmoke(reg); // v0.47.0: go-live smoke test (Admin)
   registerCommunity(reg); // v0.49.0: Community & Culture card
   registerStudentSummary(reg); // v0.52.0: one student's grades + attendance for Ask Suga (staff)
@@ -280,7 +282,7 @@ export function createApp(ctx: AppContext, page: DashboardPage | null, reg: Regi
     res.setHeader('Cache-Control', 'no-store');
     const parallel = ctx.cfg.parallelRunOn ? { officialUrl: ctx.cfg.parallelRunOfficialUrl || ctx.cfg.appsScriptBridgeUrl }
       : ctx.cfg.reportProblems ? { officialUrl: '', mode: 'live' as const } : null; // v0.25.2: live "Report a problem"
-    res.type('html').send(page.render({ authUrl, ...boot, ticket, parallel, suga: sugaReady(ctx), attSql: !!ctx.attSql, transcript: !!ctx.transcript, workspace: !!ctx.workspace, weeklyConfirm: !!ctx.participation, availText: !!ctx.participation && ctx.cfg.availabilityText.enabled, contact: !!ctx.contact, liveBoard: true, nav: ctx.cfg.navV2, assetTag: APP_VERSION, lang: !!ctx.cfg.langToggle, community: !!ctx.community, processing: ctx.cfg.globalProcessing ? { portrait: ctx.cfg.processingPortraitUrl } : null, errors: ctx.cfg.errorNotices, header: (ctx.cfg.headerV2 || ctx.cfg.onlineNow) ? { hero: ctx.cfg.headerV2, online: ctx.cfg.onlineNow } : null, smoke: ctx.cfg.smokeAccounts.length > 0 })); // v0.38.0: chat panel script; v0.40.0: attendance SQL panel
+    res.type('html').send(page.render({ authUrl, ...boot, ticket, parallel, suga: sugaReady(ctx), attSql: !!ctx.attSql, transcript: !!ctx.transcript, workspace: !!ctx.workspace, weeklyConfirm: !!ctx.participation, availText: !!ctx.participation && ctx.cfg.availabilityText.enabled, contact: !!ctx.contact, liveBoard: true, attExport: true, nav: ctx.cfg.navV2, assetTag: APP_VERSION, lang: !!ctx.cfg.langToggle, community: !!ctx.community, processing: ctx.cfg.globalProcessing ? { portrait: ctx.cfg.processingPortraitUrl } : null, errors: ctx.cfg.errorNotices, header: (ctx.cfg.headerV2 || ctx.cfg.onlineNow) ? { hero: ctx.cfg.headerV2, online: ctx.cfg.onlineNow } : null, smoke: ctx.cfg.smokeAccounts.length > 0 })); // v0.38.0: chat panel script; v0.40.0: attendance SQL panel
   };
 
   app.get('/', async (req, res) => {
